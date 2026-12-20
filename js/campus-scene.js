@@ -6,7 +6,7 @@
  * - Procedural Sky Dome & 3-phase time-of-day lighting/shadows (Morning / Afterschool / Evening)
  * - Evening Observatory Dome golden glow & pulsing starlight halo
  * - Architectural-viz leader-line building labels & interactive overlay pins
- * - 3D Bousai (Disaster Preparedness) equipment markers & animated evacuation routes
+ * - 3D Bousai (Disaster Preparedness) equipment markers & shelter zones
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -2368,8 +2368,6 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     scene.add(bousaiGroup);
 
     const bousaiItemObjects = [];
-    const bousaiRouteObjects = [];
-    const bousaiWalkers = [];
 
     function buildBousai3D(bousaiData) {
       while (bousaiGroup.children.length > 0) {
@@ -2378,8 +2376,6 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         if (c.material) c.material.dispose();
       }
       bousaiItemObjects.length = 0;
-      bousaiRouteObjects.length = 0;
-      bousaiWalkers.length = 0;
       if (!bousaiData) return;
 
       const catColors = bousaiData.categories || {};
@@ -2427,41 +2423,6 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         bousaiGroup.add(grp);
         bousaiItemObjects.push(grp);
       });
-
-      (bousaiData.routes || []).forEach((route) => {
-        const col = new THREE.Color(route.color || '#10b981');
-        const pts = (route.points || []).map(([x, y, z]) => new THREE.Vector3(x, y, z));
-        if (pts.length < 2) return;
-        const grp = new THREE.Group();
-        grp.userData = { bousaiType: 'route', routeId: route.id };
-
-        const cumLen = [0];
-        let total = 0;
-        for (let i = 1; i < pts.length; i++) {
-          total += pts[i - 1].distanceTo(pts[i]);
-          cumLen.push(total);
-          const seg = new THREE.LineCurve3(pts[i - 1], pts[i]);
-          const tube = new THREE.Mesh(
-            new THREE.TubeGeometry(seg, 1, 0.55, 8, false),
-            new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.45, roughness: 0.3, transparent: true, opacity: 0.88 })
-          );
-          grp.add(tube);
-        }
-
-        // Animated flowing evacuation dots along route
-        const beadCount = 3;
-        for (let k = 0; k < beadCount; k++) {
-          const bead = new THREE.Mesh(
-            new THREE.SphereGeometry(0.95, 12, 10),
-            new THREE.MeshBasicMaterial({ color: 0xffffff })
-          );
-          grp.add(bead);
-          bousaiWalkers.push({ mesh: bead, pts, cumLen, total, phaseOffset: k / beadCount, group: grp });
-        }
-
-        bousaiGroup.add(grp);
-        bousaiRouteObjects.push(grp);
-      });
     }
 
     function setBousaiVisible(on) {
@@ -2471,9 +2432,6 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     function setBousaiFilter(filterKey = 'all') {
       bousaiItemObjects.forEach((grp) => {
         grp.visible = filterKey === 'all' || grp.userData.bousaiType === filterKey;
-      });
-      bousaiRouteObjects.forEach((grp) => {
-        grp.visible = filterKey === 'all' || filterKey === 'route';
       });
     }
 
@@ -3259,7 +3217,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         observatoryRing.scale.set(rScale, rScale, 1);
       }
 
-      // Animate Bousai evacuation route flow & shelter rings
+      // Animate Bousai shelter rings & equipment beacons
       if (bousaiGroup.visible) {
         const pScale = 0.97 + 0.05 * Math.sin(now * 0.003);
         const oScale = 0.92 + 0.12 * Math.sin(now * 0.005);
@@ -3271,20 +3229,6 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
             const ch = children[c];
             if (ch.userData.pulseRing) ch.scale.set(pScale, pScale, 1);
             else if (ch.userData.pulseOrb) ch.scale.setScalar(oScale);
-          }
-        }
-        for (let w = 0; w < bousaiWalkers.length; w++) {
-          const wObj = bousaiWalkers[w];
-          if (!wObj.group.visible || wObj.total <= 0) continue;
-          const prog = ((now * 0.00018 + wObj.phaseOffset) % 1) * wObj.total;
-          const cl = wObj.cumLen;
-          for (let i = 1; i < cl.length; i++) {
-            if (prog <= cl[i] || i === cl.length - 1) {
-              const segT = Math.max(0, Math.min(1, (prog - cl[i - 1]) / Math.max(0.001, cl[i] - cl[i - 1])));
-              wObj.mesh.position.lerpVectors(wObj.pts[i - 1], wObj.pts[i], segT);
-              wObj.mesh.position.y += 0.35;
-              break;
-            }
           }
         }
       }

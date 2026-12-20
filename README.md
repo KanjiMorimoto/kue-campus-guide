@@ -10,7 +10,7 @@ GitHub Pages でそのまま公開・運用できる、完全静的サイト構�
 - `js/pdf-viewer.js` — PDF.js を用いたインパネルPDF閲覧コンポーネント（未配置時のインタラクティブ・ダミープレビュー付き）
 - `js/app.js` — URLモード分岐・JSONデータ読み込み・時間スライダー・ドロワーUI制御
 - `data/spots.json` — 時間帯別スポット情報・PDFページ番号・写真パス（毎年の改訂時はここを編集）
-- `data/bousai.json` — 防災設備（AED・消火器・備蓄倉庫・一次避難場所）および避難ルートデータ
+- `data/bousai.json` — 防災設備（AED・消火器・備蓄倉庫・一次避難場所）データ
 - `assets/pamphlet.pdf` — 学校パンフレットPDF配置先（任意）
 - `assets/photos/` — 夕焼け写真・スポット写真配置先（任意）
 
