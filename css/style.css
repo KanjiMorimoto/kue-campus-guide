@@ -5,13 +5,13 @@
    ============================================================================ */
 
 :root {
-  --glass-bg: rgba(255, 255, 255, 0.72);
-  --glass-bg-strong: rgba(255, 255, 255, 0.84);
-  --glass-bg-subtle: rgba(255, 255, 255, 0.52);
-  --glass-border: rgba(255, 255, 255, 0.62);
+  --glass-bg: rgba(255, 255, 255, 0.90);
+  --glass-bg-strong: rgba(255, 255, 255, 0.95);
+  --glass-bg-subtle: rgba(248, 250, 252, 0.86);
+  --glass-border: rgba(15, 23, 42, 0.10);
   --glass-border-outer: rgba(15, 23, 42, 0.08);
-  --glass-shadow: 0 12px 36px rgba(15, 23, 42, 0.12), 0 2px 8px rgba(15, 23, 42, 0.06);
-  --glass-shadow-sm: 0 6px 20px rgba(15, 23, 42, 0.10);
+  --glass-shadow: 0 10px 28px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
+  --glass-shadow-sm: 0 5px 16px rgba(15, 23, 42, 0.10);
 
   --text-primary: #0f172a;
   --text-secondary: #475569;
@@ -23,10 +23,10 @@
 
   --surface-hover: rgba(15, 23, 42, 0.055);
   --surface-divider: rgba(15, 23, 42, 0.08);
-  --input-bg: rgba(255, 255, 255, 0.78);
+  --input-bg: rgba(255, 255, 255, 0.94);
 
   --arch-text: #0f172a;
-  --arch-bg: rgba(255, 255, 255, 0.62);
+  --arch-bg: rgba(255, 255, 255, 0.86);
   --arch-line: rgba(15, 23, 42, 0.55);
 
   --radius-xl: 20px;
@@ -35,17 +35,17 @@
   --radius-pill: 999px;
 
   --font-sans: "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
-  --transition-ui: 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-ui: 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Smooth Twilight Glass Theme when Time Slider enters Evening / Magic Hour */
+/* Smooth Twilight Translucent Theme when Time Slider enters Evening / Magic Hour */
 body.theme-evening {
-  --glass-bg: rgba(17, 24, 46, 0.72);
-  --glass-bg-strong: rgba(15, 22, 42, 0.86);
-  --glass-bg-subtle: rgba(22, 32, 58, 0.58);
-  --glass-border: rgba(255, 255, 255, 0.16);
+  --glass-bg: rgba(18, 24, 38, 0.88);
+  --glass-bg-strong: rgba(16, 22, 36, 0.94);
+  --glass-bg-subtle: rgba(26, 34, 52, 0.84);
+  --glass-border: rgba(255, 255, 255, 0.14);
   --glass-border-outer: rgba(0, 0, 0, 0.28);
-  --glass-shadow: 0 14px 40px rgba(4, 8, 22, 0.42), 0 2px 10px rgba(4, 8, 22, 0.26);
+  --glass-shadow: 0 12px 32px rgba(4, 8, 22, 0.42), 0 2px 8px rgba(4, 8, 22, 0.26);
 
   --text-primary: #f1f5f9;
   --text-secondary: #cbd5e1;
@@ -57,10 +57,10 @@ body.theme-evening {
 
   --surface-hover: rgba(255, 255, 255, 0.09);
   --surface-divider: rgba(255, 255, 255, 0.12);
-  --input-bg: rgba(15, 23, 42, 0.65);
+  --input-bg: rgba(15, 23, 42, 0.88);
 
   --arch-text: #f8fafc;
-  --arch-bg: rgba(15, 23, 42, 0.58);
+  --arch-bg: rgba(18, 24, 38, 0.84);
   --arch-line: rgba(255, 245, 225, 0.68);
 }
 
@@ -119,12 +119,10 @@ body.measure-active #canvas-container {
 #pins-layer   { z-index: 12; }
 
 /* ============================================================================
-   Frosted Glass Utility Surface
+   Translucent Surface Utility (lightweight, zero backdrop-filter GPU readback)
    ============================================================================ */
 .glass {
   background: var(--glass-bg);
-  backdrop-filter: blur(20px) saturate(165%);
-  -webkit-backdrop-filter: blur(20px) saturate(165%);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-shadow);
   transition: background var(--transition-ui), border-color var(--transition-ui), color var(--transition-ui), box-shadow var(--transition-ui);
@@ -274,7 +272,8 @@ body.mode-bousai .brand-sub {
    ============================================================================ */
 .label-arch {
   position: absolute;
-  transform: translate(-50%, -100%);
+  top: 0;
+  left: 0;
   display: inline-flex;
   flex-direction: column;
   align-items: center;
@@ -283,7 +282,7 @@ body.mode-bousai .brand-sub {
   padding: 0;
   cursor: pointer;
   pointer-events: auto;
-  transition: opacity 0.2s ease;
+  will-change: transform;
 }
 
 .label-arch .arch-text {
@@ -292,14 +291,13 @@ body.mode-bousai .brand-sub {
   letter-spacing: 0.07em;
   color: var(--arch-text);
   background: var(--arch-bg);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   padding: 2px 8px;
   border-radius: 3px;
-  border-bottom: 1px solid var(--arch-line);
+  border: 1px solid var(--glass-border);
+  border-bottom: 1.5px solid var(--arch-line);
   white-space: nowrap;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
-  transition: transform 0.18s ease, background 0.18s ease;
+  transition: transform 0.16s ease;
 }
 
 .label-arch .arch-stem {
@@ -327,20 +325,20 @@ body.theme-evening .label-arch .arch-stem {
 /* Floor Cutaway Room Labels */
 .label-room {
   position: absolute;
-  transform: translate(-50%, -50%);
+  top: 0;
+  left: 0;
   padding: 2px 7px;
   border-radius: 4px;
   font-size: 10.5px;
   font-weight: 600;
   color: var(--text-primary);
   background: var(--glass-bg-strong);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   border: 1px solid var(--glass-border);
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
   white-space: nowrap;
   cursor: pointer;
   pointer-events: auto;
+  will-change: transform;
 }
 
 .label-room.compact {
@@ -359,7 +357,8 @@ body.theme-evening .label-arch .arch-stem {
 
 .pin-start, .pin-goal {
   position: absolute;
-  transform: translate(-50%, -100%);
+  top: 0;
+  left: 0;
   padding: 4px 10px;
   border-radius: var(--radius-pill);
   font-size: 11px;
@@ -367,6 +366,7 @@ body.theme-evening .label-arch .arch-stem {
   color: #fff;
   white-space: nowrap;
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.25);
+  will-change: transform;
 }
 
 .pin-start { background: #16a34a; }
@@ -374,19 +374,22 @@ body.theme-evening .label-arch .arch-stem {
 
 .label-measure {
   position: absolute;
-  transform: translate(-50%, -50%);
-  background: rgba(15, 23, 42, 0.86);
+  top: 0;
+  left: 0;
+  background: rgba(15, 23, 42, 0.88);
   color: #fff;
   padding: 3px 8px;
   border-radius: 6px;
   font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
+  will-change: transform;
 }
 
 .label-measure-pt {
   position: absolute;
-  transform: translate(-50%, -50%);
+  top: 0;
+  left: 0;
   width: 22px;
   height: 22px;
   border-radius: 50%;
@@ -398,6 +401,7 @@ body.theme-evening .label-arch .arch-stem {
   align-items: center;
   justify-content: center;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+  will-change: transform;
 }
 
 /* ============================================================================
@@ -431,11 +435,9 @@ body.theme-evening .label-arch .arch-stem {
   padding: 6px 11px 6px 7px;
   border-radius: var(--radius-pill);
   background: var(--glass-bg-strong);
-  backdrop-filter: blur(14px) saturate(160%);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
   border: 1px solid var(--glass-border);
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.16);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease, box-shadow 0.18s ease;
 }
 
 .map-pin:hover .map-pin-badge {

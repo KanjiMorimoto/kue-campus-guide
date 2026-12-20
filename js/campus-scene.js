@@ -312,12 +312,16 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(initW, initH);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = LIGHTING.exposure;
     container.appendChild(renderer.domElement);
+
+    const markShadowDirty = () => { renderer.shadowMap.needsUpdate = true; };
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -329,7 +333,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     controls.target.set(...DEFAULT_BIRD_TARGET);
     controls.update();
 
-    // Neutral daytime lighting driven by centralized LIGHTING config (shadows rendered dynamically, not baked)
+    // Neutral daytime lighting driven by centralized LIGHTING config (shadows updated on demand)
     const ambientLight = new THREE.AmbientLight(LIGHTING.ambientColor, LIGHTING.ambientInt);
     scene.add(ambientLight);
 
@@ -340,8 +344,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     const sunLight = new THREE.DirectionalLight(LIGHTING.sunColor, LIGHTING.sunInt);
     sunLight.position.set(...LIGHTING.sunPos);
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.width = 2048;
-    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.mapSize.width = 1024;
+    sunLight.shadow.mapSize.height = 1024;
     sunLight.shadow.camera.near = 25;
     sunLight.shadow.camera.far = 560;
     const d = 230;
@@ -349,8 +353,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     sunLight.shadow.camera.right = d;
     sunLight.shadow.camera.top = d;
     sunLight.shadow.camera.bottom = -d;
-    sunLight.shadow.bias = -0.0005;
-    sunLight.shadow.normalBias = 0.06;
+    sunLight.shadow.bias = -0.0006;
+    sunLight.shadow.normalBias = 0.08;
     scene.add(sunLight);
 
     const fillLight = new THREE.DirectionalLight(LIGHTING.fillColor, LIGHTING.fillInt);
@@ -1986,6 +1990,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         }
       }
 
+      markShadowDirty();
       rebuildLabels();
       if (typeof updateFloorButtonsHook === 'function') updateFloorButtonsHook(currentFloor);
     }
@@ -2145,20 +2150,35 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     skyDome.renderOrder = -10;
     scene.add(skyDome);
 
-    // Observatory Dome Evening Glow Light & Soft Halo (特別教室棟 屋上天文台)
-    const observatoryGlowLight = new THREE.PointLight(0xffcb70, 0.0, 34, 1.6);
-    observatoryGlowLight.position.set(domeX, domeBaseY + 4.4, domeZ);
-    roofLayers[3].add(observatoryGlowLight);
+    // Lightweight Observatory Dome Evening Glow: emissive material + simple additive radial Sprite (zero extra PointLight / Bloom)
+    function createGlowSpriteTexture() {
+      const c = document.createElement('canvas');
+      c.width = 64;
+      c.height = 64;
+      const gctx = c.getContext('2d');
+      const grad = gctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+      grad.addColorStop(0.0, 'rgba(255, 244, 196, 0.95)');
+      grad.addColorStop(0.35, 'rgba(255, 210, 118, 0.55)');
+      grad.addColorStop(0.75, 'rgba(251, 146, 60, 0.14)');
+      grad.addColorStop(1.0, 'rgba(251, 146, 60, 0.0)');
+      gctx.fillStyle = grad;
+      gctx.fillRect(0, 0, 64, 64);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
 
-    const observatoryHaloMat = new THREE.MeshBasicMaterial({
-      color: 0xffd782,
+    const observatoryHaloMat = new THREE.SpriteMaterial({
+      map: createGlowSpriteTexture(),
       transparent: true,
       opacity: 0.0,
       depthWrite: false,
       blending: THREE.AdditiveBlending
     });
-    const observatoryHalo = new THREE.Mesh(new THREE.SphereGeometry(3.55, 22, 16), observatoryHaloMat);
-    observatoryHalo.position.set(domeX, domeBaseY + 2.8, domeZ);
+    const observatoryHalo = new THREE.Sprite(observatoryHaloMat);
+    observatoryHalo.scale.set(11.5, 11.5, 1);
+    observatoryHalo.position.set(domeX, domeBaseY + 3.2, domeZ);
+    observatoryHalo.visible = false;
     roofLayers[3].add(observatoryHalo);
 
     const observatoryRingMat = new THREE.MeshBasicMaterial({
@@ -2168,9 +2188,10 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       side: THREE.DoubleSide,
       depthWrite: false
     });
-    const observatoryRing = new THREE.Mesh(new THREE.RingGeometry(3.2, 4.1, 32), observatoryRingMat);
+    const observatoryRing = new THREE.Mesh(new THREE.RingGeometry(3.2, 4.1, 24), observatoryRingMat);
     observatoryRing.rotation.x = -Math.PI / 2;
     observatoryRing.position.set(domeX, domeBaseY + 0.55, domeZ);
+    observatoryRing.visible = false;
     roofLayers[3].add(observatoryRing);
 
     // 3-phase lighting presets: t=0.0 (Morning), t=0.5 (Afterschool), t=1.0 (Evening / Magic Hour)
@@ -2253,7 +2274,6 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         b = TIME_PRESETS[2];
         u = (t - 0.5) * 2;
       }
-      // Smoothstep easing within segment
       const s = u * u * (3 - 2 * u);
 
       skyUniforms.uZenith.value.lerpColors(a.zenith, b.zenith, s);
@@ -2271,6 +2291,9 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       sunLight.color.lerpColors(a.sunColor, b.sunColor, s);
       sunLight.intensity = THREE.MathUtils.lerp(a.sunInt, b.sunInt, s);
 
+      // Update shadow map ONLY when sun moves (time slider change)
+      markShadowDirty();
+
       hemiLight.color.lerpColors(a.hemiSky, b.hemiSky, s);
       hemiLight.groundColor.lerpColors(a.hemiGround, b.hemiGround, s);
       hemiLight.intensity = THREE.MathUtils.lerp(a.hemiInt, b.hemiInt, s);
@@ -2283,11 +2306,13 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       renderer.toneMappingExposure = THREE.MathUtils.lerp(a.exposure, b.exposure, s);
 
       currentDomeGlow = THREE.MathUtils.lerp(a.domeGlow, b.domeGlow, s);
+      const glowVisible = currentDomeGlow > 0.02;
       if (domeCap && domeCap.material) {
-        domeCap.material.emissiveIntensity = currentDomeGlow * 0.72;
+        domeCap.material.emissiveIntensity = currentDomeGlow * 0.85;
       }
-      observatoryGlowLight.intensity = currentDomeGlow * 3.4;
-      observatoryHaloMat.opacity = currentDomeGlow * 0.22;
+      observatoryHalo.visible = glowVisible;
+      observatoryRing.visible = glowVisible;
+      observatoryHaloMat.opacity = currentDomeGlow * 0.78;
       observatoryRingMat.opacity = currentDomeGlow * 0.55;
 
       if (onTimeChange) onTimeChange(t);
@@ -2425,6 +2450,11 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     let activeLabelItems = [];
     let overlayPinItems = [];
     let activePinId = null;
+    let labelsDirty = true;
+    let lastCamKey = '';
+    let lastCompassDeg = '';
+    let cachedViewW = initW;
+    let cachedViewH = initH;
 
     function setOverlayPins(pins, onPinClick) {
       if (!pinsLayer) return;
@@ -2453,9 +2483,13 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         overlayPinItems.push({
           el: btn,
           pos: new THREE.Vector3(pin.pos[0], pin.pos[1], pin.pos[2]),
-          id: pin.id
+          id: pin.id,
+          lastVis: true,
+          lastX: -9999,
+          lastY: -9999
         });
       });
+      labelsDirty = true;
     }
 
     function setActivePinId(id) {
@@ -2486,7 +2520,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
               animateCameraTo(b.target, b.cam);
             });
             labelsLayer.appendChild(el);
-            activeLabelItems.push({ el, pos: b.pos, type: 'bldg', id: b.id, priority: 1 });
+            activeLabelItems.push({ el, pos: b.pos, type: 'bldg', anchorTop: true, id: b.id, priority: 1, lastVis: true, lastX: -9999, lastY: -9999 });
           });
 
           if (showKyokyoRoad) {
@@ -2503,7 +2537,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
               animateCameraTo([-30.4, 2, 160], [-110, 74, 275]);
             });
             labelsLayer.appendChild(el);
-            activeLabelItems.push({ el, pos: new THREE.Vector3(-30.4, 6.0, 160), type: 'bldg', id: 'bldg-kyokyo-road', priority: 1 });
+            activeLabelItems.push({ el, pos: new THREE.Vector3(-30.4, 6.0, 160), type: 'bldg', anchorTop: true, id: 'bldg-kyokyo-road', priority: 1, lastVis: true, lastX: -9999, lastY: -9999 });
           }
 
           if (selectedRoomId) {
@@ -2515,7 +2549,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
               labelsLayer.appendChild(el);
               const pos = getRoomCenter(r);
               pos.y += 2.6;
-              activeLabelItems.push({ el, pos, type: 'room', id: r.id, highlighted: true, priority: 3 });
+              activeLabelItems.push({ el, pos, type: 'room', id: r.id, highlighted: true, priority: 3, lastVis: true, lastX: -9999, lastY: -9999 });
             }
           }
         } else {
@@ -2541,7 +2575,10 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
               id: r.id,
               minor: !!r.minor,
               highlighted: isHL,
-              priority: isHL ? 3 : (r.minor ? 0 : 2)
+              priority: isHL ? 3 : (r.minor ? 0 : 2),
+              lastVis: true,
+              lastX: -9999,
+              lastY: -9999
             });
           });
         }
@@ -2553,13 +2590,13 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
           elS.className = 'pin-start';
           elS.textContent = `出発: ${activeRoute.startRoom.name}`;
           labelsLayer.appendChild(elS);
-          activeLabelItems.push({ el: elS, pos: new THREE.Vector3(sp.x, sp.y + 2.2, sp.z), highlighted: true, priority: 4 });
+          activeLabelItems.push({ el: elS, pos: new THREE.Vector3(sp.x, sp.y + 2.2, sp.z), anchorTop: true, highlighted: true, priority: 4, lastVis: true, lastX: -9999, lastY: -9999 });
 
           const elG = document.createElement('div');
           elG.className = 'pin-goal';
           elG.textContent = `到着: ${activeRoute.endRoom.name}`;
           labelsLayer.appendChild(elG);
-          activeLabelItems.push({ el: elG, pos: new THREE.Vector3(gp.x, gp.y + 2.5, gp.z), highlighted: true, priority: 5 });
+          activeLabelItems.push({ el: elG, pos: new THREE.Vector3(gp.x, gp.y + 2.5, gp.z), anchorTop: true, highlighted: true, priority: 5, lastVis: true, lastX: -9999, lastY: -9999 });
         }
       }
 
@@ -2569,7 +2606,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
           elP.className = 'label-measure-pt';
           elP.textContent = String.fromCharCode(65 + (idx % 26));
           labelsLayer.appendChild(elP);
-          activeLabelItems.push({ el: elP, pos: new THREE.Vector3(pt.x, pt.y + 1.2, pt.z), highlighted: true, priority: 7 });
+          activeLabelItems.push({ el: elP, pos: new THREE.Vector3(pt.x, pt.y + 1.2, pt.z), highlighted: true, priority: 7, lastVis: true, lastX: -9999, lastY: -9999 });
 
           if (idx > 0) {
             const prev = measurePoints[idx - 1];
@@ -2580,75 +2617,126 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
             elD.className = 'label-measure';
             elD.textContent = `${segDist.toFixed(1)} m`;
             labelsLayer.appendChild(elD);
-            activeLabelItems.push({ el: elD, pos: mid, highlighted: true, priority: 8 });
+            activeLabelItems.push({ el: elD, pos: mid, highlighted: true, priority: 8, lastVis: true, lastX: -9999, lastY: -9999 });
           }
         });
       }
+
+      // Measure label dimensions once (outside 60fps loop to prevent layout thrashing)
+      for (let i = 0; i < activeLabelItems.length; i++) {
+        const it = activeLabelItems[i];
+        it.bw = Math.max(36, it.el.offsetWidth || 64);
+        it.bh = Math.max(18, it.el.offsetHeight || 22);
+      }
+      labelsDirty = true;
     }
 
     const tempVec = new THREE.Vector3();
-    function updateLabelsProjection() {
-      const w = Math.max(1, container.clientWidth || window.innerWidth);
-      const h = Math.max(1, container.clientHeight || window.innerHeight);
-      const camDist = camera.position.distanceTo(controls.target);
+    const projectedScratch = [];
+    const placedScratch = [];
 
-      // 1) Project architectural & room labels
+    function updateLabelsProjection() {
+      const w = cachedViewW;
+      const h = cachedViewH;
+      const cp = camera.position;
+      const ct = controls.target;
+      const camKey = `${cp.x.toFixed(2)},${cp.y.toFixed(2)},${cp.z.toFixed(2)}|${ct.x.toFixed(2)},${ct.y.toFixed(2)},${ct.z.toFixed(2)}|${w}x${h}`;
+
+      // Skip all projection & DOM writes when camera is stationary and no labels/pins changed
+      if (!labelsDirty && camKey === lastCamKey) return;
+      lastCamKey = camKey;
+      labelsDirty = false;
+
+      const camDist = cp.distanceTo(ct);
+
+      // 1) Project architectural & room labels (GPU translate3d, diff-checked, zero layout reads)
       if (activeLabelItems.length > 0) {
-        const projected = [];
+        projectedScratch.length = 0;
         for (let i = 0; i < activeLabelItems.length; i++) {
           const item = activeLabelItems[i];
-          tempVec.copy(item.pos);
-          tempVec.project(camera);
+          tempVec.copy(item.pos).project(camera);
           const inFront = tempVec.z >= -1 && tempVec.z <= 1;
           const x = (tempVec.x * 0.5 + 0.5) * w;
           const y = (-tempVec.y * 0.5 + 0.5) * h;
           const hideMinor = item.minor && !item.highlighted && camDist > 110;
           const inBounds = x > -70 && x < w + 70 && y > -50 && y < h + 50;
           if (inFront && inBounds && !hideMinor) {
-            projected.push({ item, x, y });
-          } else {
+            projectedScratch.push({ item, x, y });
+          } else if (item.lastVis) {
             item.el.style.display = 'none';
+            item.lastVis = false;
           }
         }
-        projected.sort((a, b) => (b.item.priority || 0) - (a.item.priority || 0));
-        const placed = [];
-        for (let i = 0; i < projected.length; i++) {
-          const p = projected[i];
-          const el = p.item.el;
-          el.style.display = '';
-          const bw = Math.max(36, el.offsetWidth || 64);
-          const bh = Math.max(18, el.offsetHeight || 22);
+        projectedScratch.sort((a, b) => (b.item.priority || 0) - (a.item.priority || 0));
+        placedScratch.length = 0;
+        for (let i = 0; i < projectedScratch.length; i++) {
+          const p = projectedScratch[i];
+          const item = p.item;
+          const el = item.el;
+          if (!item.lastVis) {
+            el.style.display = '';
+            item.lastVis = true;
+          }
+          const bw = item.bw || 64;
+          const bh = item.bh || 22;
           let px = p.x;
           let py = p.y;
-          if (!p.item.highlighted && p.item.type === 'room') {
+          if (!item.highlighted && item.type === 'room') {
             for (let attempt = 0; attempt < 3; attempt++) {
-              const hit = placed.find((r) => Math.abs(px - r.x) < (bw + r.w) * 0.48 && Math.abs(py - r.y) < (bh + r.h) * 0.54);
+              let hit = false;
+              for (let k = 0; k < placedScratch.length; k++) {
+                const r = placedScratch[k];
+                if (Math.abs(px - r.x) < (bw + r.w) * 0.48 && Math.abs(py - r.y) < (bh + r.h) * 0.54) {
+                  hit = true;
+                  break;
+                }
+              }
               if (!hit) break;
               py += (attempt % 2 === 0 ? -1 : 1) * (bh + 4) * (Math.floor(attempt / 2) + 1);
             }
           }
-          el.style.left = `${px.toFixed(1)}px`;
-          el.style.top = `${py.toFixed(1)}px`;
-          placed.push({ x: px, y: py, w: bw, h: bh });
+          if (Math.abs(px - item.lastX) >= 0.5 || Math.abs(py - item.lastY) >= 0.5) {
+            const yShift = item.anchorTop ? '-100%' : '-50%';
+            el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, ${yShift})`;
+            item.lastX = px;
+            item.lastY = py;
+          }
+          placedScratch.push({ x: px, y: py, w: bw, h: bh });
         }
       }
 
-      // 2) Project interactive spot / bousai pins
+      // 2) Project interactive spot / bousai pins (diff-checked, skip off-screen mutations)
       if (overlayPinItems.length > 0) {
         for (let i = 0; i < overlayPinItems.length; i++) {
           const pin = overlayPinItems[i];
-          tempVec.copy(pin.pos);
-          tempVec.project(camera);
+          tempVec.copy(pin.pos).project(camera);
           const inFront = tempVec.z >= -1 && tempVec.z <= 1;
           const x = (tempVec.x * 0.5 + 0.5) * w;
           const y = (-tempVec.y * 0.5 + 0.5) * h;
           const inBounds = x > -80 && x < w + 80 && y > -80 && y < h + 80;
           if (inFront && inBounds) {
-            pin.el.style.display = '';
-            pin.el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%)`;
-          } else {
+            if (!pin.lastVis) {
+              pin.el.style.display = '';
+              pin.lastVis = true;
+            }
+            if (Math.abs(x - pin.lastX) >= 0.5 || Math.abs(y - pin.lastY) >= 0.5) {
+              pin.el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+              pin.lastX = x;
+              pin.lastY = y;
+            }
+          } else if (pin.lastVis) {
             pin.el.style.display = 'none';
+            pin.lastVis = false;
           }
+        }
+      }
+
+      // 3) Update compass only when camera actually rotated
+      if (compassDial) {
+        const azimDeg = (Math.atan2(cp.x - ct.x, cp.z - ct.z) * 180 / Math.PI).toFixed(1);
+        if (azimDeg !== lastCompassDeg) {
+          lastCompassDeg = azimDeg;
+          compassDial.style.transform = `rotate(${azimDeg}deg)`;
         }
       }
     }
@@ -3083,25 +3171,29 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       walkerMesh.visible = true;
     }
 
-    function sampleRoutePos(route, distVal) {
+    const routeSampleOut = new THREE.Vector3();
+    const playTargetTmp = new THREE.Vector3();
+    const playCamTmp = new THREE.Vector3();
+
+    function sampleRoutePos(route, distVal, out = routeSampleOut) {
       const cl = route.cumLen;
       for (let i = 1; i < cl.length; i++) {
         if (distVal <= cl[i] || i === cl.length - 1) {
           const t = Math.max(0, Math.min(1, (distVal - cl[i - 1]) / Math.max(0.001, cl[i] - cl[i - 1])));
-          return new THREE.Vector3().lerpVectors(route.points[i - 1], route.points[i], t);
+          return out.lerpVectors(route.points[i - 1], route.points[i], t);
         }
       }
-      return route.points[0].clone();
+      return out.copy(route.points[0]);
     }
-
 
     // ResizeObserver for seamless iframe & responsive mobile resizing
     function handleResize() {
-      const w = Math.max(1, container.clientWidth || window.innerWidth);
-      const h = Math.max(1, container.clientHeight || window.innerHeight);
-      camera.aspect = w / h;
+      cachedViewW = Math.max(1, container.clientWidth || window.innerWidth);
+      cachedViewH = Math.max(1, container.clientHeight || window.innerHeight);
+      camera.aspect = cachedViewW / cachedViewH;
       camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+      renderer.setSize(cachedViewW, cachedViewH);
+      labelsDirty = true;
     }
     window.addEventListener('resize', handleResize);
     if (typeof ResizeObserver !== 'undefined') {
@@ -3109,7 +3201,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     }
 
     // =========================================================================
-    // 15. ANIMATION LOOP
+    // 15. ANIMATION LOOP (ZERO PER-FRAME ALLOCATIONS, ON-DEMAND SHADOWS & DOM)
     // =========================================================================
     let lastNow = performance.now();
     function animate(now) {
@@ -3117,55 +3209,64 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       const dt = Math.min(0.1, (now - lastNow) / 1000);
       lastNow = now;
 
-      // Smooth time-of-day interpolation
+      // Smooth time-of-day interpolation (updates shadows only while transitioning)
       if (Math.abs(targetTimeT - currentTimeT) > 0.0008) {
         currentTimeT += (targetTimeT - currentTimeT) * Math.min(1, dt * 4.5);
         if (Math.abs(targetTimeT - currentTimeT) <= 0.0008) currentTimeT = targetTimeT;
         applyTimeLighting(currentTimeT);
       }
 
-      // Gentle evening pulse on Observatory Dome halo & light
+      // Lightweight evening pulse on Observatory Dome sprite halo & ring (zero PointLight/Bloom)
       if (currentDomeGlow > 0.05) {
-        const pulse = 0.85 + 0.15 * Math.sin(now * 0.0028);
-        observatoryGlowLight.intensity = currentDomeGlow * 3.4 * pulse;
-        observatoryHaloMat.opacity = currentDomeGlow * 0.22 * pulse;
-        const rScale = 0.96 + 0.08 * Math.sin(now * 0.0022);
+        const pulse = 0.88 + 0.12 * Math.sin(now * 0.0026);
+        observatoryHaloMat.opacity = currentDomeGlow * 0.78 * pulse;
+        const sSize = 10.8 + 1.2 * pulse;
+        observatoryHalo.scale.set(sSize, sSize, 1);
+        const rScale = 0.96 + 0.07 * Math.sin(now * 0.0022);
         observatoryRing.scale.set(rScale, rScale, 1);
       }
 
       // Animate Bousai evacuation route flow & shelter rings
       if (bousaiGroup.visible) {
         const pScale = 0.97 + 0.05 * Math.sin(now * 0.003);
-        bousaiItemObjects.forEach((grp) => {
-          if (!grp.visible) return;
-          grp.children.forEach((ch) => {
+        const oScale = 0.92 + 0.12 * Math.sin(now * 0.005);
+        for (let g = 0; g < bousaiItemObjects.length; g++) {
+          const grp = bousaiItemObjects[g];
+          if (!grp.visible) continue;
+          const children = grp.children;
+          for (let c = 0; c < children.length; c++) {
+            const ch = children[c];
             if (ch.userData.pulseRing) ch.scale.set(pScale, pScale, 1);
-            if (ch.userData.pulseOrb) ch.scale.setScalar(0.92 + 0.12 * Math.sin(now * 0.005));
-          });
-        });
-        bousaiWalkers.forEach((wObj) => {
-          if (!wObj.group.visible || wObj.total <= 0) return;
+            else if (ch.userData.pulseOrb) ch.scale.setScalar(oScale);
+          }
+        }
+        for (let w = 0; w < bousaiWalkers.length; w++) {
+          const wObj = bousaiWalkers[w];
+          if (!wObj.group.visible || wObj.total <= 0) continue;
           const prog = ((now * 0.00018 + wObj.phaseOffset) % 1) * wObj.total;
-          for (let i = 1; i < wObj.cumLen.length; i++) {
-            if (prog <= wObj.cumLen[i] || i === wObj.cumLen.length - 1) {
-              const segT = Math.max(0, Math.min(1, (prog - wObj.cumLen[i - 1]) / Math.max(0.001, wObj.cumLen[i] - wObj.cumLen[i - 1])));
+          const cl = wObj.cumLen;
+          for (let i = 1; i < cl.length; i++) {
+            if (prog <= cl[i] || i === cl.length - 1) {
+              const segT = Math.max(0, Math.min(1, (prog - cl[i - 1]) / Math.max(0.001, cl[i] - cl[i - 1])));
               wObj.mesh.position.lerpVectors(wObj.pts[i - 1], wObj.pts[i], segT);
               wObj.mesh.position.y += 0.35;
               break;
             }
           }
-        });
+        }
       }
 
       if (activeRoute && walkerMesh.visible) {
         const dVal = routePlayback
           ? Math.min(1, (now - routePlayback.startTime) / routePlayback.duration) * activeRoute.totalMeters
           : ((now * 0.014) % Math.max(1, activeRoute.totalMeters));
-        const wp = sampleRoutePos(activeRoute, dVal);
+        const wp = sampleRoutePos(activeRoute, dVal, routeSampleOut);
         walkerMesh.position.set(wp.x, wp.y + 0.65, wp.z);
         if (routePlayback) {
-          controls.target.lerp(new THREE.Vector3(wp.x + 2, wp.y, wp.z), 0.12);
-          camera.position.lerp(new THREE.Vector3(wp.x - 12, wp.y + 24, wp.z + 24), 0.08);
+          playTargetTmp.set(wp.x + 2, wp.y, wp.z);
+          playCamTmp.set(wp.x - 12, wp.y + 24, wp.z + 24);
+          controls.target.lerp(playTargetTmp, 0.12);
+          camera.position.lerp(playCamTmp, 0.08);
           if (now - routePlayback.startTime >= routePlayback.duration) {
             if (typeof stopRoutePlaybackHook === 'function') stopRoutePlaybackHook();
           }
@@ -3184,13 +3285,6 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
 
       if (highlightGroup.visible) {
         highlightBoxMat.opacity = 0.22 + 0.16 * Math.sin(now * 0.006);
-      }
-
-      if (compassDial) {
-        const dx = camera.position.x - controls.target.x;
-        const dz = camera.position.z - controls.target.z;
-        const azimRad = Math.atan2(dx, dz);
-        compassDial.style.transform = `rotate(${(azimRad * 180 / Math.PI).toFixed(1)}deg)`;
       }
 
       renderer.render(scene, camera);
@@ -3227,6 +3321,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       setShowKyokyoRoad: (on) => {
         showKyokyoRoad = !!on;
         kyokyoRoadGroup.visible = showKyokyoRoad;
+        markShadowDirty();
         rebuildLabels();
         if (showKyokyoRoad) animateCameraTo([-28, 2, 86], [-192, 182, 336], 760);
         else if (controls.target.z > 55) animateCameraTo(DEFAULT_BIRD_TARGET, DEFAULT_BIRD_CAM, 680);
