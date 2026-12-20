@@ -325,9 +325,12 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.07;
+    controls.dampingFactor = 0.24;
+    controls.rotateSpeed = 0.58;
+    controls.zoomSpeed = 1.15;
+    controls.panSpeed = 0.72;
+    controls.screenSpacePanning = false;
     controls.maxPolarAngle = Math.PI / 2 - 0.04;
-    controls.zoomSpeed = 2.6;
     controls.minDistance = 8.0;
     controls.maxDistance = 680;
     controls.target.set(...DEFAULT_BIRD_TARGET);
