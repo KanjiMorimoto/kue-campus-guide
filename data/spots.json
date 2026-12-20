@@ -7,19 +7,19 @@
     "morning": {
       "label": "朝〜昼",
       "sublabel": "授業・学び",
-      "timeText": "10:30",
+      "timeText": "11:00",
       "description": "爽やかな光が差し込む校舎で、探究学習や実験・ゼミ活動が展開されます。"
     },
     "afterschool": {
       "label": "放課後",
       "sublabel": "クラブ活動",
-      "timeText": "15:45",
+      "timeText": "16:00",
       "description": "傾き始めた午後の日差しの中、人工芝グラウンドや体育館・コートに活気が広がります。"
     },
     "evening": {
       "label": "夕方",
       "sublabel": "夕焼け＆天文台",
-      "timeText": "17:50",
+      "timeText": "18:00",
       "description": "夕焼けからマジックアワーへ移ろう空と、特別教室棟屋上の天文台ドームが映える時間帯です。"
     }
   },

@@ -35,15 +35,18 @@ const PHASE_ACCENTS = {
   evening: '#ea580c'
 };
 
+// Deferred UI sync hook invoked whenever 3D scene time (in minutes) changes
+let onTimeUIUpdate = null;
+
 // Initialize 3D Campus Scene
 const campus = createCampusMap({
   container: document.getElementById('canvas-container'),
   labelsLayer: document.getElementById('labels-layer'),
   pinsLayer: document.getElementById('pins-layer'),
   compassDial: document.getElementById('compass-dial'),
-  onTimeChange: (t) => {
-    if (!isBousaiMode && !isStaffMode) {
-      document.body.classList.toggle('theme-evening', t >= 0.72);
+  onTimeChange: (minutes) => {
+    if (!isBousaiMode && !isStaffMode && onTimeUIUpdate) {
+      onTimeUIUpdate(minutes);
     }
   }
 });
@@ -225,29 +228,37 @@ btnBousaiShelter.addEventListener('click', () => {
 });
 
 // ============================================================================
-// 3-Phase Time Slider Logic (Normal Mode)
+// 3-Phase Time Slider Logic (Normal Mode: Kyoto Vernal Equinox 8:00 - 19:00)
 // ============================================================================
 const timeSlider = document.getElementById('time-slider');
 const timeClockEl = document.getElementById('time-clock');
 const timePhaseNameEl = document.getElementById('time-phase-name');
 const timeTabButtons = Array.from(document.querySelectorAll('.time-tab'));
 
-function formatSimulatedClock(t) {
-  // Maps t in [0, 1] -> 10:30 .. 17:50 (440 minutes)
-  const totalMin = Math.round(10 * 60 + 30 + t * (7 * 60 + 20));
-  const hh = Math.floor(totalMin / 60);
-  const mm = totalMin % 60;
+const PHASE_FALLBACK_SUBLABELS = {
+  morning: '授業・学び',
+  afterschool: 'クラブ活動',
+  evening: '夕焼け＆天文台'
+};
+
+let isScrubbingTime = false;
+let lastRenderedClockMin = -1;
+
+function formatClock(minutes) {
+  const clamped = Math.max(480, Math.min(1140, Math.round(minutes)));
+  const hh = Math.floor(clamped / 60);
+  const mm = clamped % 60;
   return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 }
 
-function phaseFromT(t) {
-  if (t < 0.34) return 'morning';
-  if (t < 0.72) return 'afterschool';
-  return 'evening';
+function phaseFromMinutes(minutes) {
+  if (minutes < 900) return 'morning';       // 08:00 - 14:59
+  if (minutes < 1035) return 'afterschool';  // 15:00 - 17:14
+  return 'evening';                          // 17:15 - 19:00
 }
 
 function renderPhasePins(phaseKey) {
-  if (!spotsData || isBousaiMode) return;
+  if (!spotsData || isBousaiMode || isStaffMode) return;
   const phaseSpots = (spotsData.spots || []).filter((s) => s.phase === phaseKey);
   const accent = PHASE_ACCENTS[phaseKey] || '#1d4ed8';
   const pins = phaseSpots.map((s) => ({
@@ -263,11 +274,20 @@ function renderPhasePins(phaseKey) {
   campus.setOverlayPins(pins, (pin) => openSpotDetail(pin.raw));
 }
 
-function updatePhaseUI(t, { snapSlider = false, animateLight = true } = {}) {
-  const nextPhase = phaseFromT(t);
-  timeClockEl.textContent = formatSimulatedClock(t);
+function syncTimeUI(minutes) {
+  const roundedMin = Math.max(480, Math.min(1140, Math.round(minutes)));
+  const nextPhase = phaseFromMinutes(roundedMin);
+
+  if (roundedMin !== lastRenderedClockMin) {
+    lastRenderedClockMin = roundedMin;
+    timeClockEl.textContent = formatClock(roundedMin);
+    if (!isScrubbingTime) {
+      timeSlider.value = String(roundedMin);
+    }
+  }
+
   const meta = spotsData?.phases?.[nextPhase];
-  if (meta) timePhaseNameEl.textContent = meta.sublabel;
+  timePhaseNameEl.textContent = meta ? meta.sublabel : PHASE_FALLBACK_SUBLABELS[nextPhase];
 
   timeTabButtons.forEach((btn) => {
     const isAct = btn.dataset.phase === nextPhase;
@@ -275,11 +295,8 @@ function updatePhaseUI(t, { snapSlider = false, animateLight = true } = {}) {
     btn.setAttribute('aria-selected', String(isAct));
   });
 
-  if (snapSlider) {
-    timeSlider.value = String(Math.round(t * 100));
-  }
-
-  campus.setTimeProgress(t, !animateLight);
+  // Switch glass UI to twilight dark theme only around sunset/twilight (17:45+)
+  document.body.classList.toggle('theme-evening', roundedMin >= 1065);
 
   if (nextPhase !== activePhase) {
     activePhase = nextPhase;
@@ -287,16 +304,22 @@ function updatePhaseUI(t, { snapSlider = false, animateLight = true } = {}) {
   }
 }
 
+onTimeUIUpdate = syncTimeUI;
+
 timeTabButtons.forEach((btn) => {
   btn.addEventListener('click', () => {
-    const targetT = Number(btn.dataset.t);
-    updatePhaseUI(targetT, { snapSlider: true, animateLight: true });
+    const targetMin = Number(btn.dataset.min);
+    campus.setTimeMinutes(targetMin, false);
   });
 });
 
+timeSlider.addEventListener('pointerdown', () => { isScrubbingTime = true; });
+window.addEventListener('pointerup', () => { isScrubbingTime = false; });
+window.addEventListener('pointercancel', () => { isScrubbingTime = false; });
+
 timeSlider.addEventListener('input', () => {
-  const t = Number(timeSlider.value) / 100;
-  updatePhaseUI(t, { snapSlider: false, animateLight: false });
+  const minVal = Number(timeSlider.value);
+  campus.setTimeMinutes(minVal, true);
 });
 
 // ============================================================================
@@ -690,8 +713,9 @@ async function bootstrap() {
           totalPages: spotsData.totalPages || 16,
           allSpots: spotsData.spots || []
         });
+        activePhase = 'morning';
         renderPhasePins('morning');
-        updatePhaseUI(0.0, { snapSlider: true, animateLight: false });
+        campus.setTimeMinutes(660, true);
       }
     } catch (err) {
       console.error('Failed to load ./data/spots.json', err);

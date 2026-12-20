@@ -91,21 +91,21 @@
     <!-- Normal Mode: 3-Phase Time Slider -->
     <div id="time-bar" class="time-bar glass">
       <div class="time-tabs" role="tablist" aria-label="時間帯切替">
-        <button class="time-tab active" type="button" role="tab" data-phase="morning" data-t="0" aria-selected="true">
+        <button class="time-tab active" type="button" role="tab" data-phase="morning" data-min="660" aria-selected="true">
           <span class="time-tab-head">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg>
             朝〜昼
           </span>
           <span class="time-tab-sub">授業・学び</span>
         </button>
-        <button class="time-tab" type="button" role="tab" data-phase="afterschool" data-t="0.5" aria-selected="false">
+        <button class="time-tab" type="button" role="tab" data-phase="afterschool" data-min="960" aria-selected="false">
           <span class="time-tab-head">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 18a5 5 0 0 0-10 0"></path><line x1="12" y1="9" x2="12" y2="2"></line><line x1="4.22" y1="10.22" x2="5.64" y2="11.64"></line><line x1="1" y1="18" x2="3" y2="18"></line><line x1="21" y1="18" x2="23" y2="18"></line><line x1="18.36" y1="11.64" x2="19.78" y2="10.22"></line><line x1="23" y1="22" x2="1" y2="22"></line></svg>
             放課後
           </span>
           <span class="time-tab-sub">クラブ活動</span>
         </button>
-        <button class="time-tab" type="button" role="tab" data-phase="evening" data-t="1" aria-selected="false">
+        <button class="time-tab" type="button" role="tab" data-phase="evening" data-min="1080" aria-selected="false">
           <span class="time-tab-head">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
             夕方
@@ -114,8 +114,8 @@
         </button>
       </div>
       <div class="time-slider-row">
-        <span id="time-clock" class="time-clock">10:30</span>
-        <input id="time-slider" class="time-range" type="range" min="0" max="100" value="0" step="1" aria-label="時間帯スライダー" />
+        <span id="time-clock" class="time-clock">11:00</span>
+        <input id="time-slider" class="time-range" type="range" min="480" max="1140" value="660" step="1" aria-label="時間帯スライダー（8:00〜19:00）" />
         <span id="time-phase-name" class="time-clock" style="min-width:68px;text-align:right;">授業・学び</span>
       </div>
     </div>

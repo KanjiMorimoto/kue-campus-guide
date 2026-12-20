@@ -410,6 +410,29 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.ClampToEdgeWrapping;
       tex.colorSpace = THREE.SRGBColorSpace;
+
+      // Companion lightweight emissive mask for warm classroom window glow at twilight/night
+      const emCanvas = document.createElement('canvas');
+      emCanvas.width = 256;
+      emCanvas.height = 64;
+      const ectx = emCanvas.getContext('2d');
+      ectx.fillStyle = '#000000';
+      ectx.fillRect(0, 0, 256, 64);
+      const emCellW = 256 / cols;
+      for (let i = 0; i < cols; i++) {
+        // Leave ~25% of rooms unlit for natural architectural realism
+        if ((i * 7 + cols) % 4 === 0) continue;
+        const ex = i * emCellW + 4;
+        const ew = emCellW - 8;
+        ectx.fillStyle = (i % 3 === 0) ? '#fff0ba' : '#ffd57e';
+        ectx.fillRect(ex, 12, ew, 32);
+      }
+      const emTex = new THREE.CanvasTexture(emCanvas);
+      emTex.wrapS = THREE.RepeatWrapping;
+      emTex.wrapT = THREE.ClampToEdgeWrapping;
+      emTex.colorSpace = THREE.SRGBColorSpace;
+      tex.userData.emissiveMap = emTex;
+
       return tex;
     }
 
@@ -1283,6 +1306,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     });
 
     // Helper: create textured shell wall box (with window texture on N/S or E/W faces)
+    const windowEmissiveMats = [];
+
     function addShellBlock(floor, x1, x2, z1, z2, colorHex, winTex, winAxis = 'z') {
       const w = x2 - x1;
       const d = z2 - z1;
@@ -1293,10 +1318,21 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       const solidMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.72 });
       let mats;
       if (winTex) {
+        const repX = Math.max(1, Math.round((winAxis === 'z' ? w : d) / 14));
         const texClone = winTex.clone();
         texClone.needsUpdate = true;
-        texClone.repeat.set(Math.max(1, Math.round((winAxis === 'z' ? w : d) / 14)), 1);
-        const winMat = new THREE.MeshStandardMaterial({ map: texClone, roughness: 0.55 });
+        texClone.repeat.set(repX, 1);
+        const winMatOpts = { map: texClone, roughness: 0.55 };
+        if (winTex.userData && winTex.userData.emissiveMap) {
+          const emClone = winTex.userData.emissiveMap.clone();
+          emClone.needsUpdate = true;
+          emClone.repeat.set(repX, 1);
+          winMatOpts.emissive = 0xffffff;
+          winMatOpts.emissiveMap = emClone;
+          winMatOpts.emissiveIntensity = 0.0;
+        }
+        const winMat = new THREE.MeshStandardMaterial(winMatOpts);
+        if (winMatOpts.emissiveMap) windowEmissiveMats.push(winMat);
         mats = winAxis === 'z'
           ? [solidMat, solidMat, solidMat, solidMat, winMat, winMat]
           : [winMat, winMat, solidMat, solidMat, solidMat, solidMat];
@@ -1380,11 +1416,22 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       // 1) Projecting corridor floor slab (light warm-beige concrete balcony deck)
       addBox(grp, len, slabH, CORRIDOR_DEPTH, cx, y0 + slabH * 0.5, midZ, corridorSlabMat, true, true);
 
-      // 2) Warm ochre-beige recessed classroom wall strip behind the corridor (shows depth & shadow)
+      // 2) Warm ochre-beige recessed classroom wall strip behind the corridor (shows depth & shadow + dusk window glow)
+      const repBack = Math.max(1, Math.round(len / 9.0));
       const backTex = corridorWinTex.clone();
       backTex.needsUpdate = true;
-      backTex.repeat.set(Math.max(1, Math.round(len / 9.0)), 1);
-      const backMat = new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.76 });
+      backTex.repeat.set(repBack, 1);
+      const backOpts = { map: backTex, roughness: 0.76 };
+      if (corridorWinTex.userData && corridorWinTex.userData.emissiveMap) {
+        const emBack = corridorWinTex.userData.emissiveMap.clone();
+        emBack.needsUpdate = true;
+        emBack.repeat.set(repBack, 1);
+        backOpts.emissive = 0xffffff;
+        backOpts.emissiveMap = emBack;
+        backOpts.emissiveIntensity = 0.0;
+      }
+      const backMat = new THREE.MeshStandardMaterial(backOpts);
+      if (backOpts.emissiveMap) windowEmissiveMats.push(backMat);
       const backPlane = new THREE.Mesh(new THREE.PlaneGeometry(len, FLOOR_H - 0.16), backMat);
       backPlane.position.set(cx, y0 + FLOOR_H * 0.5, wallZ + dirZ * 0.06);
       if (dirZ < 0) backPlane.rotation.y = Math.PI;
@@ -1903,6 +1950,17 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       isolateLayerMaterials(floorLayers[f].shell);
       isolateLayerMaterials(roofLayers[f]);
     });
+    // Re-collect cloned window materials so evening window glow mutates active mesh materials
+    windowEmissiveMats.length = 0;
+    [1, 2, 3, 4].forEach((f) => {
+      floorLayers[f].shell.traverse((obj) => {
+        if (!obj.isMesh || !obj.material) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((m) => {
+          if (m && m.emissiveMap) windowEmissiveMats.push(m);
+        });
+      });
+    });
 
     // Helper: set opacity/transparency on all meshes in a group
     function setGroupVisual(group, mode) {
@@ -2197,85 +2255,183 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     observatoryRing.visible = false;
     roofLayers[3].add(observatoryRing);
 
-    // 3-phase lighting presets: t=0.0 (Morning), t=0.5 (Afterschool), t=1.0 (Evening / Magic Hour)
+    // Kyoto Vernal Equinox (春分の日, Sunset ~18:05) 7-keyframe lighting curve (8:00=480 .. 19:00=1140)
+    const TIME_MIN_START = 480;   // 08:00
+    const TIME_MIN_END = 1140;    // 19:00
     const TIME_PRESETS = [
       {
-        t: 0.0,
-        zenith: new THREE.Color(0x5597df),
-        mid: new THREE.Color(0xa6ccf2),
-        horizon: new THREE.Color(0xdce8f4),
-        fog: new THREE.Color(0xdbe6f1),
-        sunPos: new THREE.Vector3(122, 178, 118),
-        sunColor: new THREE.Color(0xfff9ee),
-        sunInt: 1.56,
-        sunGlowColor: new THREE.Color(0xfff6dc),
-        sunGlowStrength: 0.22,
-        hemiSky: new THREE.Color(0xdfeeff),
-        hemiGround: new THREE.Color(0x9fb09c),
-        hemiInt: 0.62,
+        min: 480, // 08:00 Crisp morning (East-Southeast sun)
+        zenith: new THREE.Color(0x4f96e2),
+        mid: new THREE.Color(0xa0cbf4),
+        horizon: new THREE.Color(0xddebf7),
+        fog: new THREE.Color(0xdce8f3),
+        sunPos: new THREE.Vector3(210, 120, 88),
+        sunColor: new THREE.Color(0xfff7e6),
+        sunInt: 1.48,
+        sunGlowColor: new THREE.Color(0xfff5da),
+        sunGlowStrength: 0.24,
+        hemiSky: new THREE.Color(0xe0efff),
+        hemiGround: new THREE.Color(0x9eb09b),
+        hemiInt: 0.64,
         ambientColor: new THREE.Color(0xffffff),
         ambientInt: 0.56,
         fillColor: new THREE.Color(0xc8dcf0),
         fillInt: 0.34,
         exposure: 1.06,
-        domeGlow: 0.0
+        domeGlow: 0.0,
+        windowGlow: 0.0
       },
       {
-        t: 0.5,
-        zenith: new THREE.Color(0x3f79be),
-        mid: new THREE.Color(0xa4bedd),
-        horizon: new THREE.Color(0xf4d4ab),
-        fog: new THREE.Color(0xe9d6be),
-        sunPos: new THREE.Vector3(-156, 94, 96),
-        sunColor: new THREE.Color(0xffd699),
-        sunInt: 1.66,
-        sunGlowColor: new THREE.Color(0xffcf88),
-        sunGlowStrength: 0.42,
-        hemiSky: new THREE.Color(0xfce6c7),
-        hemiGround: new THREE.Color(0x8c8778),
-        hemiInt: 0.56,
-        ambientColor: new THREE.Color(0xfff2e2),
-        ambientInt: 0.48,
-        fillColor: new THREE.Color(0xaac7eb),
-        fillInt: 0.34,
-        exposure: 1.04,
-        domeGlow: 0.06
+        min: 720, // 12:00 Bright solar noon (High South sun)
+        zenith: new THREE.Color(0x478fd9),
+        mid: new THREE.Color(0x9ac6f2),
+        horizon: new THREE.Color(0xd8e9f8),
+        fog: new THREE.Color(0xdbe7f2),
+        sunPos: new THREE.Vector3(18, 224, 118),
+        sunColor: new THREE.Color(0xfffdf5),
+        sunInt: 1.60,
+        sunGlowColor: new THREE.Color(0xfff9e6),
+        sunGlowStrength: 0.18,
+        hemiSky: new THREE.Color(0xe6f2ff),
+        hemiGround: new THREE.Color(0xa3b39f),
+        hemiInt: 0.68,
+        ambientColor: new THREE.Color(0xffffff),
+        ambientInt: 0.60,
+        fillColor: new THREE.Color(0xd0e2f5),
+        fillInt: 0.36,
+        exposure: 1.08,
+        domeGlow: 0.0,
+        windowGlow: 0.0
       },
       {
-        t: 1.0,
-        zenith: new THREE.Color(0x131d42),
-        mid: new THREE.Color(0x4a396a),
-        horizon: new THREE.Color(0xe97841),
-        fog: new THREE.Color(0x463958),
-        sunPos: new THREE.Vector3(-218, 30, 32),
-        sunColor: new THREE.Color(0xff7d3d),
-        sunInt: 1.48,
-        sunGlowColor: new THREE.Color(0xff8e47),
-        sunGlowStrength: 0.82,
-        hemiSky: new THREE.Color(0x5b6ba8),
-        hemiGround: new THREE.Color(0x3a2e3e),
+        min: 900, // 15:00 Bright afternoon (Southwest sun)
+        zenith: new THREE.Color(0x4a8dd6),
+        mid: new THREE.Color(0x9fc8ef),
+        horizon: new THREE.Color(0xe4ebf2),
+        fog: new THREE.Color(0xe1e8ef),
+        sunPos: new THREE.Vector3(-136, 162, 118),
+        sunColor: new THREE.Color(0xfff7e6),
+        sunInt: 1.62,
+        sunGlowColor: new THREE.Color(0xfff0cc),
+        sunGlowStrength: 0.24,
+        hemiSky: new THREE.Color(0xe6f0fa),
+        hemiGround: new THREE.Color(0x9fa998),
+        hemiInt: 0.65,
+        ambientColor: new THREE.Color(0xfffcf6),
+        ambientInt: 0.57,
+        fillColor: new THREE.Color(0xc5daf0),
+        fillInt: 0.35,
+        exposure: 1.07,
+        domeGlow: 0.0,
+        windowGlow: 0.0
+      },
+      {
+        min: 990, // 16:30 Club hours: still bright afternoon, longer shadows, subtle warm hint
+        zenith: new THREE.Color(0x4381c9),
+        mid: new THREE.Color(0x9ec0e2),
+        horizon: new THREE.Color(0xf5dfc0),
+        fog: new THREE.Color(0xeadbc7),
+        sunPos: new THREE.Vector3(-200, 96, 86),
+        sunColor: new THREE.Color(0xffe4b8),
+        sunInt: 1.68,
+        sunGlowColor: new THREE.Color(0xffd79b),
+        sunGlowStrength: 0.38,
+        hemiSky: new THREE.Color(0xf7ead6),
+        hemiGround: new THREE.Color(0x969182),
         hemiInt: 0.62,
-        ambientColor: new THREE.Color(0x6c73a8),
-        ambientInt: 0.44,
-        fillColor: new THREE.Color(0x5269ad),
-        fillInt: 0.42,
-        exposure: 1.00,
-        domeGlow: 1.0
+        ambientColor: new THREE.Color(0xfff6e9),
+        ambientInt: 0.54,
+        fillColor: new THREE.Color(0xb6cdec),
+        fillInt: 0.35,
+        exposure: 1.07,
+        domeGlow: 0.0,
+        windowGlow: 0.0
+      },
+      {
+        min: 1075, // 17:55 Golden sunset hour (right before 18:05 Kyoto equinox sunset)
+        zenith: new THREE.Color(0x263c7a),
+        mid: new THREE.Color(0xab5668),
+        horizon: new THREE.Color(0xf57a38),
+        fog: new THREE.Color(0x94565a),
+        sunPos: new THREE.Vector3(-245, 24, 18),
+        sunColor: new THREE.Color(0xff7c36),
+        sunInt: 1.62,
+        sunGlowColor: new THREE.Color(0xff8e42),
+        sunGlowStrength: 0.92,
+        hemiSky: new THREE.Color(0xc9816b),
+        hemiGround: new THREE.Color(0x5e443d),
+        hemiInt: 0.56,
+        ambientColor: new THREE.Color(0xb87e70),
+        ambientInt: 0.42,
+        fillColor: new THREE.Color(0x6678b5),
+        fillInt: 0.36,
+        exposure: 1.02,
+        domeGlow: 0.68,
+        windowGlow: 0.45
+      },
+      {
+        min: 1105, // 18:25 Post-sunset crimson-indigo twilight
+        zenith: new THREE.Color(0x162454),
+        mid: new THREE.Color(0x363c78),
+        horizon: new THREE.Color(0xc9624c),
+        fog: new THREE.Color(0x32345c),
+        sunPos: new THREE.Vector3(-250, 12, 8),
+        sunColor: new THREE.Color(0xff7040),
+        sunInt: 0.62,
+        sunGlowColor: new THREE.Color(0xeb6e49),
+        sunGlowStrength: 0.62,
+        hemiSky: new THREE.Color(0x5b6ca8),
+        hemiGround: new THREE.Color(0x2e2b42),
+        hemiInt: 0.68,
+        ambientColor: new THREE.Color(0x6373b0),
+        ambientInt: 0.48,
+        fillColor: new THREE.Color(0x5c73ba),
+        fillInt: 0.40,
+        exposure: 1.02,
+        domeGlow: 0.95,
+        windowGlow: 1.15
+      },
+      {
+        min: 1140, // 19:00 Deep twilight indigo (campus silhouettes legible, windows & observatory glow clearly)
+        zenith: new THREE.Color(0x101c42),
+        mid: new THREE.Color(0x1e3068),
+        horizon: new THREE.Color(0x3b4e86),
+        fog: new THREE.Color(0x1d2b54),
+        sunPos: new THREE.Vector3(-230, 32, -24),
+        sunColor: new THREE.Color(0x88a0de),
+        sunInt: 0.36,
+        sunGlowColor: new THREE.Color(0x5268a8),
+        sunGlowStrength: 0.22,
+        hemiSky: new THREE.Color(0x5c75ba),
+        hemiGround: new THREE.Color(0x2a3350),
+        hemiInt: 0.78,
+        ambientColor: new THREE.Color(0x6278b8),
+        ambientInt: 0.56,
+        fillColor: new THREE.Color(0x5d76bf),
+        fillInt: 0.44,
+        exposure: 1.04,
+        domeGlow: 1.0,
+        windowGlow: 1.65
       }
     ];
 
-    let currentTimeT = 0.0;
-    let targetTimeT = 0.0;
+    let currentTimeMin = 660; // Default 11:00
+    let targetTimeMin = 660;
     let currentDomeGlow = 0.0;
     const tmpColA = new THREE.Color();
 
-    function applyTimeLighting(tVal) {
-      const t = Math.max(0, Math.min(1, tVal));
-      let a = TIME_PRESETS[0], b = TIME_PRESETS[1], u = t * 2;
-      if (t > 0.5) {
-        a = TIME_PRESETS[1];
-        b = TIME_PRESETS[2];
-        u = (t - 0.5) * 2;
+    function applyTimeLighting(minVal) {
+      const m = Math.max(TIME_MIN_START, Math.min(TIME_MIN_END, minVal));
+      let a = TIME_PRESETS[0];
+      let b = TIME_PRESETS[TIME_PRESETS.length - 1];
+      let u = 0;
+      for (let i = 0; i < TIME_PRESETS.length - 1; i++) {
+        if (m <= TIME_PRESETS[i + 1].min || i === TIME_PRESETS.length - 2) {
+          a = TIME_PRESETS[i];
+          b = TIME_PRESETS[i + 1];
+          u = Math.max(0, Math.min(1, (m - a.min) / Math.max(1, b.min - a.min)));
+          break;
+        }
       }
       const s = u * u * (3 - 2 * u);
 
@@ -2311,28 +2467,33 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       currentDomeGlow = THREE.MathUtils.lerp(a.domeGlow, b.domeGlow, s);
       const glowVisible = currentDomeGlow > 0.02;
       if (domeCap && domeCap.material) {
-        domeCap.material.emissiveIntensity = currentDomeGlow * 0.85;
+        domeCap.material.emissiveIntensity = currentDomeGlow * 1.85;
       }
       observatoryHalo.visible = glowVisible;
       observatoryRing.visible = glowVisible;
-      observatoryHaloMat.opacity = currentDomeGlow * 0.78;
-      observatoryRingMat.opacity = currentDomeGlow * 0.55;
+      observatoryHaloMat.opacity = currentDomeGlow * 0.96;
+      observatoryRingMat.opacity = currentDomeGlow * 0.72;
 
-      if (onTimeChange) onTimeChange(t);
+      const winGlow = THREE.MathUtils.lerp(a.windowGlow, b.windowGlow, s);
+      for (let i = 0; i < windowEmissiveMats.length; i++) {
+        windowEmissiveMats[i].emissiveIntensity = winGlow;
+      }
+
+      if (onTimeChange) onTimeChange(m);
     }
 
-    function setTimeProgress(tVal, immediate = false) {
-      targetTimeT = Math.max(0, Math.min(1, tVal));
+    function setTimeMinutes(minVal, immediate = false) {
+      targetTimeMin = Math.max(TIME_MIN_START, Math.min(TIME_MIN_END, minVal));
       if (immediate) {
-        currentTimeT = targetTimeT;
-        applyTimeLighting(currentTimeT);
+        currentTimeMin = targetTimeMin;
+        applyTimeLighting(currentTimeMin);
       }
     }
 
     // Bright, flat midday lighting for ?mode=staff (high sun keeps shadows tight so ground/courts stay crystal clear)
     function setStaffDaylightMode() {
-      currentTimeT = 0.0;
-      targetTimeT = 0.0;
+      currentTimeMin = 720;
+      targetTimeMin = 720;
       skyUniforms.uZenith.value.setHex(0x78b0e6);
       skyUniforms.uMid.value.setHex(0xbfd8f0);
       skyUniforms.uHorizon.value.setHex(0xe4edf5);
@@ -2356,6 +2517,9 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       if (domeCap && domeCap.material) domeCap.material.emissiveIntensity = 0.0;
       observatoryHalo.visible = false;
       observatoryRing.visible = false;
+      for (let i = 0; i < windowEmissiveMats.length; i++) {
+        windowEmissiveMats[i].emissiveIntensity = 0.0;
+      }
       markShadowDirty();
     }
 
@@ -3200,20 +3364,20 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       const dt = Math.min(0.1, (now - lastNow) / 1000);
       lastNow = now;
 
-      // Smooth time-of-day interpolation (updates shadows only while transitioning)
-      if (Math.abs(targetTimeT - currentTimeT) > 0.0008) {
-        currentTimeT += (targetTimeT - currentTimeT) * Math.min(1, dt * 4.5);
-        if (Math.abs(targetTimeT - currentTimeT) <= 0.0008) currentTimeT = targetTimeT;
-        applyTimeLighting(currentTimeT);
+      // Smooth time-of-day interpolation in exact minutes (updates shadows only while transitioning)
+      if (Math.abs(targetTimeMin - currentTimeMin) > 0.35) {
+        currentTimeMin += (targetTimeMin - currentTimeMin) * Math.min(1, dt * 5.2);
+        if (Math.abs(targetTimeMin - currentTimeMin) <= 0.35) currentTimeMin = targetTimeMin;
+        applyTimeLighting(currentTimeMin);
       }
 
       // Lightweight evening pulse on Observatory Dome sprite halo & ring (zero PointLight/Bloom)
       if (currentDomeGlow > 0.05) {
         const pulse = 0.88 + 0.12 * Math.sin(now * 0.0026);
-        observatoryHaloMat.opacity = currentDomeGlow * 0.78 * pulse;
-        const sSize = 10.8 + 1.2 * pulse;
+        observatoryHaloMat.opacity = currentDomeGlow * 0.96 * pulse;
+        const sSize = 14.2 + 1.8 * pulse;
         observatoryHalo.scale.set(sSize, sSize, 1);
-        const rScale = 0.96 + 0.07 * Math.sin(now * 0.0022);
+        const rScale = 0.96 + 0.08 * Math.sin(now * 0.0022);
         observatoryRing.scale.set(rScale, rScale, 1);
       }
 
@@ -3270,8 +3434,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
 
     let stopRoutePlaybackHook = null;
 
-    // Initial state
-    applyTimeLighting(0.0);
+    // Initial state (11:00 bright daytime)
+    applyTimeLighting(660);
     applyFloorState();
     requestAnimationFrame(animate);
 
@@ -3321,9 +3485,9 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       isMeasureGridOn: () => showGroundGrid,
       undoMeasure: () => { if (measurePoints.length > 0) { measurePoints.pop(); rebuildMeasureVisuals(); } },
       clearMeasure: () => { measurePoints.length = 0; rebuildMeasureVisuals(); },
-      setTimeProgress,
+      setTimeMinutes,
+      getTimeMinutes: () => currentTimeMin,
       setStaffDaylightMode,
-      getTimeProgress: () => currentTimeT,
       setOverlayPins,
       setActivePinId,
       buildBousai3D,
