@@ -86,6 +86,51 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       fillPos: [135, 90, -110]
     };
 
+    // Real-world orientation offset: campus axes are rotated ~15° clockwise from True North
+    // (Scene -Z = NNE; True North is 15° counter-clockwise / left from -Z)
+    const TRUE_NORTH_OFFSET_DEG = 15;
+    const TRUE_NORTH_OFFSET_RAD = THREE.MathUtils.degToRad(TRUE_NORTH_OFFSET_DEG);
+    const NORTH_COS = Math.cos(TRUE_NORTH_OFFSET_RAD);
+    const NORTH_SIN = Math.sin(TRUE_NORTH_OFFSET_RAD);
+    const KYOTO_LAT_RAD = THREE.MathUtils.degToRad(35.0);
+    const EQUINOX_NOON_MIN = 725; // 12:05 JST solar noon in Kyoto -> sunrise 06:05, sunset 18:05
+    const SUN_ORBIT_DIST = 260;
+
+    // Converts a True-Cardinal vector (east, up, south) into 3D scene coordinates (+15° CCW around +Y)
+    function cardinalToScenePos(east, up, south, out) {
+      return out.set(
+        east * NORTH_COS + south * NORTH_SIN,
+        up,
+        -east * NORTH_SIN + south * NORTH_COS
+      );
+    }
+
+    // Computes Kyoto Vernal Equinox sun position (DirectionalLight & Sky Shader) with 15° True North offset
+    function computeEquinoxSun(minutes, outLightPos, outSkyDir) {
+      const hourAngle = ((minutes - EQUINOX_NOON_MIN) / 720) * Math.PI;
+      const cosH = Math.cos(hourAngle);
+      const east = -Math.sin(hourAngle);
+      const upRaw = Math.cos(KYOTO_LAT_RAD) * cosH;
+      const south = Math.sin(KYOTO_LAT_RAD) * cosH;
+
+      // Sky sun direction follows the exact astronomical Vernal Equinox arc (clamped gently past sunset)
+      const skyUp = Math.max(-0.08, upRaw);
+      cardinalToScenePos(east, skyUp, south, outSkyDir).normalize();
+
+      // DirectionalLight stays cleanly above the horizon for crisp sunset shadows & soft twilight fill
+      let lightUp;
+      if (upRaw >= 0.09) {
+        lightUp = upRaw;
+      } else if (upRaw >= 0) {
+        lightUp = 0.09; // Golden sunset grazing shadow height (~23m at 260m dist)
+      } else {
+        // Post-sunset twilight: gently lift cool twilight rim light
+        const nightT = Math.min(1, -upRaw / 0.22);
+        lightUp = 0.09 + nightT * 0.05;
+      }
+      cardinalToScenePos(east * SUN_ORBIT_DIST, lightUp * SUN_ORBIT_DIST, south * SUN_ORBIT_DIST, outLightPos);
+    }
+
     const CATEGORY_COLORS = {
       homeroom: 0xf6cf7c,   // 普通教室 (1-1..3-4)
       science: 0x7fd4b8,    // 理科・特別教室
@@ -2445,8 +2490,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       scene.background.copy(tmpColA);
       scene.fog.color.copy(tmpColA);
 
-      sunLight.position.lerpVectors(a.sunPos, b.sunPos, s);
-      skyUniforms.uSunDir.value.copy(sunLight.position).normalize();
+      computeEquinoxSun(m, sunLight.position, skyUniforms.uSunDir.value);
       sunLight.color.lerpColors(a.sunColor, b.sunColor, s);
       sunLight.intensity = THREE.MathUtils.lerp(a.sunInt, b.sunInt, s);
 
@@ -2501,7 +2545,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       skyUniforms.uSunGlowStrength.value = 0.10;
       scene.background.setHex(0xe2ebf3);
       scene.fog.color.setHex(0xe2ebf3);
-      sunLight.position.set(85, 225, 75);
+      cardinalToScenePos(45, 225, 110, sunLight.position);
       skyUniforms.uSunDir.value.copy(sunLight.position).normalize();
       sunLight.color.setHex(0xfffdf8);
       sunLight.intensity = 1.24;
@@ -2886,9 +2930,9 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         }
       }
 
-      // 3) Update compass only when camera actually rotated
+      // 3) Update compass only when camera actually rotated (True North = -15° CCW from scene -Z)
       if (compassDial) {
-        const azimDeg = (Math.atan2(cp.x - ct.x, cp.z - ct.z) * 180 / Math.PI).toFixed(1);
+        const azimDeg = (Math.atan2(cp.x - ct.x, cp.z - ct.z) * 180 / Math.PI - TRUE_NORTH_OFFSET_DEG).toFixed(1);
         if (azimDeg !== lastCompassDeg) {
           lastCompassDeg = azimDeg;
           compassDial.style.transform = `rotate(${azimDeg}deg)`;
