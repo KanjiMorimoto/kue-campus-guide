@@ -1,0 +1,664 @@
+/**
+ * Kyoto Univ. of Education Senior High School — 3D Campus Guide App Controller
+ * - URL ?mode=bousai mode branching (Pamphlet PR Mode vs Disaster Preparedness Mode)
+ * - Relative-path JSON data loading (./data/spots.json & ./data/bousai.json)
+ * - 3-phase time-of-day slider & smooth sky/lighting/pin transitions
+ * - Spot & Bousai detail frosted-glass slide-in / mobile bottom sheet + PDF.js viewer
+ * - Right-side Tools Drawer (Floor cutaway, Room search, 3D Route Navigation, Views, Measurement)
+ */
+import { createCampusMap } from './campus-scene.js';
+import { PamphletPdfViewer } from './pdf-viewer.js';
+
+const urlParams = new URLSearchParams(window.location.search);
+const isBousaiMode = urlParams.get('mode') === 'bousai';
+
+// Crisp minimal inline SVG icons for 3D-projected map pins
+const PIN_ICONS = {
+  school: '<svg viewBox="0 0 24 24"><path d="M22 10v6M2 10l10-5 10 5-10 5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path></svg>',
+  book: '<svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>',
+  lab: '<svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6.5L4.5 19a2 2 0 0 0 1.7 3h11.6a2 2 0 0 0 1.7-3L14 9.5V3"></path><path d="M8.5 14h7"></path></svg>',
+  campus: '<svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>',
+  sports: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 3a14.5 14.5 0 0 0 0 18M3 12h18"></path></svg>',
+  camera: '<svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>',
+  observatory: '<svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.8h6.1l-4.9 3.6 1.9 5.8L12 14.6l-5 3.6 1.9-5.8L4 8.8h6.1z"></path></svg>',
+  aed: '<svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z"></path><path d="M13 8l-3 5h4l-2 4"></path></svg>',
+  extinguisher: '<svg viewBox="0 0 24 24"><path d="M12 2c2.5 3 4 5.5 4 8a4 4 0 0 1-8 0c0-2.5 1.5-5 4-8z"></path><path d="M9 19h6M10 15h4"></path></svg>',
+  storage: '<svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>',
+  shelter: '<svg viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg>'
+};
+
+const PHASE_ACCENTS = {
+  morning: '#1d4ed8',
+  afterschool: '#d97706',
+  evening: '#ea580c'
+};
+
+// Initialize 3D Campus Scene
+const campus = createCampusMap({
+  container: document.getElementById('canvas-container'),
+  labelsLayer: document.getElementById('labels-layer'),
+  pinsLayer: document.getElementById('pins-layer'),
+  compassDial: document.getElementById('compass-dial'),
+  onTimeChange: (t) => {
+    if (!isBousaiMode) {
+      document.body.classList.toggle('theme-evening', t >= 0.72);
+    }
+  }
+});
+
+// Initialize Embedded PDF.js Pamphlet Viewer
+const pdfViewer = new PamphletPdfViewer({
+  canvas: document.getElementById('pdf-canvas'),
+  stage: document.getElementById('pdf-stage'),
+  statusEl: document.getElementById('pdf-status'),
+  pageLabelEl: document.getElementById('pdf-page-label'),
+  zoomLabelEl: document.getElementById('pdf-zoom-label'),
+  btnPrev: document.getElementById('pdf-prev'),
+  btnNext: document.getElementById('pdf-next'),
+  btnZoomOut: document.getElementById('pdf-zoom-out'),
+  btnZoomIn: document.getElementById('pdf-zoom-in'),
+  btnFit: document.getElementById('pdf-fit')
+});
+
+// ============================================================================
+// UI State & Element References
+// ============================================================================
+let spotsData = null;
+let bousaiData = null;
+let activePhase = 'morning';
+let activeBousaiFilter = 'all';
+let activeBousaiItem = null;
+
+const spotSheet = document.getElementById('spot-sheet');
+const spotCatTag = document.getElementById('spot-cat-tag');
+const spotPhaseTag = document.getElementById('spot-phase-tag');
+const spotTitle = document.getElementById('spot-title');
+const spotSummary = document.getElementById('spot-summary');
+const spotPhotoWrap = document.getElementById('spot-photo-wrap');
+const spotPhotoSlot = document.getElementById('spot-photo-slot');
+const spotPhotoCaption = document.getElementById('spot-photo-caption');
+const pdfSection = document.getElementById('pdf-section');
+const bousaiDetailBox = document.getElementById('bousai-detail-box');
+const bousaiMetaLoc = document.getElementById('bousai-meta-loc');
+const bousaiMetaFloor = document.getElementById('bousai-meta-floor');
+const btnBousaiFloor = document.getElementById('btn-bousai-floor');
+const btnBousaiShelter = document.getElementById('btn-bousai-shelter');
+
+const toolsDrawer = document.getElementById('tools-drawer');
+const btnOpenTools = document.getElementById('btn-open-tools');
+const btnCloseTools = document.getElementById('btn-close-tools');
+
+function setToolsDrawerOpen(open) {
+  toolsDrawer.classList.toggle('is-open', open);
+  toolsDrawer.setAttribute('aria-hidden', String(!open));
+  btnOpenTools.setAttribute('aria-expanded', String(open));
+  if (open && window.innerWidth <= 768) {
+    closeSpotSheet();
+  }
+}
+
+btnOpenTools.addEventListener('click', () => {
+  setToolsDrawerOpen(!toolsDrawer.classList.contains('is-open'));
+});
+btnCloseTools.addEventListener('click', () => setToolsDrawerOpen(false));
+
+// Drawer Tabs
+function switchDrawerTab(tabName) {
+  document.querySelectorAll('.drawer-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.dtab === tabName);
+  });
+  document.querySelectorAll('.drawer-pane').forEach((pane) => {
+    pane.classList.toggle('active', pane.id === `dpane-${tabName}`);
+  });
+}
+document.querySelectorAll('.drawer-tab').forEach((btn) => {
+  btn.addEventListener('click', () => switchDrawerTab(btn.dataset.dtab));
+});
+
+// Close Spot / Bousai Overlay Sheet
+function closeSpotSheet() {
+  spotSheet.classList.remove('is-open');
+  spotSheet.setAttribute('aria-hidden', 'true');
+  campus.setActivePinId(null);
+  activeBousaiItem = null;
+}
+document.getElementById('btn-close-spot').addEventListener('click', closeSpotSheet);
+
+// Render Optional Spot Photo with Graceful Atmospheric Fallback (never shows broken img)
+function renderSpotPhoto(spot) {
+  if (!spot.photo) {
+    spotPhotoWrap.classList.add('hidden');
+    spotPhotoSlot.innerHTML = '';
+    return;
+  }
+  spotPhotoWrap.classList.remove('hidden');
+  spotPhotoCaption.textContent = spot.photoCaption || spot.title;
+
+  const showFallback = () => {
+    const theme = spot.photoFallbackTheme || 'sunset-ground';
+    spotPhotoSlot.innerHTML = `
+      <div class="spot-photo-fallback theme-${theme}">
+        <span class="photo-fallback-badge">${spot.icon === 'observatory' ? 'OBSERVATORY VIEW' : 'SUNSET PHOTO SPOT'}</span>
+        <div class="photo-fallback-cap">${spot.photoCaption || spot.title}</div>
+        <div class="photo-fallback-hint">写真配置先: ${spot.photo}</div>
+      </div>
+    `;
+  };
+
+  const img = new Image();
+  img.className = 'spot-photo-img';
+  img.alt = spot.photoCaption || spot.title;
+  img.onload = () => {
+    spotPhotoSlot.innerHTML = '';
+    spotPhotoSlot.appendChild(img);
+  };
+  img.onerror = showFallback;
+  // Show graceful fallback immediately until real image loads (prevents layout jump or broken frame)
+  showFallback();
+  img.src = spot.photo;
+}
+
+// Open Spot Detail Panel + Zoom Camera + Render PDF.js Pamphlet Page
+function openSpotDetail(spot) {
+  if (!spot) return;
+  if (window.innerWidth <= 768) setToolsDrawerOpen(false);
+  campus.setFloor('all');
+  campus.setActivePinId(spot.id);
+  if (spot.camTarget && spot.camPos) {
+    campus.animateCameraTo(spot.camTarget, spot.camPos, 780);
+  }
+
+  const phaseMeta = spotsData?.phases?.[spot.phase];
+  spotCatTag.textContent = spot.category || 'キャンパススポット';
+  spotPhaseTag.textContent = phaseMeta ? `${phaseMeta.label}（${phaseMeta.sublabel}）` : '';
+  spotTitle.textContent = spot.title;
+  spotSummary.textContent = spot.summary || '';
+
+  renderSpotPhoto(spot);
+  bousaiDetailBox.classList.remove('visible');
+  pdfSection.classList.remove('hidden');
+
+  spotSheet.classList.add('is-open');
+  spotSheet.setAttribute('aria-hidden', 'false');
+
+  pdfViewer.openPage(spot.pdfPage || 1, spot);
+}
+
+// Open Bousai Item Detail Panel + Zoom Camera
+function openBousaiDetail(item) {
+  if (!item) return;
+  if (window.innerWidth <= 768) setToolsDrawerOpen(false);
+  activeBousaiItem = item;
+  campus.setActivePinId(item.id);
+  if (item.camTarget && item.camPos) {
+    campus.animateCameraTo(item.camTarget, item.camPos, 760);
+  }
+
+  const catInfo = bousaiData?.categories?.[item.type] || { label: '防災設備', color: '#ef4444' };
+  spotCatTag.textContent = catInfo.label;
+  spotPhaseTag.textContent = '防災・避難モード';
+  spotTitle.textContent = item.name;
+  spotSummary.textContent = item.description || '';
+
+  spotPhotoWrap.classList.add('hidden');
+  pdfSection.classList.add('hidden');
+  bousaiDetailBox.classList.add('visible');
+
+  bousaiMetaLoc.textContent = item.location || '校内';
+  bousaiMetaFloor.textContent = item.floor === 'all' ? '屋外・全体' : `${item.floor}F`;
+  btnBousaiFloor.textContent = item.floor === 'all' ? '全体表示で確認' : `${item.floor}F を切り出し表示`;
+
+  spotSheet.classList.add('is-open');
+  spotSheet.setAttribute('aria-hidden', 'false');
+}
+
+btnBousaiFloor.addEventListener('click', () => {
+  if (!activeBousaiItem) return;
+  campus.setFloor(activeBousaiItem.floor === 'all' ? 'all' : activeBousaiItem.floor);
+});
+
+btnBousaiShelter.addEventListener('click', () => {
+  const shelter = bousaiData?.items?.find((i) => i.type === 'shelter');
+  if (shelter) openBousaiDetail(shelter);
+});
+
+// ============================================================================
+// 3-Phase Time Slider Logic (Normal Mode)
+// ============================================================================
+const timeSlider = document.getElementById('time-slider');
+const timeClockEl = document.getElementById('time-clock');
+const timePhaseNameEl = document.getElementById('time-phase-name');
+const timeTabButtons = Array.from(document.querySelectorAll('.time-tab'));
+
+function formatSimulatedClock(t) {
+  // Maps t in [0, 1] -> 10:30 .. 17:50 (440 minutes)
+  const totalMin = Math.round(10 * 60 + 30 + t * (7 * 60 + 20));
+  const hh = Math.floor(totalMin / 60);
+  const mm = totalMin % 60;
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
+function phaseFromT(t) {
+  if (t < 0.34) return 'morning';
+  if (t < 0.72) return 'afterschool';
+  return 'evening';
+}
+
+function renderPhasePins(phaseKey) {
+  if (!spotsData || isBousaiMode) return;
+  const phaseSpots = (spotsData.spots || []).filter((s) => s.phase === phaseKey);
+  const accent = PHASE_ACCENTS[phaseKey] || '#1d4ed8';
+  const pins = phaseSpots.map((s) => ({
+    id: s.id,
+    title: s.title,
+    shortTitle: s.title.replace(/（.*?）/g, ''),
+    pos: s.pos,
+    accentColor: s.icon === 'observatory' ? '#f59e0b' : accent,
+    variant: phaseKey,
+    iconHtml: PIN_ICONS[s.icon] || PIN_ICONS.campus,
+    raw: s
+  }));
+  campus.setOverlayPins(pins, (pin) => openSpotDetail(pin.raw));
+}
+
+function updatePhaseUI(t, { snapSlider = false, animateLight = true } = {}) {
+  const nextPhase = phaseFromT(t);
+  timeClockEl.textContent = formatSimulatedClock(t);
+  const meta = spotsData?.phases?.[nextPhase];
+  if (meta) timePhaseNameEl.textContent = meta.sublabel;
+
+  timeTabButtons.forEach((btn) => {
+    const isAct = btn.dataset.phase === nextPhase;
+    btn.classList.toggle('active', isAct);
+    btn.setAttribute('aria-selected', String(isAct));
+  });
+
+  if (snapSlider) {
+    timeSlider.value = String(Math.round(t * 100));
+  }
+
+  campus.setTimeProgress(t, !animateLight);
+
+  if (nextPhase !== activePhase) {
+    activePhase = nextPhase;
+    renderPhasePins(activePhase);
+  }
+}
+
+timeTabButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const targetT = Number(btn.dataset.t);
+    updatePhaseUI(targetT, { snapSlider: true, animateLight: true });
+  });
+});
+
+timeSlider.addEventListener('input', () => {
+  const t = Number(timeSlider.value) / 100;
+  updatePhaseUI(t, { snapSlider: false, animateLight: false });
+});
+
+// ============================================================================
+// Bousai Filter Logic (?mode=bousai)
+// ============================================================================
+function renderBousaiPins(filterKey = 'all') {
+  if (!bousaiData) return;
+  const cats = bousaiData.categories || {};
+  const visibleItems = (bousaiData.items || []).filter((it) => filterKey === 'all' || it.type === filterKey);
+  const pins = visibleItems.map((it) => ({
+    id: it.id,
+    title: it.name,
+    shortTitle: cats[it.type]?.short || it.name.replace(/（.*?）/g, ''),
+    pos: it.type === 'shelter' ? [it.pos[0], 3.5, it.pos[2]] : [it.pos[0], it.pos[1] + 7.2, it.pos[2]],
+    accentColor: cats[it.type]?.color || '#ef4444',
+    variant: 'bousai',
+    iconHtml: PIN_ICONS[it.type] || PIN_ICONS.shelter,
+    raw: it
+  }));
+  campus.setOverlayPins(pins, (pin) => openBousaiDetail(pin.raw));
+}
+
+document.querySelectorAll('#bousai-filters .bousai-chip').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    activeBousaiFilter = btn.dataset.bousaiFilter;
+    document.querySelectorAll('#bousai-filters .bousai-chip').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+    });
+    campus.setBousaiFilter(activeBousaiFilter);
+    renderBousaiPins(activeBousaiFilter);
+  });
+});
+
+// ============================================================================
+// Wire Preserved Tools Inside the Right-Side Tools Drawer
+// ============================================================================
+function updateFloorButtonsUI(floorVal) {
+  document.querySelectorAll('.floor-btn').forEach((btn) => {
+    btn.classList.toggle('active', String(floorVal) === btn.dataset.floor);
+  });
+}
+
+document.querySelectorAll('.floor-btn').forEach((btn) => {
+  btn.addEventListener('click', () => campus.setFloor(btn.dataset.floor));
+});
+
+document.querySelectorAll('[data-upper]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-upper]').forEach((b) => b.classList.toggle('active', b === btn));
+    campus.setUpperMode(btn.dataset.upper);
+  });
+});
+
+// View Presets & Compass
+function setActiveViewBtn(id) {
+  ['btn-view-bird', 'btn-view-campus', 'btn-view-top'].forEach((bid) => {
+    document.getElementById(bid)?.classList.toggle('active', bid === id);
+  });
+}
+document.getElementById('btn-view-bird').addEventListener('click', () => { setActiveViewBtn('btn-view-bird'); campus.setViewPreset('bird'); });
+document.getElementById('btn-view-campus').addEventListener('click', () => { setActiveViewBtn('btn-view-campus'); campus.setViewPreset('campus'); });
+document.getElementById('btn-view-top').addEventListener('click', () => { setActiveViewBtn('btn-view-top'); campus.setViewPreset('top'); });
+document.getElementById('compass-btn').addEventListener('click', () => { setActiveViewBtn('btn-view-bird'); campus.setViewPreset('bird'); });
+
+// Labels & Kyokyo Road Toggles
+const labelToggleBtn = document.getElementById('btn-toggle-labels');
+labelToggleBtn.addEventListener('click', () => {
+  const next = !campus.getShowLabels();
+  campus.setShowLabels(next);
+  labelToggleBtn.textContent = next ? '建物ラベル: ON' : '建物ラベル: OFF';
+  labelToggleBtn.classList.toggle('active', next);
+});
+
+const kyokyoToggleBtn = document.getElementById('btn-toggle-kyokyo');
+kyokyoToggleBtn.addEventListener('click', () => {
+  const next = !campus.getShowKyokyoRoad();
+  campus.setShowKyokyoRoad(next);
+  kyokyoToggleBtn.textContent = next ? '京教ロード: ON' : '京教ロード: OFF';
+  kyokyoToggleBtn.classList.toggle('active', next);
+});
+
+// Distance Measurement Controls
+const measureToggleBtn = document.getElementById('btn-toggle-measure');
+const measurePanelEl = document.getElementById('measure-panel');
+const measureGridBtn = document.getElementById('btn-measure-grid');
+
+function syncMeasureUI(on) {
+  campus.setMeasureMode(on);
+  measurePanelEl.classList.toggle('visible', on);
+  measureToggleBtn.classList.toggle('measure-on', on);
+  measureToggleBtn.textContent = on ? '距離測定モード: ON（終了する）' : '距離測定モード（実寸 1:1）';
+  if (on) setToolsDrawerOpen(false);
+}
+
+measureToggleBtn.addEventListener('click', () => syncMeasureUI(!campus.isMeasureActive()));
+document.getElementById('btn-measure-close').addEventListener('click', () => syncMeasureUI(false));
+document.getElementById('btn-measure-ground').addEventListener('click', () => campus.setViewPreset('ground'));
+measureGridBtn.addEventListener('click', () => {
+  const next = !campus.isMeasureGridOn();
+  campus.setMeasureGrid(next);
+  measureGridBtn.textContent = next ? '10mグリッド: ON' : '10mグリッド: OFF';
+  measureGridBtn.classList.toggle('active', next);
+});
+document.getElementById('btn-measure-undo').addEventListener('click', () => campus.undoMeasure());
+document.getElementById('btn-measure-clear').addEventListener('click', () => campus.clearMeasure());
+
+// Room Search inside Tools Drawer
+let searchQuery = '';
+let activeBldgFilter = 'all';
+const roomListEl = document.getElementById('room-list');
+const searchInput = document.getElementById('room-search');
+const clearSearchBtn = document.getElementById('clear-search');
+
+function renderRoomList() {
+  const q = searchQuery.trim().toLowerCase();
+  const filtered = campus.ROOM_DATA.filter((r) => {
+    if (activeBldgFilter !== 'all' && r.bldg !== activeBldgFilter) return false;
+    if (!q) return true;
+    const bName = campus.BLDG_NAMES[r.bldg] || '';
+    const fLabel = r.floor === 'all' ? '' : `${r.floor}f ${r.floor}階`;
+    return `${r.name} ${r.shortName || ''} ${bName} ${fLabel} ${r.desc || ''}`.toLowerCase().includes(q);
+  });
+
+  roomListEl.innerHTML = '';
+  if (filtered.length === 0) {
+    roomListEl.innerHTML = '<div class="room-empty">該当する教室・施設が見つかりません</div>';
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  const selId = campus.getSelectedRoomId();
+  filtered.forEach((r) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'room-item' + (r.id === selId ? ' selected' : '');
+    const hexColor = '#' + (campus.CATEGORY_COLORS[r.cat] || 0xdbeafe).toString(16).padStart(6, '0');
+    const metaText = r.floor === 'all' ? campus.BLDG_NAMES[r.bldg] : `${campus.BLDG_NAMES[r.bldg]} ${r.floor}F`;
+    btn.innerHTML = `
+      <span class="room-item-left">
+        <span class="room-swatch" style="background:${hexColor};"></span>
+        <span class="room-name">${r.name}</span>
+      </span>
+      <span class="room-meta">${metaText}</span>
+    `;
+    btn.addEventListener('click', () => {
+      closeSpotSheet();
+      campus.selectRoom(r.id, true);
+      if (window.innerWidth <= 768) setToolsDrawerOpen(false);
+    });
+    frag.appendChild(btn);
+  });
+  roomListEl.appendChild(frag);
+}
+
+searchInput.addEventListener('input', () => {
+  searchQuery = searchInput.value;
+  clearSearchBtn.classList.toggle('visible', searchQuery.length > 0);
+  renderRoomList();
+});
+
+clearSearchBtn.addEventListener('click', () => {
+  searchQuery = '';
+  searchInput.value = '';
+  clearSearchBtn.classList.remove('visible');
+  renderRoomList();
+  searchInput.focus();
+});
+
+document.querySelectorAll('#bldg-filter-chips .filter-chip').forEach((chip) => {
+  chip.addEventListener('click', () => {
+    activeBldgFilter = chip.dataset.bldg;
+    document.querySelectorAll('#bldg-filter-chips .filter-chip').forEach((c) => c.classList.toggle('active', c === chip));
+    renderRoomList();
+  });
+});
+
+// Room Info Toast actions
+document.getElementById('info-close').addEventListener('click', () => campus.selectRoom(null, false));
+document.getElementById('btn-focus-again').addEventListener('click', () => {
+  const id = campus.getSelectedRoomId();
+  if (id) campus.selectRoom(id, true);
+});
+document.getElementById('btn-back-all').addEventListener('click', () => {
+  campus.selectRoom(null, false);
+  campus.setFloor('all');
+});
+
+// Route Planner inside Tools Drawer
+const routeStartSel = document.getElementById('route-start');
+const routeEndSel = document.getElementById('route-end');
+const routeDestFilter = document.getElementById('route-dest-filter');
+const routeUseEvChk = document.getElementById('route-use-ev');
+const routeSummaryEl = document.getElementById('route-summary');
+const routeStepsEl = document.getElementById('route-steps');
+const btnRouteXray = document.getElementById('btn-route-xray');
+const btnRoutePlay = document.getElementById('btn-route-play');
+
+function populateRoomSelect(sel, filterText = '', preferredVal = null) {
+  const prev = preferredVal !== null ? preferredVal : sel.value;
+  const q = filterText.trim().toLowerCase();
+  sel.innerHTML = '';
+  let firstVal = null;
+  ['main', 'special', 'media', 'connector', 'campus'].forEach((bk) => {
+    const items = campus.ROOM_DATA.filter((r) =>
+      r.bldg === bk &&
+      (!q || `${r.name} ${r.shortName || ''} ${campus.BLDG_NAMES[r.bldg]} ${r.floor === 'all' ? '' : `${r.floor}f ${r.floor}階`}`.toLowerCase().includes(q))
+    );
+    if (items.length === 0) return;
+    const og = document.createElement('optgroup');
+    og.label = campus.BLDG_NAMES[bk];
+    items.forEach((r) => {
+      const opt = document.createElement('option');
+      opt.value = r.id;
+      opt.textContent = `${r.name}${r.floor === 'all' ? '' : ` (${r.floor}F)`}`;
+      og.appendChild(opt);
+      if (!firstVal) firstVal = r.id;
+    });
+    sel.appendChild(og);
+  });
+  if (prev && Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
+  else if (firstVal) sel.value = firstVal;
+}
+
+populateRoomSelect(routeStartSel, '', 'mc1-hall');
+populateRoomSelect(routeEndSel, '', 's3-physlab');
+
+function syncOriginPresets() {
+  document.querySelectorAll('#origin-presets .filter-chip').forEach((c) => {
+    c.classList.toggle('active', c.dataset.origin === routeStartSel.value);
+  });
+}
+
+function runRouteSearch() {
+  closeSpotSheet();
+  const route = campus.startRoute(routeStartSel.value, routeEndSel.value, routeUseEvChk.checked);
+  if (!route) return;
+  btnRouteXray.classList.add('active');
+  btnRoutePlay.textContent = '▶ 案内再生';
+  btnRoutePlay.classList.remove('active');
+  document.getElementById('route-stat-main').textContent = `約 ${route.totalMeters}m・徒歩 約${route.estMin}分`;
+  document.getElementById('route-stat-floors').textContent =
+    `${route.startRoom.floor === 'all' ? '1F' : `${route.startRoom.floor}F`} → ${route.endRoom.floor === 'all' ? '屋外' : `${route.endRoom.floor}F`}`;
+  routeStepsEl.innerHTML = '';
+  route.steps.forEach((st, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'route-step' + (idx === 0 ? ' active' : '');
+    btn.innerHTML = `<span>${st.icon}</span><span>${st.text}</span>`;
+    btn.addEventListener('click', () => {
+      btnRouteXray.classList.remove('active');
+      btnRoutePlay.textContent = '▶ 案内再生';
+      btnRoutePlay.classList.remove('active');
+      document.querySelectorAll('.route-step').forEach((el) => el.classList.toggle('active', el === btn));
+      campus.focusRouteStep(st);
+    });
+    routeStepsEl.appendChild(btn);
+  });
+  routeSummaryEl.classList.add('visible');
+}
+
+document.querySelectorAll('#origin-presets .filter-chip').forEach((chip) => {
+  chip.addEventListener('click', () => {
+    routeStartSel.value = chip.dataset.origin;
+    syncOriginPresets();
+  });
+});
+routeStartSel.addEventListener('change', syncOriginPresets);
+routeDestFilter.addEventListener('input', () => populateRoomSelect(routeEndSel, routeDestFilter.value));
+document.getElementById('btn-swap-route').addEventListener('click', () => {
+  const s = routeStartSel.value, e = routeEndSel.value;
+  routeDestFilter.value = '';
+  populateRoomSelect(routeEndSel, '', s);
+  routeStartSel.value = e;
+  syncOriginPresets();
+});
+document.getElementById('btn-route-go').addEventListener('click', runRouteSearch);
+document.getElementById('btn-route-clear').addEventListener('click', () => {
+  campus.clearRoute();
+  routeSummaryEl.classList.remove('visible');
+  btnRouteXray.classList.remove('active');
+  btnRoutePlay.textContent = '▶ 案内再生';
+  btnRoutePlay.classList.remove('active');
+});
+btnRouteXray.addEventListener('click', () => {
+  const on = campus.toggleRouteXray();
+  btnRouteXray.classList.toggle('active', on);
+});
+btnRoutePlay.addEventListener('click', () => {
+  const playing = campus.toggleRoutePlayback(() => {
+    btnRoutePlay.textContent = '▶ 案内再生';
+    btnRoutePlay.classList.remove('active');
+  });
+  btnRoutePlay.textContent = playing ? '⏹ 停止' : '▶ 案内再生';
+  btnRoutePlay.classList.toggle('active', playing);
+  if (playing) btnRouteXray.classList.add('active');
+});
+document.getElementById('btn-route-to-here').addEventListener('click', () => {
+  const selId = campus.getSelectedRoomId();
+  if (!selId) return;
+  routeDestFilter.value = '';
+  populateRoomSelect(routeEndSel, '', selId);
+  if (routeStartSel.value === selId) {
+    routeStartSel.value = selId === 'mc1-hall' ? 'm1-entrance' : 'mc1-hall';
+    syncOriginPresets();
+  }
+  setToolsDrawerOpen(true);
+  switchDrawerTab('route');
+  runRouteSearch();
+});
+
+campus.registerUIHooks({
+  onRenderRoomList: renderRoomList,
+  onFloorChange: updateFloorButtonsUI
+});
+renderRoomList();
+
+// ============================================================================
+// Bootstrap: Load Separated JSON Data & Activate Selected URL Mode
+// ============================================================================
+async function bootstrap() {
+  const brandSubEl = document.getElementById('brand-sub');
+  const drawerModeLabel = document.getElementById('drawer-mode-label');
+  const modeSwitchLink = document.getElementById('mode-switch-link');
+
+  if (isBousaiMode) {
+    document.body.classList.add('mode-bousai');
+    document.title = '京都教育大学附属高等学校 防災・避難マップ';
+    brandSubEl.textContent = '防災・避難マップモード';
+    drawerModeLabel.textContent = '防災・避難マップモード';
+    modeSwitchLink.textContent = '通常（パンフレット）モードへ →';
+    modeSwitchLink.href = './';
+    campus.setShowLabels(false);
+    labelToggleBtn.textContent = '建物ラベル: OFF';
+    labelToggleBtn.classList.remove('active');
+
+    try {
+      const res = await fetch('./data/bousai.json');
+      if (res.ok) {
+        bousaiData = await res.json();
+        campus.buildBousai3D(bousaiData);
+        campus.setBousaiVisible(true);
+        campus.setBousaiFilter('all');
+        renderBousaiPins('all');
+      }
+    } catch (err) {
+      console.error('Failed to load ./data/bousai.json', err);
+    }
+  } else {
+    try {
+      const res = await fetch('./data/spots.json');
+      if (res.ok) {
+        spotsData = await res.json();
+        pdfViewer.configure({
+          pdfPath: spotsData.pdfPath || './assets/pamphlet.pdf',
+          totalPages: spotsData.totalPages || 16,
+          allSpots: spotsData.spots || []
+        });
+        renderPhasePins('morning');
+        updatePhaseUI(0.0, { snapSlider: true, animateLight: false });
+      }
+    } catch (err) {
+      console.error('Failed to load ./data/spots.json', err);
+    }
+  }
+}
+
+bootstrap();

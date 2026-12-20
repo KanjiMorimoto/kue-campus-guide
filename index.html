@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>京都教育大学附属高等学校 3Dキャンパスガイド</title>
+  <meta name="description" content="京都教育大学附属高等学校のパンフレット連携型3Dキャンパスガイド。朝・放課後・夕方の時間帯切替やパンフレットPDF閲覧、教室検索・経路案内・防災マップに対応。" />
+  <link rel="icon" type="image/png" href="./assets/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Fullscreen 3D WebGL Canvas & Projection Layers -->
+  <main id="canvas-container" aria-label="京都教育大学附属高等学校 3Dキャンパスガイド"></main>
+  <div id="labels-layer" aria-hidden="true"></div>
+  <div id="pins-layer" aria-label="キャンパススポットピン"></div>
+
+  <!-- Top-Left Minimal School Title Plaque -->
+  <header class="brand-plaque glass">
+    <img class="brand-crest" src="./assets/favicon.png" alt="校章" onerror="this.style.display='none'" />
+    <div class="brand-text">
+      <h1 class="brand-title">京都教育大学附属高等学校</h1>
+      <p id="brand-sub" class="brand-sub">3D Campus Guide</p>
+    </div>
+  </header>
+
+  <!-- Top-Right Compact Controls (Compass + Tools Drawer Trigger) -->
+  <div class="top-right-controls">
+    <button id="compass-btn" class="compass-btn glass" type="button" title="標準の鳥瞰ビューに戻る" aria-label="鳥瞰ビューに戻る">
+      <div id="compass-dial" class="compass-dial">
+        <span class="compass-n">N</span>
+        <span class="compass-needle"></span>
+      </div>
+    </button>
+    <button id="btn-open-tools" class="menu-trigger-btn glass" type="button" aria-expanded="false" aria-controls="tools-drawer">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <line x1="4" y1="7" x2="20" y2="7"></line>
+        <line x1="4" y1="12" x2="20" y2="12"></line>
+        <line x1="4" y1="17" x2="20" y2="17"></line>
+      </svg>
+      <span>メニュー<span class="menu-label-long">・検索</span></span>
+    </button>
+  </div>
+
+  <!-- Floating Distance Measurement Bar (shown only when Measurement Mode is active) -->
+  <section id="measure-panel" class="measure-panel glass" aria-live="polite">
+    <div class="measure-top">
+      <span class="measure-title">距離測定モード（実寸 1:1）</span>
+      <div id="measure-readout" class="measure-readout">2点をクリックして距離を測定</div>
+    </div>
+    <div class="seg-row">
+      <button id="btn-measure-ground" class="tool-btn" type="button">真上（グラウンド）</button>
+      <button id="btn-measure-grid" class="tool-btn active" type="button">10mグリッド: ON</button>
+      <button id="btn-measure-undo" class="tool-btn" type="button">1点戻す</button>
+      <button id="btn-measure-clear" class="tool-btn" type="button">クリア</button>
+      <button id="btn-measure-close" class="tool-btn" type="button">終了</button>
+    </div>
+    <div class="measure-ref">目安: ドッジボール標準 10×20m ／ 人工芝 78×107m ／ 土 56×107m</div>
+  </section>
+
+  <!-- Compact Room Info Toast (shown when a room is picked from search/cutaway) -->
+  <aside id="info-card" class="info-toast glass" aria-live="polite">
+    <div class="info-toast-top">
+      <span id="info-badge" class="info-badge">本館 1F</span>
+      <button id="info-close" class="icon-close-btn" type="button" aria-label="閉じる">×</button>
+    </div>
+    <div id="info-title" class="info-title">教室名</div>
+    <p id="info-desc" class="info-desc"></p>
+    <div class="seg-row">
+      <button id="btn-route-to-here" class="tool-btn active" type="button">ここへの経路</button>
+      <button id="btn-focus-again" class="tool-btn" type="button">再フォーカス</button>
+      <button id="btn-back-all" class="tool-btn" type="button">全体表示</button>
+    </div>
+  </aside>
+
+  <!-- Bottom-Center Main Dock: 3-Phase Time Slider (Normal) OR Bousai Filter Bar (?mode=bousai) -->
+  <nav class="bottom-dock" aria-label="メイン操作バー">
+    <!-- Normal Mode: 3-Phase Time Slider -->
+    <div id="time-bar" class="time-bar glass">
+      <div class="time-tabs" role="tablist" aria-label="時間帯切替">
+        <button class="time-tab active" type="button" role="tab" data-phase="morning" data-t="0" aria-selected="true">
+          <span class="time-tab-head">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg>
+            朝〜昼
+          </span>
+          <span class="time-tab-sub">授業・学び</span>
+        </button>
+        <button class="time-tab" type="button" role="tab" data-phase="afterschool" data-t="0.5" aria-selected="false">
+          <span class="time-tab-head">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 18a5 5 0 0 0-10 0"></path><line x1="12" y1="9" x2="12" y2="2"></line><line x1="4.22" y1="10.22" x2="5.64" y2="11.64"></line><line x1="1" y1="18" x2="3" y2="18"></line><line x1="21" y1="18" x2="23" y2="18"></line><line x1="18.36" y1="11.64" x2="19.78" y2="10.22"></line><line x1="23" y1="22" x2="1" y2="22"></line></svg>
+            放課後
+          </span>
+          <span class="time-tab-sub">クラブ活動</span>
+        </button>
+        <button class="time-tab" type="button" role="tab" data-phase="evening" data-t="1" aria-selected="false">
+          <span class="time-tab-head">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+            夕方
+          </span>
+          <span class="time-tab-sub">夕焼け＆天文台</span>
+        </button>
+      </div>
+      <div class="time-slider-row">
+        <span id="time-clock" class="time-clock">10:30</span>
+        <input id="time-slider" class="time-range" type="range" min="0" max="100" value="0" step="1" aria-label="時間帯スライダー" />
+        <span id="time-phase-name" class="time-clock" style="min-width:68px;text-align:right;">授業・学び</span>
+      </div>
+    </div>
+
+    <!-- Bousai Mode (?mode=bousai): Disaster Layer Filter Bar -->
+    <div id="bousai-bar" class="bousai-bar glass" aria-label="防災レイヤー切替">
+      <div class="bousai-bar-head">
+        <span>防災・避難レイヤー表示</span>
+        <span class="bousai-bar-hint">ピンをクリックして詳細確認</span>
+      </div>
+      <div id="bousai-filters" class="bousai-filters">
+        <button class="bousai-chip active" type="button" data-bousai-filter="all" style="--chip-color:#0f172a;">すべて</button>
+        <button class="bousai-chip" type="button" data-bousai-filter="aed" style="--chip-color:#ef4444;"><span class="bousai-dot"></span>AED</button>
+        <button class="bousai-chip" type="button" data-bousai-filter="extinguisher" style="--chip-color:#f97316;"><span class="bousai-dot"></span>消火器</button>
+        <button class="bousai-chip" type="button" data-bousai-filter="storage" style="--chip-color:#8b5cf6;"><span class="bousai-dot"></span>備蓄倉庫</button>
+        <button class="bousai-chip" type="button" data-bousai-filter="shelter" style="--chip-color:#10b981;"><span class="bousai-dot"></span>一次避難場所</button>
+        <button class="bousai-chip" type="button" data-bousai-filter="route" style="--chip-color:#06b6d4;"><span class="bousai-dot"></span>避難ルート</button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Spot / Bousai Detail & Embedded PDF.js Pamphlet Sheet -->
+  <aside id="spot-sheet" class="spot-sheet glass" aria-hidden="true" aria-label="スポット詳細とパンフレット">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="spot-sheet-header">
+      <div>
+        <div class="spot-meta-row">
+          <span id="spot-cat-tag" class="spot-cat-tag">スポット</span>
+          <span id="spot-phase-tag" class="spot-phase-tag"></span>
+        </div>
+        <h2 id="spot-title" class="spot-title">スポット名</h2>
+      </div>
+      <button id="btn-close-spot" class="icon-close-btn" type="button" aria-label="パネルを閉じる">×</button>
+    </div>
+
+    <div class="spot-sheet-body">
+      <p id="spot-summary" class="spot-summary"></p>
+
+      <!-- Photo Preview (for Sunset / Observatory Spots) -->
+      <div id="spot-photo-wrap" class="spot-photo-wrap hidden">
+        <div id="spot-photo-slot"></div>
+        <div id="spot-photo-caption" class="spot-photo-caption"></div>
+      </div>
+
+      <!-- Embedded PDF.js Pamphlet Viewer (Normal Mode) -->
+      <section id="pdf-section" class="pdf-section" aria-label="パンフレットPDFプレビュー">
+        <div class="pdf-toolbar">
+          <div class="pdf-ctrl-group">
+            <button id="pdf-prev" class="pdf-btn" type="button" aria-label="前のページ">‹ 前</button>
+            <span id="pdf-page-label" class="pdf-page-label">P.1 / 16</span>
+            <button id="pdf-next" class="pdf-btn" type="button" aria-label="次のページ">次 ›</button>
+          </div>
+          <div class="pdf-ctrl-group">
+            <button id="pdf-zoom-out" class="pdf-btn" type="button" aria-label="縮小">−</button>
+            <span id="pdf-zoom-label" class="pdf-zoom-label">100%</span>
+            <button id="pdf-zoom-in" class="pdf-btn" type="button" aria-label="拡大">＋</button>
+            <button id="pdf-fit" class="pdf-btn" type="button" title="幅に合わせる">標準</button>
+          </div>
+        </div>
+        <div id="pdf-status" class="pdf-status"></div>
+        <div id="pdf-stage" class="pdf-stage">
+          <canvas id="pdf-canvas" class="pdf-canvas"></canvas>
+        </div>
+      </section>
+
+      <!-- Bousai Detail Info (Bousai Mode) -->
+      <section id="bousai-detail-box" class="bousai-detail-box" aria-label="防災設備詳細">
+        <div class="bousai-meta-grid">
+          <span class="bousai-meta-key">設置場所</span>
+          <span id="bousai-meta-loc"></span>
+          <span class="bousai-meta-key">対象階層</span>
+          <span id="bousai-meta-floor"></span>
+        </div>
+        <div class="bousai-actions">
+          <button id="btn-bousai-floor" class="tool-btn active" type="button">この階を表示</button>
+          <button id="btn-bousai-shelter" class="tool-btn" type="button">一次避難場所を見る</button>
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Right-Side Frosted Glass Tools Drawer (Floor, Search, Route, Views, Measurement) -->
+  <aside id="tools-drawer" class="tools-drawer glass" aria-hidden="true" aria-label="詳細ツールと検索">
+    <div class="drawer-header">
+      <span class="drawer-title">ツール・教室検索・経路案内</span>
+      <button id="btn-close-tools" class="icon-close-btn" type="button" aria-label="メニューを閉じる">×</button>
+    </div>
+
+    <div class="drawer-tabs" role="tablist">
+      <button id="dtab-controls" class="drawer-tab active" type="button" data-dtab="controls">階層・表示</button>
+      <button id="dtab-search" class="drawer-tab" type="button" data-dtab="search">教室検索</button>
+      <button id="dtab-route" class="drawer-tab" type="button" data-dtab="route">経路案内</button>
+    </div>
+
+    <!-- Tab 1: Floor Cutaway, Views, Labels, Measurement -->
+    <div id="dpane-controls" class="drawer-pane active">
+      <div class="tool-section">
+        <span class="tool-label">フロア切替（1F〜4F）</span>
+        <div class="seg-row">
+          <button id="btn-floor-all" class="tool-btn floor-btn active" type="button" data-floor="all">全体</button>
+          <button id="btn-floor-1" class="tool-btn floor-btn" type="button" data-floor="1">1F</button>
+          <button id="btn-floor-2" class="tool-btn floor-btn" type="button" data-floor="2">2F</button>
+          <button id="btn-floor-3" class="tool-btn floor-btn" type="button" data-floor="3">3F</button>
+          <button id="btn-floor-4" class="tool-btn floor-btn" type="button" data-floor="4">4F</button>
+        </div>
+        <div id="upper-mode-wrap" class="upper-wrap disabled">
+          <span class="tool-label" style="min-width:34px;">上階</span>
+          <button class="tool-btn active" type="button" data-upper="hide">非表示</button>
+          <button class="tool-btn" type="button" data-upper="ghost">半透明</button>
+        </div>
+      </div>
+
+      <div class="tool-section">
+        <span class="tool-label">カメラ視点切替</span>
+        <div class="seg-row">
+          <button id="btn-view-bird" class="tool-btn active" type="button">鳥瞰ビュー</button>
+          <button id="btn-view-campus" class="tool-btn" type="button">校舎ズーム</button>
+          <button id="btn-view-top" class="tool-btn" type="button">真上（配置図）</button>
+        </div>
+      </div>
+
+      <div class="tool-section">
+        <span class="tool-label">表示オプション・計測</span>
+        <div class="seg-row">
+          <button id="btn-toggle-labels" class="tool-btn active" type="button">建物ラベル: ON</button>
+          <button id="btn-toggle-kyokyo" class="tool-btn" type="button">京教ロード: OFF</button>
+        </div>
+        <button id="btn-toggle-measure" class="tool-btn" type="button">距離測定モード（実寸 1:1）</button>
+      </div>
+    </div>
+
+    <!-- Tab 2: Room Search -->
+    <div id="dpane-search" class="drawer-pane">
+      <div class="search-box">
+        <input id="room-search" class="search-input" type="text" placeholder="例: 物理実験室、1-1、職員室、多目的..." autocomplete="off" />
+        <button id="clear-search" class="clear-btn" type="button" aria-label="検索をクリア">×</button>
+      </div>
+      <div id="bldg-filter-chips" class="chip-row">
+        <button class="filter-chip active" type="button" data-bldg="all">すべて</button>
+        <button class="filter-chip" type="button" data-bldg="main">本館</button>
+        <button class="filter-chip" type="button" data-bldg="special">特別教室棟</button>
+        <button class="filter-chip" type="button" data-bldg="media">メディアC</button>
+        <button class="filter-chip" type="button" data-bldg="connector">連絡棟</button>
+        <button class="filter-chip" type="button" data-bldg="campus">体育・屋外</button>
+      </div>
+      <div id="room-list" class="room-list" role="listbox" aria-label="教室一覧"></div>
+    </div>
+
+    <!-- Tab 3: 3D Route Navigation -->
+    <div id="dpane-route" class="drawer-pane">
+      <div class="tool-section">
+        <span class="tool-label">よく使う出発地</span>
+        <div id="origin-presets" class="chip-row">
+          <button class="filter-chip active" type="button" data-origin="mc1-hall">多目的ホール</button>
+          <button class="filter-chip" type="button" data-origin="m1-entrance">正面玄関</button>
+          <button class="filter-chip" type="button" data-origin="ext-gym">体育館</button>
+          <button class="filter-chip" type="button" data-origin="ext-rotary">ロータリー</button>
+        </div>
+      </div>
+      <div class="tool-section">
+        <span class="tool-label">出発地</span>
+        <select id="route-start" class="route-select" aria-label="出発地を選択"></select>
+      </div>
+      <div class="tool-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span class="tool-label">目的地</span>
+          <button id="btn-swap-route" class="filter-chip" type="button">上下入替</button>
+        </div>
+        <input id="route-dest-filter" class="search-input" type="text" placeholder="目的地を絞り込み..." autocomplete="off" />
+        <select id="route-end" class="route-select" aria-label="目的地を選択"></select>
+      </div>
+      <label style="display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--text-secondary);cursor:pointer;">
+        <input id="route-use-ev" type="checkbox" />
+        <span>エレベーター優先（バリアフリー経路）</span>
+      </label>
+      <div class="seg-row">
+        <button id="btn-route-go" class="tool-btn active" type="button">経路を表示</button>
+        <button id="btn-route-clear" class="tool-btn" type="button">クリア</button>
+      </div>
+      <div id="route-summary" class="route-summary">
+        <div class="route-stats">
+          <span id="route-stat-main">約 0m</span>
+          <span id="route-stat-floors" style="color:var(--text-muted);font-weight:600;">1F → 3F</span>
+        </div>
+        <div class="seg-row">
+          <button id="btn-route-xray" class="tool-btn" type="button">透視表示</button>
+          <button id="btn-route-play" class="tool-btn" type="button">▶ 案内再生</button>
+        </div>
+        <div id="route-steps" class="route-steps"></div>
+      </div>
+    </div>
+
+    <div class="drawer-footer">
+      <span id="drawer-mode-label">パンフレット広報モード</span>
+      <a id="mode-switch-link" class="mode-switch-link" href="?mode=bousai">防災マップへ切替 →</a>
+    </div>
+  </aside>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

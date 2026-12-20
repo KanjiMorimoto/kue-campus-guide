@@ -1,0 +1,3323 @@
+/**
+ * Kyoto Univ. of Education Senior High School — 3D Campus Scene Engine
+ * Preserves the exact 1:1 true-meter 3D buildings, open corridors, courtyard crest,
+ * asymmetric south rotary & diagonal roads, sports ground, floor cutaway, room search,
+ * 3D route navigation, and distance measurement — enhanced with:
+ * - Procedural Sky Dome & 3-phase time-of-day lighting/shadows (Morning / Afterschool / Evening)
+ * - Evening Observatory Dome golden glow & pulsing starlight halo
+ * - Architectural-viz leader-line building labels & interactive overlay pins
+ * - 3D Bousai (Disaster Preparedness) equipment markers & animated evacuation routes
+ */
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial, onSelectRoom, onTimeChange } = {}) {
+    let renderRoomListHook = null;
+    let updateFloorButtonsHook = null;
+
+    // =========================================================================
+    // 1. CONSTANTS, PALETTE & BUILDING CONFIG
+    // =========================================================================
+    const FLOOR_H = 3.6;
+    const SLAB_H = 0.28;
+
+    // Neutral sunlit base colors extracted from 7 Immersive View references (no pure #FFFFFF, no baked shadows)
+    const COLORS = {
+      mainWall: 0xd8c2a6,       // 本館 外壁（日向の明るい砂色〜淡いベージュ）
+      mainAccent: 0x7a6a62,     // 本館 階段室縦帯（落ち着いたブラウン系グレー）
+      specialWall: 0xe3e0d8,    // 特別教室棟 外壁（落ち着いたオフホワイト〜ライトグレー）
+      specialTrim: 0xc8c2b4,    // 特別教室棟 縁・庇
+      corridorWall: 0xd6a870,   // 外廊下奥の教室外壁（実物写真準拠の温かみのあるオーカー・ベージュ）
+      corridorSlab: 0xe6dfd2,   // 外廊下の張り出し床スラブ・庇（ライトベージュ〜オフホワイト）
+      corridorRail: 0xf0f3f6,   // 外廊下の白い縦格子手すり
+      connectorWall: 0xdfd8cc,  // 連絡棟 外壁（オフホワイト系）
+      mediaWall: 0xa67b66,      // メディアセンター 外壁（茶色系タイル）
+      mediaAccent: 0x8f6653,    // メディアセンター 階段塔・濃茶アクセント
+      mediaAtrium: 0xe4e2dc,    // メディアセンター 吹き抜け縁・パラペット
+      roofGray: 0xd6dad8,       // 屋上防水シート（ニュートラルライトグレー）
+      roofEdge: 0xb6bcb9,       // 屋上パラペット天端
+      solarPanel: 0x26446e,     // 屋上太陽光パネル（濃紺ブルー）
+      solarFrame: 0xcbd2d9,     // 太陽光パネル架台
+      hvacUnit: 0xdce0e3,       // 屋上室外機・設備ブロック
+      waterTankFrame: 0xd5be98, // 特別教室棟 高架水槽架台
+      waterTankBody: 0xe6e9ec,  // 高架水槽タンク本体
+      domeDrum: 0xd9c29e,       // 天文台ドーム下部円筒
+      domeCap: 0xe8ecef,        // 天文台ドーム本体（オフホワイト）
+      gymBlue: 0x8ecab7,        // 体育館 アーチ屋根（特徴的なミントグリーン系）
+      gymBlueDark: 0x72b09c,    // 体育館 アーチ屋根リブ
+      gymWall: 0xe2e0d8,        // 体育館 外壁（オフホワイト）
+      dojoRoof: 0xcbd1d6,       // 格技室 寄棟屋根（ライトグレー）
+      trainingRoof: 0x4b5563,   // トレーニングルーム 屋根（濃グレー）
+      groundTurf: 0x2d8a5b,     // 運動場 人工芝（日向の鮮やかな芝グリーン）
+      groundTurfAlt: 0x25774d,  // 運動場 人工芝 縞
+      groundDirt: 0xcbb57d,     // 運動場 土グラウンド（日向の砂色）
+      courtyardBlue: 0x2f63b8,  // 中庭 青コート（ロイヤルブルー）
+      westRedCourt: 0xa84c56,   // 中庭西奥 赤系舗装エリア
+      westApron: 0xbec2bd,      // 西側コンクリート舗装ヤード
+      shedWall: 0xe1e3e0,       // 部室・倉庫ブロック
+      grass: 0x6f965d,          // 芝生・植栽帯
+      grassLight: 0x82a86e,     // 明るい芝
+      asphalt: 0x8c939b,        // 舗装道路
+      asphaltLight: 0xa4abb2,   // 駐車場・明るい舗装
+      courtyardTile: 0xd8d5cc,
+      courtTan: 0xd3c08d,       // バレー・テニスコート土面
+      water: 0x76b8d6,          // 池
+      corridorFloor: 0xeceff2,  // 廊下床
+      leaf1: 0x4d6e43,          // 樹木（落ち着いた濃緑）
+      leaf2: 0x5f8250,          // 樹木（中緑）
+      leaf3: 0x3f5e39,          // 樹木（深緑）
+      trunk: 0x6b533e           // 樹幹
+    };
+
+    // Centralized Lighting & Shadow Configuration (tweakable in 1-2 lines)
+    const LIGHTING = {
+      skyBg: 0xdbeeff,
+      exposure: 1.04,
+      ambientColor: 0xf8fafc,
+      ambientInt: 0.22,
+      hemiSky: 0xfffef8,
+      hemiGround: 0x8fa386,
+      hemiInt: 0.68,
+      sunColor: 0xfff7e8,
+      sunInt: 1.42,
+      sunPos: [-115, 160, 125],
+      fillColor: 0xcfe2ff,
+      fillInt: 0.34,
+      fillPos: [135, 90, -110]
+    };
+
+    const CATEGORY_COLORS = {
+      homeroom: 0xf6cf7c,   // 普通教室 (1-1..3-4)
+      science: 0x7fd4b8,    // 理科・特別教室
+      arts: 0xa8d672,       // 美術・音楽・書道・家庭科
+      admin: 0x8ab8e6,      // 管理・職員室・会議室
+      media: 0xf09aa5,      // メディア・図書・多目的
+      study: 0x9cc7e8,      // 学習室・自習室・進路室
+      common: 0xd8dee6,     // 玄関・ホール・昇降口・テラス
+      service: 0xc2b8d9,    // トイレ・EV・倉庫・ロッカー
+      campus: 0x6ea6dc      // 体育・屋外施設
+    };
+
+    const BLDG_NAMES = {
+      main: '本館',
+      special: '特別教室棟',
+      connector: '連絡棟',
+      media: 'メディアセンター',
+      campus: '体育・屋外'
+    };
+
+    // =========================================================================
+    // 2. COMPLETE ROOM & FACILITY DATA (Matching Blueprints & Prompt)
+    // Coordinate System: North = -Z, South = +Z, East = +X, West = -X
+    // =========================================================================
+    const ROOM_DATA = [
+      // ==================== 本館 1F ====================
+      { id: 'm1-wc-w', bldg: 'main', floor: 1, name: 'トイレ(西)', x1: -31.8, x2: -29.2, z1: 10.2, z2: 15.6, cat: 'service', minor: true, desc: '本館1階西側の男女トイレ。' },
+      { id: 'm1-janitor', bldg: 'main', floor: 1, name: '用務員室', x1: -31.8, x2: -29.2, z1: 15.6, z2: 18.8, cat: 'admin', desc: '本館1階西端の用務員室。' },
+      { id: 'm1-principal', bldg: 'main', floor: 1, name: '校長室', x1: -29.2, x2: -26.4, z1: 10.2, z2: 18.8, cat: 'admin', desc: '本館1階西側の校長室。' },
+      { id: 'm1-print', bldg: 'main', floor: 1, name: '印刷室', x1: -26.4, x2: -24.0, z1: 12.6, z2: 18.8, cat: 'admin', desc: '教材・配布物用の印刷室。' },
+      { id: 'm1-office', bldg: 'main', floor: 1, name: '事務室', x1: -24.0, x2: -18.5, z1: 12.6, z2: 18.8, cat: 'admin', desc: '正面玄関西側の事務室・受付。' },
+      { id: 'm1-entrance', bldg: 'main', floor: 1, name: '玄関', x1: -18.5, x2: -13.5, z1: 12.6, z2: 21.0, cat: 'common', desc: '本館南側の正面玄関。ロータリーに面しています。' },
+      { id: 'm1-reception', bldg: 'main', floor: 1, name: '応接室', x1: -13.5, x2: -10.5, z1: 12.6, z2: 18.8, cat: 'admin', desc: '正面玄関東側の応接室。' },
+      { id: 'm1-counsel', bldg: 'main', floor: 1, name: '相談室', x1: -10.5, x2: -7.5, z1: 12.6, z2: 18.8, cat: 'admin', desc: 'カウンセリング・面談用の相談室。' },
+      { id: 'm1-nurse', bldg: 'main', floor: 1, name: '保健室', x1: -7.5, x2: -2.0, z1: 12.6, z2: 18.8, cat: 'admin', desc: '本館1階中央の保健室。' },
+      { id: 'm1-wc-guest', bldg: 'main', floor: 1, name: '来客用トイレ', x1: -2.0, x2: 0.8, z1: 15.0, z2: 18.8, cat: 'service', minor: true, desc: '保健室横の来客用トイレ。' },
+      { id: 'm1-locker-f', bldg: 'main', floor: 1, name: '女子ロッカー', x1: 0.8, x2: 5.4, z1: 10.6, z2: 18.8, cat: 'service', desc: '女子生徒用ロッカールーム。' },
+      { id: 'm1-locker-m', bldg: 'main', floor: 1, name: '男子ロッカー', x1: 5.4, x2: 10.0, z1: 10.6, z2: 18.8, cat: 'service', desc: '男子生徒用ロッカールーム。' },
+      { id: 'm1-wc-e', bldg: 'main', floor: 1, name: 'トイレ(1F東)', x1: 10.0, x2: 14.2, z1: 15.6, z2: 18.8, cat: 'service', minor: true, desc: '本館1階東側の男女トイレ。' },
+      { id: 'm1-washitsu', bldg: 'main', floor: 1, name: '和室', x1: 14.2, x2: 19.8, z1: 10.2, z2: 18.8, cat: 'arts', desc: '本館1階東端の和室。庭園を望みます。' },
+
+      // ==================== 連絡棟（生徒昇降口棟） 1F ====================
+      { id: 'c1-shoe', bldg: 'connector', floor: 1, name: '生徒昇降口', x1: 11.2, x2: 15.2, z1: 4.0, z2: 9.8, cat: 'common', desc: '連絡棟1階の生徒昇降口。' },
+      { id: 'c1-hall', bldg: 'connector', floor: 1, name: '玄関ホール', x1: 8.6, x2: 14.6, z1: -1.0, z2: 4.0, cat: 'common', desc: '中庭に面した連絡棟の玄関ホール。' },
+      { id: 'c1-vending', bldg: 'connector', floor: 1, name: '自販機', x1: 11.2, x2: 13.1, z1: -5.4, z2: -1.0, cat: 'common', minor: true, desc: '購買部横の自動販売機コーナー。' },
+      { id: 'c1-shop', bldg: 'connector', floor: 1, name: '購買部', x1: 13.1, x2: 15.3, z1: -5.4, z2: -1.0, cat: 'common', desc: 'パン・文具などを扱う購買部。' },
+      { id: 'c1-storage', bldg: 'connector', floor: 1, name: '倉庫', x1: 11.2, x2: 15.3, z1: -7.8, z2: -5.4, cat: 'service', minor: true, desc: '連絡棟北端の倉庫。' },
+
+      // ==================== 本館 2F ====================
+      { id: 'm2-council', bldg: 'main', floor: 2, name: '生徒会室', x1: -29.0, x2: -25.4, z1: 12.6, z2: 18.8, cat: 'admin', desc: '本館2階西側の生徒会室。' },
+      { id: 'm2-guidance', bldg: 'main', floor: 2, name: '生徒指導部室', x1: -25.4, x2: -20.0, z1: 12.6, z2: 18.8, cat: 'admin', desc: '生徒指導部室。' },
+      { id: 'm2-broadcast', bldg: 'main', floor: 2, name: '放送室', x1: -20.0, x2: -15.5, z1: 15.2, z2: 18.8, cat: 'media', desc: '校内放送を行う放送室。' },
+      { id: 'm2-31', bldg: 'main', floor: 2, name: '3-1', x1: -15.5, x2: -9.0, z1: 12.6, z2: 18.8, cat: 'homeroom', desc: '3年1組の普通教室。' },
+      { id: 'm2-32', bldg: 'main', floor: 2, name: '3-2', x1: -9.0, x2: -2.5, z1: 12.6, z2: 18.8, cat: 'homeroom', desc: '3年2組の普通教室。' },
+      { id: 'm2-wcf', bldg: 'main', floor: 2, name: '女子トイレ(2F)', x1: -2.5, x2: 0.8, z1: 15.2, z2: 18.8, cat: 'service', minor: true, desc: '本館2階中央の女子トイレ。' },
+      { id: 'm2-33', bldg: 'main', floor: 2, name: '3-3', x1: 0.8, x2: 6.6, z1: 12.6, z2: 18.8, cat: 'homeroom', desc: '3年3組の普通教室。' },
+      { id: 'm2-34', bldg: 'main', floor: 2, name: '3-4', x1: 6.6, x2: 12.2, z1: 12.6, z2: 18.8, cat: 'homeroom', desc: '3年4組の普通教室。' },
+      { id: 'm2-wcm', bldg: 'main', floor: 2, name: '男子トイレ(2F)', x1: 12.2, x2: 15.0, z1: 15.2, z2: 18.8, cat: 'service', minor: true, desc: '本館2階東側の男子トイレ。' },
+      { id: 'm2-study', bldg: 'main', floor: 2, name: '自習室', x1: 15.0, x2: 18.6, z1: 12.6, z2: 18.8, cat: 'study', desc: '本館2階東端の自習室。メディアセンター2F連絡通路に近接。' },
+
+      // ==================== 連絡棟（東側接続棟） 2F・3F（屋上の渡り廊下） ====================
+      { id: 'c2-indiv', bldg: 'connector', floor: 2, name: '個別学習室', x1: 12.0, x2: 15.4, z1: 4.5, z2: 9.7, cat: 'study', desc: '東側接続棟2階の個別学習室。' },
+      { id: 'c2-meet3', bldg: 'connector', floor: 2, name: '会議室(3)', x1: 12.0, x2: 15.4, z1: 1.8, z2: 4.5, cat: 'admin', desc: '東側接続棟2階の会議室(3)。' },
+      { id: 'c2-meet2', bldg: 'connector', floor: 2, name: '会議室(2)', x1: 12.0, x2: 15.4, z1: -0.9, z2: 1.8, cat: 'admin', desc: '東側接続棟2階の会議室(2)。' },
+      { id: 'c2-meet1', bldg: 'connector', floor: 2, name: '会議室(1)', x1: 12.0, x2: 15.4, z1: -3.5, z2: -0.9, cat: 'admin', desc: '東側接続棟2階の会議室(1)。' },
+      { id: 'c2-archive', bldg: 'connector', floor: 2, name: '資料室(2F)', x1: 12.0, x2: 15.4, z1: -5.8, z2: -3.5, cat: 'admin', desc: '東側接続棟2階の資料室。' },
+      { id: 'c2-rest', bldg: 'connector', floor: 2, name: '女性休養室', x1: 12.0, x2: 15.4, z1: -7.9, z2: -5.8, cat: 'admin', desc: '東側接続棟2階北端の女性休養室。' },
+      { id: 'w2-walkway', bldg: 'connector', floor: 2, name: '西側渡り廊下(2F)', shortName: '西渡り廊下', x1: -23.8, x2: -21.6, z1: -7.8, z2: 9.8, cat: 'common', isOpen: true, desc: '1階ピロティの上（2階レベル）にある西側の渡り廊下。本館2階と特別教室棟2階を結びます。' },
+      { id: 'c3-walkway', bldg: 'connector', floor: 3, name: '屋上の渡り廊下', shortName: '屋上渡り廊下', x1: 11.4, x2: 15.0, z1: -7.8, z2: 9.8, cat: 'common', isOpen: true, desc: '連絡棟の屋上（3階レベル）にある渡り廊下。本館3階と特別教室棟3階を直接結びます。' },
+
+      // ==================== 本館 3F ====================
+      { id: 'm3-prep-soc', bldg: 'main', floor: 3, name: '社会科準備室', shortName: '社会準備', x1: -25.8, x2: -23.5, z1: 12.6, z2: 18.8, cat: 'admin', desc: '本館3階西側の準備室（社会）。' },
+      { id: 'm3-prep-eng', bldg: 'main', floor: 3, name: '英語科準備室', shortName: '英語準備', x1: -23.5, x2: -21.2, z1: 12.6, z2: 18.8, cat: 'admin', desc: '本館3階西側の準備室（英語）。' },
+      { id: 'm3-prep-jpn', bldg: 'main', floor: 3, name: '国語科準備室', shortName: '国語準備', x1: -21.2, x2: -18.8, z1: 12.6, z2: 18.8, cat: 'admin', desc: '本館3階西側の準備室（国語）。' },
+      { id: 'm3-archive', bldg: 'main', floor: 3, name: '資料室(3F)', shortName: '資料室', x1: -18.8, x2: -15.5, z1: 15.2, z2: 18.8, cat: 'study', desc: '本館3階の資料室。' },
+      { id: 'm3-21', bldg: 'main', floor: 3, name: '2-1', x1: -15.5, x2: -9.0, z1: 12.6, z2: 18.8, cat: 'homeroom', desc: '2年1組の普通教室。' },
+      { id: 'm3-22', bldg: 'main', floor: 3, name: '2-2', x1: -9.0, x2: -2.5, z1: 12.6, z2: 18.8, cat: 'homeroom', desc: '2年2組の普通教室。' },
+      { id: 'm3-wcm', bldg: 'main', floor: 3, name: '男子トイレ(3F)', x1: -2.5, x2: 0.8, z1: 15.2, z2: 18.8, cat: 'service', minor: true, desc: '本館3階中央の男子トイレ。' },
+      { id: 'm3-23', bldg: 'main', floor: 3, name: '2-3', x1: 0.8, x2: 6.6, z1: 12.6, z2: 18.8, cat: 'homeroom', desc: '2年3組の普通教室。' },
+      { id: 'm3-24', bldg: 'main', floor: 3, name: '2-4', x1: 6.6, x2: 12.2, z1: 12.6, z2: 18.8, cat: 'homeroom', desc: '2年4組の普通教室。' },
+      { id: 'm3-wcf', bldg: 'main', floor: 3, name: '女子トイレ(3F)', x1: 12.2, x2: 15.0, z1: 15.2, z2: 18.8, cat: 'service', minor: true, desc: '本館3階東側の女子トイレ。' },
+      { id: 'm3-study', bldg: 'main', floor: 3, name: '学習室(3F)', x1: 15.0, x2: 18.6, z1: 12.6, z2: 18.8, cat: 'study', desc: '本館3階東端の学習室。メディアセンター3F連絡通路に近接。' },
+
+      // ==================== 本館 4F ====================
+      { id: 'm4-geo', bldg: 'main', floor: 4, name: '地理教室', x1: -25.8, x2: -18.8, z1: 12.6, z2: 18.8, cat: 'science', desc: '本館4階西側の地理教室。' },
+      { id: 'm4-geoprep', bldg: 'main', floor: 4, name: '地理準備室', shortName: '地理準備', x1: -18.8, x2: -15.5, z1: 15.2, z2: 18.8, cat: 'science', desc: '地理教室横の地理準備室。' },
+      { id: 'm4-11', bldg: 'main', floor: 4, name: '1-1', x1: -15.5, x2: -9.0, z1: 12.6, z2: 18.8, cat: 'homeroom', desc: '1年1組の普通教室。' },
+      { id: 'm4-12', bldg: 'main', floor: 4, name: '1-2', x1: -9.0, x2: -2.5, z1: 12.6, z2: 18.8, cat: 'homeroom', desc: '1年2組の普通教室。' },
+      { id: 'm4-wcf', bldg: 'main', floor: 4, name: '女子トイレ(4F)', x1: -2.5, x2: 0.8, z1: 15.2, z2: 18.8, cat: 'service', minor: true, desc: '本館4階中央の女子トイレ。' },
+      { id: 'm4-13', bldg: 'main', floor: 4, name: '1-3', x1: 0.8, x2: 6.6, z1: 12.6, z2: 18.8, cat: 'homeroom', desc: '1年3組の普通教室。' },
+      { id: 'm4-14', bldg: 'main', floor: 4, name: '1-4', x1: 6.6, x2: 12.2, z1: 12.6, z2: 18.8, cat: 'homeroom', desc: '1年4組の普通教室。' },
+      { id: 'm4-wcm', bldg: 'main', floor: 4, name: '男子トイレ(4F)', x1: 12.2, x2: 15.0, z1: 15.2, z2: 18.8, cat: 'service', minor: true, desc: '本館4階東側の男子トイレ。' },
+      { id: 'm4-study', bldg: 'main', floor: 4, name: '学習室(4F)', x1: 15.0, x2: 19.8, z1: 12.6, z2: 18.8, cat: 'study', desc: '本館4階東端の学習室。' },
+
+      // ==================== 特別教室棟 1F ====================
+      { id: 's1-homeprep', bldg: 'special', floor: 1, name: '家庭科準備室', shortName: '家庭準備', x1: -23.8, x2: -19.2, z1: -16.8, z2: -13.4, cat: 'arts', desc: '特別教室棟1階西側の家庭科準備室。' },
+      { id: 's1-home', bldg: 'special', floor: 1, name: '家庭科教室', x1: -19.2, x2: -8.2, z1: -16.8, z2: -10.6, cat: 'arts', desc: '調理・被服実習などを行う家庭科教室。' },
+      { id: 's1-chemprep', bldg: 'special', floor: 1, name: '化学準備室', shortName: '化学準備', x1: -8.2, x2: -4.4, z1: -16.8, z2: -10.6, cat: 'science', desc: '化学実験用の薬品・器具を備えた化学準備室。' },
+      { id: 's1-chem', bldg: 'special', floor: 1, name: '化学教室', x1: -4.4, x2: 5.8, z1: -16.8, z2: -10.6, cat: 'science', desc: '特別教室棟1階中央の化学教室。' },
+      { id: 's1-wcm', bldg: 'special', floor: 1, name: '男子トイレ(特1F)', x1: 5.8, x2: 9.8, z1: -16.8, z2: -13.4, cat: 'service', minor: true, desc: '特別教室棟1階の男子トイレ。' },
+      { id: 's1-art', bldg: 'special', floor: 1, name: '美術教室', x1: 9.8, x2: 16.6, z1: -16.8, z2: -10.6, cat: 'arts', desc: '絵画・工芸制作を行う美術教室。' },
+      { id: 's1-artprep', bldg: 'special', floor: 1, name: '美術準備室', shortName: '美術準備', x1: 16.6, x2: 19.8, z1: -16.8, z2: -10.6, cat: 'arts', desc: '特別教室棟1階東端の美術準備室。' },
+
+      // ==================== 特別教室棟 2F ====================
+      { id: 's2-staff', bldg: 'special', floor: 2, name: '職員室', x1: -19.2, x2: -12.0, z1: -16.8, z2: -10.6, cat: 'admin', desc: '特別教室棟2階西側の職員室。' },
+      { id: 's2-career', bldg: 'special', floor: 2, name: '進路室', x1: -12.0, x2: -8.2, z1: -16.8, z2: -10.6, cat: 'study', desc: '大学案内・赤本などが揃う進路室。' },
+      { id: 's2-bioprep', bldg: 'special', floor: 2, name: '生物準備室', shortName: '生物準備', x1: -8.2, x2: -4.4, z1: -16.8, z2: -10.6, cat: 'science', desc: '生物標本・顕微鏡等を備える生物準備室。' },
+      { id: 's2-bio', bldg: 'special', floor: 2, name: '生物教室', x1: -4.4, x2: 5.8, z1: -16.8, z2: -10.6, cat: 'science', desc: '特別教室棟2階中央の生物教室。' },
+      { id: 's2-wcf', bldg: 'special', floor: 2, name: '女子トイレ(特2F)', x1: 5.8, x2: 9.8, z1: -16.8, z2: -13.4, cat: 'service', minor: true, desc: '特別教室棟2階の女子トイレ。' },
+      { id: 's2-callig', bldg: 'special', floor: 2, name: '書道教室', x1: 9.8, x2: 14.2, z1: -16.8, z2: -10.6, cat: 'arts', desc: '特別教室棟2階東側の書道教室。' },
+      { id: 's2-socprep', bldg: 'special', floor: 2, name: '社会科/書道準備室', shortName: '社会/書道', x1: 14.2, x2: 16.8, z1: -16.8, z2: -10.6, cat: 'arts', desc: '社会科資料室・書道準備室。' },
+      { id: 's2-civics', bldg: 'special', floor: 2, name: '公民科準備室', shortName: '公民準備', x1: 16.8, x2: 19.8, z1: -16.8, z2: -10.6, cat: 'admin', desc: '特別教室棟2階東端の公民科準備室。' },
+
+      // ==================== 特別教室棟 3F ====================
+      { id: 's3-earthprep', bldg: 'special', floor: 3, name: '地学準備室', shortName: '地学準備', x1: -23.8, x2: -19.2, z1: -16.8, z2: -13.4, cat: 'science', desc: '屋上天文台直下の地学準備室。' },
+      { id: 's3-earth', bldg: 'special', floor: 3, name: '地学教室', x1: -19.2, x2: -8.2, z1: -16.8, z2: -10.6, cat: 'science', desc: '特別教室棟3階西側の地学教室。' },
+      { id: 's3-physprep', bldg: 'special', floor: 3, name: '物理準備室', shortName: '物理準備', x1: -8.2, x2: -4.4, z1: -16.8, z2: -10.6, cat: 'science', desc: '物理実験機器を備える物理準備室。' },
+      { id: 's3-physlab', bldg: 'special', floor: 3, name: '物理実験室', x1: -4.4, x2: 2.2, z1: -16.8, z2: -10.6, cat: 'science', desc: '実験台を備えた物理実験室。' },
+      { id: 's3-physlec', bldg: 'special', floor: 3, name: '物理講義室', x1: 2.2, x2: 5.8, z1: -16.8, z2: -10.6, cat: 'science', desc: '物理実験室に隣接する物理講義室。' },
+      { id: 's3-wcm', bldg: 'special', floor: 3, name: '男子トイレ(特3F)', x1: 5.8, x2: 9.8, z1: -16.8, z2: -13.4, cat: 'service', minor: true, desc: '特別教室棟3階の男子トイレ。' },
+      { id: 's3-music', bldg: 'special', floor: 3, name: '音楽教室', x1: 9.8, x2: 16.6, z1: -16.8, z2: -10.6, cat: 'arts', desc: '特別教室棟3階東側の音楽教室。' },
+      { id: 's3-musicprep', bldg: 'special', floor: 3, name: '音楽準備室', shortName: '音楽準備', x1: 16.6, x2: 19.8, z1: -16.8, z2: -10.6, cat: 'arts', desc: '特別教室棟3階東端の音楽準備室。' },
+
+      // ==================== メディアセンター 1F（平面図準拠） ====================
+      { id: 'mc1-storage', bldg: 'media', floor: 1, name: '倉庫(MC)', x1: 23.3, x2: 25.0, z1: 1.8, z2: 4.4, cat: 'service', minor: true, desc: 'メディアセンター西側の倉庫。' },
+      { id: 'mc1-exhibit', bldg: 'media', floor: 1, name: '展示ホール', x1: 25.2, x2: 30.3, z1: 1.7, z2: 13.4, cat: 'media', desc: '生徒作品や資料を展示する展示ホール。' },
+      { id: 'mc1-tea', bldg: 'media', floor: 1, name: '湯茶室', x1: 23.3, x2: 25.0, z1: 13.7, z2: 16.7, cat: 'service', minor: true, desc: '展示ホール南西側の湯茶室。' },
+      { id: 'mc1-court', bldg: 'media', floor: 1, name: '中庭(MC)', x1: 30.6, x2: 35.4, z1: 4.7, z2: 13.3, cat: 'common', isOpen: true, desc: '吹き抜け底部にあたる光あふれる中庭。' },
+      { id: 'mc1-hall', bldg: 'media', floor: 1, name: '多目的ホール', x1: 30.6, x2: 43.8, z1: -3.8, z2: 4.4, cat: 'media', desc: '講演会・発表会などに使われる大型多目的ホール。出入口は南側（中庭の東隣）です。' },
+      { id: 'mc1-speaker', bldg: 'media', floor: 1, name: '講師控室', x1: 38.6, x2: 43.8, z1: 4.6, z2: 8.2, cat: 'admin', desc: '多目的ホール南東側の講師控室。' },
+      { id: 'mc1-elec', bldg: 'media', floor: 1, name: '電気室', x1: 38.6, x2: 43.8, z1: 8.2, z2: 13.2, cat: 'service', desc: 'メディアセンター1階東側の電気室。' },
+      { id: 'mc1-ev', bldg: 'media', floor: 1, name: 'EV(1F)', x1: 38.6, x2: 40.6, z1: 13.5, z2: 16.5, cat: 'service', minor: true, desc: 'メディアセンターのエレベーター（1F・通常来校者利用不可）。' },
+      { id: 'mc1-wcf', bldg: 'media', floor: 1, name: '女子トイレ(MC1F)', x1: 40.6, x2: 43.8, z1: 13.5, z2: 16.5, cat: 'service', minor: true, desc: 'メディアセンター1階の女子トイレ。' },
+      { id: 'mc1-ent', bldg: 'media', floor: 1, name: '玄関(MC)', x1: 30.6, x2: 34.7, z1: 18.6, z2: 22.0, cat: 'common', desc: 'メディアセンター南側の玄関。東隣に2F・3Fへの南階段があります。' },
+      { id: 'mc1-wcm', bldg: 'media', floor: 1, name: '男子トイレ(MC1F)', x1: 38.3, x2: 40.7, z1: 18.6, z2: 21.9, cat: 'service', minor: true, desc: 'メディアセンター1階の男子トイレ。' },
+      { id: 'mc1-wcbf', bldg: 'media', floor: 1, name: 'バリアフリートイレ', x1: 40.7, x2: 43.1, z1: 18.6, z2: 21.9, cat: 'service', minor: true, desc: '多目的バリアフリートイレ。' },
+
+      // ==================== メディアセンター 2F（平面図準拠） ====================
+      { id: 'mc2-terrace', bldg: 'media', floor: 2, name: 'テラス(2F)', x1: 30.6, x2: 43.8, z1: -3.8, z2: -1.1, cat: 'common', isOpen: true, desc: '図書室北側（1F多目的ホール屋上）の開放的な屋外テラス。' },
+      { id: 'mc2-library', bldg: 'media', floor: 2, name: '授業研究室（図書室）', shortName: '図書室', x1: 25.2, x2: 43.8, z1: -0.9, z2: 4.4, cat: 'media', desc: '豊富な蔵書と学習スペースを備えた図書室・授業研究室。' },
+      { id: 'mc2-stacks', bldg: 'media', floor: 2, name: '書庫', x1: 25.2, x2: 30.3, z1: 4.6, z2: 13.4, cat: 'media', desc: '図書室南西側の書庫スペース（図書室側から入室）。' },
+      { id: 'mc2-atrium', bldg: 'media', floor: 2, name: '吹き抜け(2F)', x1: 30.6, x2: 35.4, z1: 4.7, z2: 13.3, cat: 'common', isVoid: true, desc: '1階中庭から屋上まで貫く開放的な吹き抜け。' },
+      { id: 'mc2-research', bldg: 'media', floor: 2, name: '研究部', x1: 39.6, x2: 43.8, z1: 4.6, z2: 11.0, cat: 'admin', desc: '教育研究を行う研究部。' },
+      { id: 'mc2-edit', bldg: 'media', floor: 2, name: '教材編集室', x1: 40.6, x2: 43.8, z1: 11.2, z2: 18.2, cat: 'admin', desc: '教材制作・編集を行う教材編集室。' },
+      { id: 'mc2-ev', bldg: 'media', floor: 2, name: 'EV(2F)', x1: 38.6, x2: 40.6, z1: 12.6, z2: 17.4, cat: 'service', minor: true, desc: 'エレベーター（2F）。' },
+      { id: 'mc2-wc', bldg: 'media', floor: 2, name: 'トイレ(MC2F)', x1: 38.3, x2: 43.1, z1: 18.6, z2: 21.9, cat: 'service', minor: true, desc: 'メディアセンター2階の男女トイレ。' },
+
+      // ==================== メディアセンター 3F（平面図準拠） ====================
+      { id: 'mc3-pc', bldg: 'media', floor: 3, name: 'コンピュータ教室', shortName: 'PC教室', x1: 25.2, x2: 30.3, z1: -0.8, z2: 9.8, cat: 'science', desc: '情報授業や探究活動に使うコンピュータ教室。3Fホールから入室。' },
+      { id: 'mc3-ll', bldg: 'media', floor: 3, name: 'LL視聴覚/情報科準備室', shortName: 'LL/情報準備', x1: 25.2, x2: 30.3, z1: 10.0, z2: 13.6, cat: 'science', desc: 'LL視聴覚・情報科の準備室（コンピュータ教室の南隣）。' },
+      { id: 'mc3-roof', bldg: 'media', floor: 3, name: '屋上テラス', x1: 30.6, x2: 37.0, z1: -0.8, z2: 4.4, cat: 'common', isOpen: true, desc: '吹き抜け北側〜東側に広がる開放的な3階屋上テラス。' },
+      { id: 'mc3-atrium', bldg: 'media', floor: 3, name: '吹き抜け(3F)', x1: 30.6, x2: 35.4, z1: 4.7, z2: 13.3, cat: 'common', isVoid: true, desc: '最上階まで光を取り込む吹き抜け空間。' },
+      { id: 'mc3-hall', bldg: 'media', floor: 3, name: 'ホール(3F)', x1: 29.8, x2: 38.4, z1: 14.0, z2: 18.2, cat: 'common', desc: '南階段・本館3階連絡通路・PC教室・MPルームを結ぶ3階ホール。' },
+      { id: 'mc3-mp', bldg: 'media', floor: 3, name: 'MPルーム', x1: 37.4, x2: 43.8, z1: -0.8, z2: 10.8, cat: 'media', desc: 'マルチパーパス（MP）ルーム。3Fホール東側から入室。' },
+      { id: 'mc3-math', bldg: 'media', floor: 3, name: '数学科準備室', shortName: '数学準備', x1: 40.6, x2: 43.8, z1: 11.0, z2: 18.2, cat: 'admin', desc: 'メディアセンター3階南東の数学科準備室。' },
+      { id: 'mc3-ev', bldg: 'media', floor: 3, name: 'EV(3F)', x1: 38.6, x2: 40.6, z1: 12.6, z2: 17.4, cat: 'service', minor: true, desc: 'エレベーター（3F）。' },
+      { id: 'mc3-wc', bldg: 'media', floor: 3, name: 'トイレ(MC3F)', x1: 38.3, x2: 43.1, z1: 18.6, z2: 21.9, cat: 'service', minor: true, desc: 'メディアセンター3階の男女トイレ。' },
+
+      // ==================== 体育施設・屋外エリア（実寸1:1・Googleマップ20m縮尺基準） ====================
+      { id: 'ext-gym', bldg: 'campus', floor: 'all', name: '体育館', x1: -0.8, x2: 26.8, z1: -108.4, z2: -73.4, yFocus: 7, cat: 'campus', desc: '青いアーチ屋根（かまぼこ型）が特徴の体育館（約27.6m × 35.0m）。' },
+      { id: 'ext-volley', bldg: 'campus', floor: 'all', name: 'バレーコート', x1: -3.0, x2: 34.0, z1: -71.0, z2: -36.0, yFocus: 1, cat: 'campus', desc: '特別教室棟の北側に並ぶ3面の屋外バレーボールコート（約37m × 35m）。' },
+      { id: 'ext-tennis', bldg: 'campus', floor: 'all', name: 'テニスコート', x1: 31.5, x2: 60.0, z1: -108.0, z2: -75.0, yFocus: 1, cat: 'campus', desc: '体育館東側の2面のテニスコート（約28.5m × 33.0m）。' },
+      { id: 'ext-training', bldg: 'campus', floor: 'all', name: 'トレーニングルーム', x1: 38.0, x2: 54.5, z1: -67.5, z2: -58.0, yFocus: 2.5, cat: 'campus', desc: 'テニスコート南側のトレーニングルーム。' },
+      { id: 'ext-dojo', bldg: 'campus', floor: 'all', name: '格技室', x1: 38.0, x2: 54.5, z1: -54.5, z2: -39.0, yFocus: 3, cat: 'campus', desc: '柔道・剣道などを行う寄棟屋根の格技室。' },
+      { id: 'ext-ground', bldg: 'campus', floor: 'all', name: '運動場（グラウンド）', x1: -201.0, x2: -67.0, z1: -26.0, z2: 81.0, yFocus: 1, cat: 'campus', desc: '校舎西側に広がる広大な運動場（約134m × 107m：人工芝78m×107m・サッカー場69m×98m／土56m×107m）。' },
+      { id: 'ext-dome', bldg: 'campus', floor: 'all', name: '天体観測ドーム（天文台）', x1: -25.8, x2: -18.6, z1: -24.0, z2: -17.0, yFocus: 12.5, cat: 'science', desc: '特別教室棟の屋上（西側ペントハウス東隣）にある天体観測ドーム。' },
+      { id: 'ext-courtyard', bldg: 'campus', floor: 'all', name: '中庭（ロの字中庭）', x1: -33.6, x2: 12.0, z1: -15.0, z2: 14.5, yFocus: 1, cat: 'campus', desc: '本館・特別教室棟・連絡棟に囲まれた全面青いコートの中庭（約45.6m × 29.5m）。' },
+      { id: 'ext-garden', bldg: 'campus', floor: 'all', name: '庭園', x1: -10.0, x2: 28.0, z1: 28.0, z2: 45.0, yFocus: 1, cat: 'campus', desc: '本館南東側の池と木々のある庭園。' },
+      { id: 'ext-rotary', bldg: 'campus', floor: 'all', name: '正門・ロータリー', x1: -44.0, x2: -17.0, z1: 29.0, z2: 78.0, yFocus: 1, cat: 'campus', desc: '本館正面の車寄せロータリーと正門。' }
+    ];
+
+    // Exact 1:1 true-meter coordinate mappers calibrated to Google Maps 20m scale bar (64.0 px = 20.0 m)
+    const MX = (x) => -46.5 + (x + 26.0) * (74.0 / 46.0);  // 本館: 4F 74.0m (X: -46.5..27.5; 1-2F west -56.2..-46.5)
+    const MZ = (z) =>  14.5 + (z - 10.0) * (11.0 / 9.0);   // 本館: 奥行 11.0m (Z: 14.5..25.5)
+    const SX = (x) => -38.0 + (x + 24.0) * (72.5 / 44.0);  // 特別教室棟: 72.5m (X: -38.0..34.5)
+    const SZ = (z) => -26.0 + (z + 17.0) * (11.0 / 9.0);   // 特別教室棟: 奥行 11.0m (Z: -26.0..-15.0)
+    const CX = (x) =>  12.0 + (x - 10.8) * (8.0 / 4.8);    // 連絡棟: 幅 8.0m (X: 12.0..20.0)
+    const CZ = (z) => -15.0 + (z + 8.0)  * (29.5 / 18.0);  // 中庭・連絡棟・西渡り廊下: 南北 29.5m (Z: -15.0..14.5)
+    const WX = (x) => -37.2 + (x + 24.0) * (3.6 / 2.6);    // 西側渡り廊下: 幅 3.6m (X: -37.2..-33.6)
+    const MCX = (x) => 36.0 + (x - 25.0) * (27.5 / 19.0);  // メディアC: 27.5m (X: 36.0..63.5)
+    const MCZ = (z) => -4.5 + (z + 4.0)  * (26.5 / 26.4);  // メディアC: 26.5m (Z: -4.5..22.0)
+
+    // Convert indoor ROOM_DATA coordinates into true 1:1 meters
+    ROOM_DATA.forEach((r) => {
+      if (r.bldg === 'main') {
+        r.x1 = MX(r.x1); r.x2 = MX(r.x2); r.z1 = MZ(r.z1); r.z2 = MZ(r.z2);
+      } else if (r.bldg === 'special') {
+        r.x1 = SX(r.x1); r.x2 = SX(r.x2); r.z1 = SZ(r.z1); r.z2 = SZ(r.z2);
+      } else if (r.bldg === 'connector') {
+        const fx = r.id === 'w2-walkway' ? WX : CX;
+        r.x1 = fx(r.x1); r.x2 = fx(r.x2); r.z1 = CZ(r.z1); r.z2 = CZ(r.z2);
+      } else if (r.bldg === 'media') {
+        r.x1 = MCX(r.x1); r.x2 = MCX(r.x2); r.z1 = MCZ(r.z1); r.z2 = MCZ(r.z2);
+      }
+    });
+
+    // Building-level labels shown in "全体表示" mode (true 1:1 meter coordinates)
+    const BUILDING_LABELS = [
+      { id: 'bldg-main', name: '本館 (4F)', pos: new THREE.Vector3(-10, 17.5, 22.0), color: '#d99573', focusFloor: 'all', target: [-10, 6, 20], cam: [-55, 48, 92] },
+      { id: 'bldg-special', name: '特別教室棟 (3F)', pos: new THREE.Vector3(-2, 14.5, -18.5), color: '#d7c9ab', focusFloor: 'all', target: [-2, 5, -20], cam: [-46, 46, 46] },
+      { id: 'bldg-media', name: 'メディアセンター (3F)', pos: new THREE.Vector3(49.5, 15.0, 9.0), color: '#d9757e', focusFloor: 'all', target: [49, 5, 9], cam: [96, 44, 62] },
+      { id: 'bldg-connector', name: '連絡棟 (生徒昇降口)', pos: new THREE.Vector3(16.0, 9.6, 0.0), color: '#c8a982', focusFloor: 1, target: [16, 3, 0], cam: [42, 34, 40] },
+      { id: 'bldg-gym', name: '体育館', pos: new THREE.Vector3(13.0, 15.5, -91.0), color: '#5683c4', focusFloor: 'all', target: [13, 4, -91], cam: [-36, 48, -32] },
+      { id: 'bldg-volley', name: 'バレーコート', pos: new THREE.Vector3(15.5, 2.5, -53.5), color: '#d6b582', focusFloor: 'all', target: [15, 1, -53], cam: [-24, 42, -6] },
+      { id: 'bldg-tennis', name: 'テニスコート', pos: new THREE.Vector3(45.8, 3.0, -91.5), color: '#6ea86d', focusFloor: 'all', target: [46, 1, -91], cam: [88, 42, -40] },
+      { id: 'bldg-dojo', name: '格技室・トレ室', pos: new THREE.Vector3(46.2, 7.6, -50.0), color: '#c5a888', focusFloor: 'all', target: [46, 2, -52], cam: [86, 36, -12] },
+      { id: 'bldg-ground', name: '運動場 (134×107m)', pos: new THREE.Vector3(-134, 3.0, 27.5), color: '#33765f', focusFloor: 'all', target: [-134, 0, 27.5], cam: [-168, 118, 148] },
+      { id: 'bldg-dome', name: '天文台', pos: new THREE.Vector3(-22.2, 16.0, -20.5), color: '#64748b', focusFloor: 'all', target: [-22.2, 11, -20.5], cam: [-46, 32, 12] }
+    ];
+
+
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(LIGHTING.skyBg);
+    scene.fog = new THREE.Fog(LIGHTING.skyBg, 380, 960);
+
+    const initW = Math.max(1, container.clientWidth || window.innerWidth);
+    const initH = Math.max(1, container.clientHeight || window.innerHeight);
+    const camera = new THREE.PerspectiveCamera(42, initW / initH, 1.0, 1500);
+    // Offset slightly right (+X) in target so the true-scale campus sits centered left of the search panel
+    const DEFAULT_BIRD_TARGET = [-46, 4, 8];
+    const DEFAULT_BIRD_CAM = [-176, 142, 206];
+    camera.position.set(...DEFAULT_BIRD_CAM);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(initW, initH);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = LIGHTING.exposure;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.maxPolarAngle = Math.PI / 2 - 0.04;
+    controls.zoomSpeed = 2.6;
+    controls.minDistance = 8.0;
+    controls.maxDistance = 680;
+    controls.target.set(...DEFAULT_BIRD_TARGET);
+    controls.update();
+
+    // Neutral daytime lighting driven by centralized LIGHTING config (shadows rendered dynamically, not baked)
+    const ambientLight = new THREE.AmbientLight(LIGHTING.ambientColor, LIGHTING.ambientInt);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(LIGHTING.hemiSky, LIGHTING.hemiGround, LIGHTING.hemiInt);
+    hemiLight.position.set(0, 180, 0);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(LIGHTING.sunColor, LIGHTING.sunInt);
+    sunLight.position.set(...LIGHTING.sunPos);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.camera.near = 25;
+    sunLight.shadow.camera.far = 560;
+    const d = 230;
+    sunLight.shadow.camera.left = -d;
+    sunLight.shadow.camera.right = d;
+    sunLight.shadow.camera.top = d;
+    sunLight.shadow.camera.bottom = -d;
+    sunLight.shadow.bias = -0.0005;
+    sunLight.shadow.normalBias = 0.06;
+    scene.add(sunLight);
+
+    const fillLight = new THREE.DirectionalLight(LIGHTING.fillColor, LIGHTING.fillInt);
+    fillLight.position.set(...LIGHTING.fillPos);
+    scene.add(fillLight);
+
+    const toHexStr = (n) => '#' + n.toString(16).padStart(6, '0');
+
+    // =========================================================================
+    // 4. PROCEDURAL CANVAS TEXTURES (NO EXTERNAL ASSETS)
+    // =========================================================================
+    function createWindowTexture(wallHex, frameHex = '#6c7a89', cols = 8, isLight = false) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = wallHex;
+      ctx.fillRect(0, 0, 512, 128);
+
+      // Subtle architectural concrete slab horizontal lines
+      ctx.fillStyle = 'rgba(0,0,0,0.06)';
+      ctx.fillRect(0, 0, 512, 8);
+      ctx.fillRect(0, 118, 512, 10);
+
+      const cellW = 512 / cols;
+      for (let i = 0; i < cols; i++) {
+        const x = i * cellW + 8;
+        const w = cellW - 16;
+        // Window recess frame
+        ctx.fillStyle = frameHex;
+        ctx.fillRect(x - 2, 22, w + 4, 68);
+        // Sky-reflected glass gradient
+        const grad = ctx.createLinearGradient(x, 24, x, 88);
+        grad.addColorStop(0, isLight ? '#9ebfd9' : '#7ea5c6');
+        grad.addColorStop(0.55, isLight ? '#c2dbf0' : '#a7c8e4');
+        grad.addColorStop(1, '#6d93b5');
+        ctx.fillStyle = grad;
+        ctx.fillRect(x, 24, w, 64);
+        // Window mullion
+        ctx.fillStyle = '#dfe4e8';
+        ctx.fillRect(x + w / 2 - 1.5, 24, 3, 64);
+        ctx.fillRect(x, 54, w, 2.5);
+        // Window sill
+        ctx.fillStyle = 'rgba(255,255,255,0.48)';
+        ctx.fillRect(x - 3, 90, w + 6, 4);
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createCourtTexture(type) {
+      const canvas = document.createElement('canvas');
+      canvas.width = type === 'ground' || type === 'courtyard' ? 1024 : 512;
+      canvas.height = type === 'courtyard' ? 512 : (type === 'ground' ? 1024 : 512);
+      const ctx = canvas.getContext('2d');
+
+      if (type === 'volley') {
+        ctx.fillStyle = toHexStr(COLORS.courtTan);
+        ctx.fillRect(0, 0, 512, 512);
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 4;
+        const marginX = 28, gap = 26;
+        const cw = (512 - marginX * 2 - gap * 2) / 3;
+        const cy = 48, ch = 416;
+        for (let i = 0; i < 3; i++) {
+          const cx = marginX + i * (cw + gap);
+          ctx.fillStyle = '#c8b27d';
+          ctx.fillRect(cx, cy, cw, ch);
+          ctx.strokeRect(cx, cy, cw, ch);
+          ctx.beginPath();
+          ctx.moveTo(cx, cy + ch / 2); ctx.lineTo(cx + cw, cy + ch / 2);
+          ctx.moveTo(cx, cy + ch / 3); ctx.lineTo(cx + cw, cy + ch / 3);
+          ctx.moveTo(cx, cy + (ch * 2) / 3); ctx.lineTo(cx + cw, cy + (ch * 2) / 3);
+          ctx.stroke();
+        }
+      } else if (type === 'tennis') {
+        ctx.fillStyle = toHexStr(COLORS.courtTan);
+        ctx.fillRect(0, 0, 512, 512);
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 4;
+        const marginX = 34, gap = 36;
+        const cw = (512 - marginX * 2 - gap) / 2;
+        const cy = 46, ch = 420;
+        for (let i = 0; i < 2; i++) {
+          const cx = marginX + i * (cw + gap);
+          ctx.fillStyle = '#c4ae7a';
+          ctx.fillRect(cx, cy, cw, ch);
+          ctx.strokeRect(cx, cy, cw, ch);
+          const inset = 22;
+          ctx.beginPath();
+          ctx.moveTo(cx + inset, cy); ctx.lineTo(cx + inset, cy + ch);
+          ctx.moveTo(cx + cw - inset, cy); ctx.lineTo(cx + cw - inset, cy + ch);
+          ctx.moveTo(cx, cy + ch / 2); ctx.lineTo(cx + cw, cy + ch / 2);
+          ctx.moveTo(cx + inset, cy + ch * 0.25); ctx.lineTo(cx + cw - inset, cy + ch * 0.25);
+          ctx.moveTo(cx + inset, cy + ch * 0.75); ctx.lineTo(cx + cw - inset, cy + ch * 0.75);
+          ctx.moveTo(cx + cw / 2, cy + ch * 0.25); ctx.lineTo(cx + cw / 2, cy + ch * 0.75);
+          ctx.stroke();
+        }
+      } else if (type === 'ground') {
+        // Exact 1:1 true-meter proportions matching Google Maps (134m W x 107m L):
+        // West 78.0m: Artificial turf (with 69.0m x 98.0m soccer pitch), East 56.0m: Dirt ground + oval track
+        const W_M = 134.0, H_M = 107.0;
+        const mx = (m) => (m / W_M) * 1024;
+        const mz = (m) => (m / H_M) * 1024;
+        const splitX = mx(78.0);
+
+        // East dirt ground (56.0m x 107.0m) using neutral sunlit dirt color
+        ctx.fillStyle = toHexStr(COLORS.groundDirt);
+        ctx.fillRect(splitX, 0, 1024 - splitX, 1024);
+        for (let i = 0; i < 2400; i++) {
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(255,248,225,0.08)' : 'rgba(130,98,55,0.06)';
+          ctx.fillRect(splitX + Math.random() * (1024 - splitX), Math.random() * 1024, 5, 5);
+        }
+        // Dirt running track oval (~44m W x 90m L centered on dirt half)
+        const trX = mx(84.0), trW = mx(44.0), trY = mz(8.5), trH = mz(90.0);
+        ctx.strokeStyle = 'rgba(255,255,255,0.46)';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.roundRect(trX, trY, trW, trH, trW / 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.roundRect(trX + mx(4.5), trY + mz(4.5), trW - mx(9.0), trH - mz(9.0), (trW - mx(9.0)) / 2);
+        ctx.stroke();
+
+        // West artificial turf (78.0m x 107.0m) with crisp sunlit emerald mowing stripes
+        const stripes = 12, sw = splitX / stripes;
+        const turfA = toHexStr(COLORS.groundTurf);
+        const turfB = toHexStr(COLORS.groundTurfAlt);
+        for (let i = 0; i < stripes; i++) {
+          ctx.fillStyle = i % 2 === 0 ? turfA : turfB;
+          ctx.fillRect(i * sw, 0, sw + 0.5, 1024);
+        }
+        // Regulation soccer pitch lines (69.0m W x 98.0m L: x=7..76m, z=3.5..101.5m)
+        const px = mx(7.0), py = mz(3.5), pw = mx(69.0), ph = mz(98.0);
+        const pcx = px + pw / 2, pcy = py + ph / 2;
+        ctx.strokeStyle = 'rgba(244, 250, 252, 0.94)';
+        ctx.lineWidth = 5;
+        ctx.strokeRect(px, py, pw, ph);
+        ctx.beginPath(); ctx.moveTo(px, pcy); ctx.lineTo(px + pw, pcy); ctx.stroke();
+        // Center circle (radius = 9.15m)
+        ctx.save();
+        ctx.translate(pcx, pcy);
+        ctx.scale(mx(9.15), mz(9.15));
+        ctx.beginPath(); ctx.arc(0, 0, 1, 0, Math.PI * 2);
+        ctx.restore();
+        ctx.stroke();
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath(); ctx.arc(pcx, pcy, 6, 0, Math.PI * 2); ctx.fill();
+
+        // Penalty boxes (40.3m x 16.5m) & goal boxes (18.3m x 5.5m)
+        const penW = mx(40.3), penH = mz(16.5), goalW = mx(18.3), goalH = mz(5.5);
+        ctx.strokeRect(pcx - penW / 2, py, penW, penH);
+        ctx.strokeRect(pcx - goalW / 2, py, goalW, goalH);
+        ctx.strokeRect(pcx - penW / 2, py + ph - penH, penW, penH);
+        ctx.strokeRect(pcx - goalW / 2, py + ph - goalH, goalW, goalH);
+        // Penalty arcs
+        ctx.beginPath(); ctx.ellipse(pcx, py + mz(11.0), mx(9.15), mz(9.15), 0, 0.21 * Math.PI, 0.79 * Math.PI); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(pcx, py + ph - mz(11.0), mx(9.15), mz(9.15), 0, 1.21 * Math.PI, 1.79 * Math.PI); ctx.stroke();
+
+        // Seam between artificial turf (78m) and dirt (56m)
+        ctx.fillStyle = 'rgba(220, 230, 226, 0.65)';
+        ctx.fillRect(splitX - 2.5, 0, 5, 1024);
+      } else if (type === 'courtyard') {
+        // Full-courtyard neutral sunlit blue court (45.6m x 29.5m); crest is rendered as an elevated overlay mesh
+        ctx.fillStyle = toHexStr(COLORS.courtyardBlue);
+        ctx.fillRect(0, 0, 1024, 512);
+
+        // Simple aerial-photo court markings: horizontal crossing line + lower court left/right boundary lines (no outer perimeter frame)
+        ctx.strokeStyle = 'rgba(232, 239, 246, 0.84)';
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'square';
+        ctx.beginPath();
+        // Horizontal line across middle-north of the court (y = 204 => Z ≈ -3.25m)
+        ctx.moveTo(46, 204);
+        ctx.lineTo(978, 204);
+        // Simple left/right court boundary edges below the horizontal line
+        ctx.moveTo(46, 204);
+        ctx.lineTo(46, 486);
+        ctx.moveTo(978, 204);
+        ctx.lineTo(978, 486);
+        ctx.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    // High-res vector renderer for Kyoto Univ. of Education Senior High School crest
+    // Real-courtyard weathered off-white paint style: 6-petal sakura outline + 4 hollow calyxes + bold vertical 「附高」 (transparent interior)
+    function drawKueSchoolCrest(ctx, cx, cy, r) {
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      const paintColor = 'rgba(218, 228, 238, 0.68)';
+      const textPaintColor = 'rgba(224, 233, 242, 0.74)';
+      const toXY = (rad, deg) => {
+        const a = (deg * Math.PI) / 180;
+        return [rad * Math.cos(a), rad * Math.sin(a)];
+      };
+
+      // Continuous 6-petal sakura outer silhouette (petal centers: -120, -60, 0, 60, 120, 180 deg)
+      const petalAngles = [-120, -60, 0, 60, 120, 180];
+      const valleyRadius = (deg) => {
+        const norm = ((deg % 360) + 360) % 360;
+        return (norm === 90 || norm === 270) ? 0.71 * r : 0.76 * r;
+      };
+
+      ctx.beginPath();
+      petalAngles.forEach((ang, idx) => {
+        const vStart = ang - 30;
+        const vEnd = ang + 30;
+        const [sx, sy] = toXY(valleyRadius(vStart), vStart);
+        if (idx === 0) ctx.moveTo(sx, sy);
+
+        const [c1x, c1y] = toXY(0.95 * r, ang - 28);
+        const [c2x, c2y] = toXY(1.06 * r, ang - 14);
+        const [n1x, n1y] = toXY(0.99 * r, ang - 3.6);
+        const [n0x, n0y] = toXY(0.88 * r, ang);
+        const [n2x, n2y] = toXY(0.99 * r, ang + 3.6);
+        const [c3x, c3y] = toXY(1.06 * r, ang + 14);
+        const [c4x, c4y] = toXY(0.95 * r, ang + 28);
+        const [ex, ey] = toXY(valleyRadius(vEnd), vEnd);
+
+        ctx.bezierCurveTo(c1x, c1y, c2x, c2y, n1x, n1y);
+        ctx.lineTo(n0x, n0y);
+        ctx.lineTo(n2x, n2y);
+        ctx.bezierCurveTo(c3x, c3y, c4x, c4y, ex, ey);
+      });
+      ctx.closePath();
+
+      // Off-white painted outer contour (no fill so blue court shows directly through)
+      ctx.strokeStyle = paintColor;
+      ctx.lineWidth = Math.max(2.2, r * 0.052);
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      // Subtle inner decorative accent lines inside each petal tip notch
+      petalAngles.forEach((ang) => {
+        const [ox, oy] = toXY(0.88 * r, ang);
+        const [ix, iy] = toXY(0.76 * r, ang);
+        ctx.beginPath();
+        ctx.moveTo(ox, oy);
+        ctx.lineTo(ix, iy);
+        ctx.lineWidth = Math.max(1.6, r * 0.036);
+        ctx.stroke();
+      });
+
+      // Top (12h) and bottom (6h) inner cleft curls
+      [-1, 1].forEach((dir) => {
+        ctx.beginPath();
+        ctx.moveTo(0, dir * 0.71 * r);
+        ctx.quadraticCurveTo(-0.025 * r, dir * 0.63 * r, -0.075 * r, dir * 0.59 * r);
+        ctx.moveTo(0, dir * 0.71 * r);
+        ctx.quadraticCurveTo(0.025 * r, dir * 0.63 * r, 0.075 * r, dir * 0.59 * r);
+        ctx.lineWidth = Math.max(1.8, r * 0.040);
+        ctx.stroke();
+      });
+
+      // 4 inward-pointing hollow triangular calyx outlines (がく片) at side valleys (-150, -30, +30, +150 deg)
+      [-150, -30, 30, 150].forEach((deg) => {
+        ctx.save();
+        ctx.rotate((deg * Math.PI) / 180);
+        ctx.beginPath();
+        ctx.moveTo(0.76 * r, -0.145 * r);
+        ctx.quadraticCurveTo(0.62 * r, -0.045 * r, 0.50 * r, 0);
+        ctx.quadraticCurveTo(0.62 * r, 0.045 * r, 0.76 * r, 0.145 * r);
+        ctx.closePath();
+        ctx.strokeStyle = paintColor;
+        ctx.lineWidth = Math.max(1.8, r * 0.040);
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      // Bold, square-Gothic vertical 「附」「高」 lettering in off-white paint
+      ctx.save();
+      ctx.scale(0.92, 1.05);
+      const fontSize = Math.round(r * 0.58);
+      ctx.font = `900 ${fontSize}px "Noto Sans CJK JP", "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = textPaintColor;
+      ctx.strokeStyle = textPaintColor;
+      ctx.lineWidth = Math.max(1.2, r * 0.022);
+      ctx.lineJoin = 'miter';
+      ctx.miterLimit = 3;
+      ctx.strokeText('附', 0, -r * 0.25);
+      ctx.fillText('附', 0, -r * 0.25);
+      ctx.strokeText('高', 0, r * 0.29);
+      ctx.fillText('高', 0, r * 0.29);
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    function createSchoolCrestTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 512, 512);
+      drawKueSchoolCrest(ctx, 256, 256, 224);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    const mainWinTex = createWindowTexture(toHexStr(COLORS.mainWall), '#635952', 8, false);
+    const specialWinTex = createWindowTexture(toHexStr(COLORS.specialWall), '#6c737a', 8, true);
+    const corridorWinTex = createWindowTexture(toHexStr(COLORS.corridorWall), '#5a493c', 8, false);
+    const mediaWinTex = createWindowTexture(toHexStr(COLORS.mediaWall), '#59463e', 6, false);
+
+    // Lightweight alpha-cutout vertical-picket white railing texture (matches DSC01463 / DSC01655)
+    function createRailingTexture(repeatX = 12) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 256, 128);
+
+      const railCol = toHexStr(COLORS.corridorRail);
+      ctx.fillStyle = railCol;
+      // Top handrail & bottom rail
+      ctx.fillRect(0, 0, 256, 15);
+      ctx.fillRect(0, 114, 256, 14);
+      // Mid-lower subtle tie bar
+      ctx.fillRect(0, 102, 256, 5);
+
+      // Vertical pickets (16 crisp bars per tile)
+      const bars = 16;
+      const step = 256 / bars;
+      for (let i = 0; i < bars; i++) {
+        const isPost = i % 8 === 0;
+        const bw = isPost ? 7 : 4;
+        ctx.fillStyle = isPost ? '#e3e8ee' : railCol;
+        ctx.fillRect(Math.round(i * step + (step - bw) * 0.5), 10, bw, 110);
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.repeat.set(repeatX, 1);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // =========================================================================
+    // 5. GROUND, CAMPUS TERRAIN, COURTS, TREES & EXTERIOR LANDSCAPE
+    // =========================================================================
+    const staticGroup = new THREE.Group();
+    scene.add(staticGroup);
+
+    function addBox(parent, w, h, d, x, y, z, mat, cast = true, receive = true) {
+      const geo = new THREE.BoxGeometry(w, h, d);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = cast;
+      mesh.receiveShadow = receive;
+      parent.add(mesh);
+      return mesh;
+    }
+
+    // Helper for Z-fighting-free ground/court materials with explicit polygonOffset tiers
+    function makeGroundMat(opts, tier = 0) {
+      return new THREE.MeshLambertMaterial({
+        ...opts,
+        polygonOffset: tier !== 0,
+        polygonOffsetFactor: -tier,
+        polygonOffsetUnits: -tier * 2
+      });
+    }
+
+    // Surrounding base terrain (Layer 0: y = -0.22, excluded from tight AR GLB export)
+    const baseTerrain = new THREE.Mesh(
+      new THREE.PlaneGeometry(1100, 1100),
+      makeGroundMat({ color: 0xc5d8b8 }, 0)
+    );
+    baseTerrain.rotation.x = -Math.PI / 2;
+    baseTerrain.position.set(-40, -0.22, 40);
+    baseTerrain.receiveShadow = true;
+    baseTerrain.userData.excludeFromExport = true;
+    staticGroup.add(baseTerrain);
+
+    // Main campus site pad (Layer 1: top Y = 0.00 — two strictly non-overlapping pads)
+    const campusPadMat = makeGroundMat({ color: 0xbac4be }, 0);
+    addBox(staticGroup, 138, 0.20, 110, 4.0, -0.10, 25.0, campusPadMat, false, true);   // X:-65..73, Z:-30..80
+    addBox(staticGroup, 76, 0.20, 82, 27.0, -0.10, -71.0, campusPadMat, false, true);   // X:-11..65, Z:-112..-30 (no Z overlap!)
+
+    // West Sports Ground (Layer 2: top Y = +0.04, X:-201..-67, Z:-26..81)
+    // West 78.0m = Artificial turf (soccer pitch 69.0m x 98.0m), East 56.0m = Dirt ground + oval track
+    const groundTex = createCourtTexture('ground');
+    const sportsGround = new THREE.Mesh(
+      new THREE.BoxGeometry(134.0, 0.22, 107.0),
+      makeGroundMat({ map: groundTex }, 1)
+    );
+    sportsGround.position.set(-134.0, -0.07, 27.5);
+    sportsGround.receiveShadow = true;
+    staticGroup.add(sportsGround);
+
+    // Green embankment bordering the sports ground (Layer 4: top Y = +0.12, split cleanly outside Z:-15..14.5 so ZERO overlap with red/gray west yard!)
+    const grassMat = makeGroundMat({ color: COLORS.grass }, 2);
+    const grassLightMat = makeGroundMat({ color: COLORS.grassLight }, 2);
+    addBox(staticGroup, 3.4, 0.24, 11.0, -65.3, 0.00, -20.5, grassMat, false, true);    // North of west yard (Z:-26..-15)
+    addBox(staticGroup, 3.4, 0.24, 66.5, -65.3, 0.00, 47.75, grassMat, false, true);    // South of red court (Z:14.5..81)
+    addBox(staticGroup, 138.0, 0.24, 3.2, -134.0, 0.00, -27.6, grassMat, false, true);  // North edge of sports ground
+
+    // Regulation soccer goals (7.32m wide x 2.44m high) on West artificial turf pitch (center X=-159.5, Z=-22.5 & 75.5)
+    function addSoccerGoal(x, z, rotY = 0) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+      const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 2.44, 6), mat);
+      postL.position.set(-3.66, 1.22, 0);
+      const postR = postL.clone();
+      postR.position.set(3.66, 1.22, 0);
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 7.42, 6), mat);
+      bar.rotation.z = Math.PI / 2;
+      bar.position.set(0, 2.44, 0);
+      const net = new THREE.Mesh(
+        new THREE.BoxGeometry(7.32, 2.4, 2.0),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.35 })
+      );
+      net.position.set(0, 1.2, -1.0);
+      g.add(postL, postR, bar, net);
+      g.position.set(x, 0.05, z);
+      g.rotation.y = rotY;
+      staticGroup.add(g);
+    }
+    addSoccerGoal(-159.5, -22.5, 0);
+    addSoccerGoal(-159.5, 75.5, Math.PI);
+
+    // 10m x 10m Sports Ground Measurement Grid (shown during Distance Measurement mode, cleanly above ground at Y=+0.11)
+    const groundGridGroup = new THREE.Group();
+    groundGridGroup.name = 'GroundGrid10m';
+    groundGridGroup.visible = false;
+    {
+      const pts = [];
+      const gy = 0.11;
+      const xs = [-201, -193, -183, -173, -163, -153, -143, -133, -123, -113, -103, -93, -83, -73, -67];
+      xs.forEach((x) => { pts.push(x, gy, -26, x, gy, 81); });
+      const zs = [-26, -16, -6, 4, 14, 24, 34, 44, 54, 64, 74, 81];
+      zs.forEach((z) => { pts.push(-201, gy, z, -67, gy, z); });
+      const gGeo = new THREE.BufferGeometry();
+      gGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      const gLines = new THREE.LineSegments(
+        gGeo,
+        new THREE.LineBasicMaterial({ color: 0xfffbeb, transparent: true, opacity: 0.72 })
+      );
+      groundGridGroup.add(gLines);
+    }
+    scene.add(groundGridGroup);
+
+    // Central Courtyard (Layer 4: top Y = +0.12, X:-33.6..12.0, Z:-15.0..14.5)
+    const courtyardTex = createCourtTexture('courtyard');
+    const courtyardMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(45.6, 0.16, 29.5),
+      makeGroundMat({ map: courtyardTex }, 2)
+    );
+    courtyardMesh.position.set(-10.8, 0.04, -0.25);
+    courtyardMesh.receiveShadow = true;
+    staticGroup.add(courtyardMesh);
+
+    // Central Courtyard School Crest (~75% size, weathered off-white paint, placed right beneath the y=204 horizontal white line at Z=+0.04, elevated +0.04m with polygonOffset)
+    const courtyardCrestTex = createSchoolCrestTexture();
+    const courtyardCrestMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(7.0, 7.0),
+      new THREE.MeshStandardMaterial({
+        map: courtyardCrestTex,
+        transparent: true,
+        depthWrite: false,
+        roughness: 0.80,
+        metalness: 0.0,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -8
+      })
+    );
+    courtyardCrestMesh.name = 'CourtyardSchoolCrest';
+    courtyardCrestMesh.rotation.x = -Math.PI / 2;
+    courtyardCrestMesh.position.set(-10.8, 0.16, 0.04);
+    courtyardCrestMesh.renderOrder = 2;
+    courtyardCrestMesh.receiveShadow = true;
+    staticGroup.add(courtyardCrestMesh);
+
+    // West Courtyard Rear Area (strictly non-overlapping footprints & tiered heights: apron top=+0.05, red court top=+0.09)
+    addBox(staticGroup, 29.7, 0.12, 15.1, -52.05, -0.01, -7.45, makeGroundMat({ color: COLORS.westApron }, 1), false, true);    // X:-66.9..-37.2, Z:-15.0..0.1
+    addBox(staticGroup, 29.7, 0.14, 14.3, -52.05, 0.02, 7.30, makeGroundMat({ color: COLORS.westRedCourt }, 2), false, true);   // X:-66.9..-37.2, Z:0.15..14.45
+    const shedMat = new THREE.MeshStandardMaterial({ color: COLORS.shedWall, roughness: 0.78 });
+    const shedRoofMat = new THREE.MeshStandardMaterial({ color: COLORS.roofGray, roughness: 0.82 });
+    // Two neat rows of low equipment/club storage blocks along north & west edges of the concrete yard
+    addBox(staticGroup, 14.5, 2.3, 3.0, -51.5, 1.20, -13.2, shedMat);
+    addBox(staticGroup, 14.9, 0.22, 3.3, -51.5, 2.46, -13.2, shedRoofMat);
+    addBox(staticGroup, 3.2, 2.3, 12.0, -64.0, 1.20, -6.5, shedMat);
+    addBox(staticGroup, 3.5, 0.22, 12.4, -64.0, 2.46, -6.5, shedRoofMat);
+
+    // Paved Asphalt Roads, Asymmetric Rotary, Parking & Shaped Gardens (unified non-overlapping polygons & strict Y tiers)
+    const asphaltMat = makeGroundMat({ color: COLORS.asphalt }, 1);
+    const asphaltLightMat = makeGroundMat({ color: COLORS.asphaltLight }, 1);
+
+    function makePolyShapeXZ(pts) {
+      const shape = new THREE.Shape();
+      pts.forEach(([x, z], i) => {
+        if (i === 0) shape.moveTo(x, -z);
+        else shape.lineTo(x, -z);
+      });
+      shape.closePath();
+      return shape;
+    }
+    function makeHolePathXZ(pts) {
+      const path = new THREE.Path();
+      pts.forEach(([x, z], i) => {
+        if (i === 0) path.moveTo(x, -z);
+        else path.lineTo(x, -z);
+      });
+      path.closePath();
+      return path;
+    }
+    function addExtrudedPolyXZ(parent, pts, yMin, yMax, mat, holes = []) {
+      const shape = makePolyShapeXZ(pts);
+      holes.forEach((hPts) => shape.holes.push(makeHolePathXZ(hPts)));
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: yMax - yMin, bevelEnabled: false, curveSegments: 8 });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.y = yMin;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+      return mesh;
+    }
+
+    // Unified south asphalt road network (Layer 3: top Y = +0.09)
+    // Includes west approach, asymmetric D-shaped rotary in front of 本館正面玄関, flared main gate approach,
+    // east-west driveway, vertical road east of 本館, diagonal SE road + Media Center south spur, and SE south branch
+    const southRoadOuterPts = [
+      // West approach branch top -> rotary NW shoulder -> flat top in front of 正面玄関 -> sweeping NE arc
+      [-63.0, 35.0], [-44.5, 35.0], [-42.0, 34.4], [-39.8, 31.8], [-36.8, 30.0],
+      [-33.5, 29.6], [-25.0, 29.6], [-20.4, 30.6], [-16.4, 33.4], [-13.4, 37.6],
+      [-11.6, 42.6], [-9.8, 46.2], [-7.2, 47.6],
+      // East-west driveway north edge -> left fillet of vertical road -> vertical road west edge
+      [25.5, 47.6], [28.2, 46.4], [29.2, 43.8], [29.2, 21.6],
+      // Top of vertical road -> diagonal SE road NE edge + Media Center south entrance spur -> East Gate
+      [36.5, 21.6], [45.0, 26.8], [45.0, 22.0], [49.2, 22.0], [49.2, 29.4],
+      [63.5, 38.6], [68.6, 46.6], [70.2, 47.6], [72.0, 47.6], [72.0, 54.4],
+      // East-west driveway south edge + SE south branch (X:60.0..64.8)
+      [67.4, 54.4], [65.4, 55.4], [64.8, 57.4], [64.8, 79.0], [60.0, 79.0],
+      [60.0, 57.4], [59.4, 55.4], [57.4, 54.4],
+      // Main driveway south edge -> flared SE corner of Main Gate approach -> Main Gate road
+      [-14.0, 54.4], [-20.8, 54.8], [-26.6, 59.5], [-26.6, 79.0], [-34.2, 79.0], [-34.2, 54.4],
+      // Rotary SW curved outer edge -> west approach branch bottom
+      [-35.2, 52.6], [-39.0, 50.6], [-41.8, 47.8], [-43.2, 44.0], [-43.6, 40.6],
+      [-44.5, 40.0], [-63.0, 40.0]
+    ];
+    const rotaryIslandPts = [
+      [-36.5, 35.0], [-25.5, 35.0], [-22.2, 36.2], [-19.2, 39.2],
+      [-17.4, 43.2], [-17.5, 45.8], [-19.5, 47.2], [-29.8, 47.2],
+      [-34.8, 45.4], [-37.8, 43.2], [-38.6, 40.0], [-38.2, 36.8]
+    ];
+    const triLawnPts = [
+      [34.8, 28.0], [35.8, 26.6], [37.6, 27.2], [50.6, 35.2], [50.6, 37.4],
+      [53.8, 37.4], [56.4, 39.2], [57.2, 42.2], [56.0, 45.4], [53.0, 47.2],
+      [41.0, 47.2], [37.6, 46.0], [35.6, 43.4], [34.8, 40.0]
+    ];
+    addExtrudedPolyXZ(staticGroup, southRoadOuterPts, -0.02, 0.09, asphaltMat, [rotaryIslandPts, triLawnPts]);
+
+    // Rotary green center island (Layer 8: top Y = +0.28, matching asymmetric rounded D-shape)
+    addExtrudedPolyXZ(staticGroup, rotaryIslandPts, 0.00, 0.28, grassLightMat);
+
+    // Parking lot west of rotary (preserved, Layer 2: top Y = +0.04, X:-63..-44, Z:46..80)
+    addBox(staticGroup, 19.0, 0.10, 34.0, -53.5, -0.01, 63.0, asphaltLightMat, false, true);
+
+    // Front East Garden contoured cleanly between rotary east arc and vertical road (Layer 5: top Y = +0.16)
+    const frontEastGardenPts = [
+      [-18.0, 28.0], [27.8, 28.0], [27.8, 43.2], [25.6, 46.2],
+      [-7.0, 46.2], [-9.4, 44.2], [-11.2, 39.0], [-13.4, 34.0], [-16.2, 30.2]
+    ];
+    addExtrudedPolyXZ(staticGroup, frontEastGardenPts, 0.00, 0.16, grassMat);
+
+    // Small garden pond inside Front East Garden (Layer 6 rim: +0.20, Layer 7 water: +0.25)
+    addBox(staticGroup, 7.6, 0.14, 4.0, 6.0, 0.13, 36.5, makeGroundMat({ color: 0x9fa8ad }, 3), false, true);
+    addBox(staticGroup, 6.8, 0.14, 3.2, 6.0, 0.18, 36.5, new THREE.MeshStandardMaterial({ color: COLORS.water, roughness: 0.15, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }), false, true);
+
+    // Triangular Media Center South Lawn (Layer 5: top Y = +0.16) & compact NE green pocket above diagonal road
+    addExtrudedPolyXZ(staticGroup, triLawnPts, 0.00, 0.16, grassLightMat);
+    const mcNePocketPts = [
+      [50.6, 23.0], [64.5, 23.0], [64.5, 34.0], [63.0, 36.2], [60.6, 35.6], [50.6, 29.0]
+    ];
+    addExtrudedPolyXZ(staticGroup, mcNePocketPts, 0.00, 0.16, grassLightMat);
+
+    // South lawn strips contoured around Main Gate flare & SE south branch (Layer 5: top Y = +0.16)
+    const southMainLawnPts = [
+      [-20.2, 56.2], [57.0, 56.2], [58.4, 57.8], [58.4, 76.5], [-24.8, 76.5], [-24.8, 60.4]
+    ];
+    addExtrudedPolyXZ(staticGroup, southMainLawnPts, 0.00, 0.16, grassMat);
+    addBox(staticGroup, 5.4, 0.16, 20.3, 69.3, 0.08, 66.35, grassMat, false, true);
+
+    // Gate pillars (正門 & 東門)
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x9e8c7a, roughness: 0.8 });
+    addBox(staticGroup, 1.0, 2.5, 1.0, -34.8, 1.25, 78.0, pillarMat);
+    addBox(staticGroup, 1.0, 2.5, 1.0, -26.0, 1.25, 78.0, pillarMat);
+    // East Gate pillars (東門)
+    addBox(staticGroup, 0.9, 2.2, 0.9, 72.0, 1.1, 47.5, pillarMat);
+    addBox(staticGroup, 0.9, 2.2, 0.9, 72.0, 1.1, 54.5, pillarMat);
+
+    // Volleyball Courts (Layer 3: top Y = +0.08, X:-3..34, Z:-71..-36)
+    const volleyTex = createCourtTexture('volley');
+    const volleyMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(37.0, 0.16, 35.0),
+      makeGroundMat({ map: volleyTex }, 1)
+    );
+    volleyMesh.position.set(15.5, 0.00, -53.5);
+    volleyMesh.receiveShadow = true;
+    staticGroup.add(volleyMesh);
+
+    // Volleyball nets (3 regulation 9m nets)
+    const netMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x475569 });
+    [3.8, 15.5, 27.2].forEach((cx) => {
+      addBox(staticGroup, 9.0, 1.1, 0.08, cx, 1.75, -53.5, netMat, false, false);
+      addBox(staticGroup, 0.14, 2.43, 0.14, cx - 4.7, 1.22, -53.5, postMat);
+      addBox(staticGroup, 0.14, 2.43, 0.14, cx + 4.7, 1.22, -53.5, postMat);
+    });
+
+    // Tennis Courts (Layer 3: top Y = +0.08, X:31.5..60.0, Z:-108..-75)
+    const tennisTex = createCourtTexture('tennis');
+    const tennisMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(28.5, 0.16, 33.0),
+      makeGroundMat({ map: tennisTex }, 1)
+    );
+    tennisMesh.position.set(45.75, 0.00, -91.5);
+    tennisMesh.receiveShadow = true;
+    staticGroup.add(tennisMesh);
+
+    // Tennis nets (10.97m doubles width)
+    [39.0, 52.5].forEach((cx) => {
+      addBox(staticGroup, 11.0, 0.95, 0.08, cx, 0.65, -91.5, netMat, false, false);
+      addBox(staticGroup, 0.14, 1.15, 0.14, cx - 5.7, 0.58, -91.5, postMat);
+      addBox(staticGroup, 0.14, 1.15, 0.14, cx + 5.7, 0.58, -91.5, postMat);
+    });
+
+    // Tennis court perimeter mesh fence
+    const fenceMat = new THREE.MeshBasicMaterial({ color: 0x4a7856, wireframe: true, transparent: true, opacity: 0.35 });
+    const fenceWallN = new THREE.Mesh(new THREE.PlaneGeometry(29.5, 4.0), fenceMat);
+    fenceWallN.position.set(45.75, 2.0, -108.4);
+    const fenceWallE = new THREE.Mesh(new THREE.PlaneGeometry(34.0, 4.0), fenceMat);
+    fenceWallE.rotation.y = Math.PI / 2;
+    fenceWallE.position.set(60.4, 2.0, -91.5);
+    staticGroup.add(fenceWallN, fenceWallE);
+
+    // =========================================================================
+    // 6. ATHLETIC BUILDINGS (体育館・トレーニングルーム・格技室 — 1:1 true meters)
+    // =========================================================================
+    const athletic1FGroup = new THREE.Group();
+    const athleticRoofGroup = new THREE.Group();
+    scene.add(athletic1FGroup);
+    scene.add(athleticRoofGroup);
+
+    function buildGymnasium() {
+      const gymBody = new THREE.Group();
+      const gymRoof = new THREE.Group();
+      const wallMat = new THREE.MeshStandardMaterial({ color: COLORS.gymWall, roughness: 0.72 });
+      const winBandMat = new THREE.MeshStandardMaterial({ color: 0x90b5d6, roughness: 0.35 });
+      const blueRoofMat = new THREE.MeshStandardMaterial({ color: COLORS.gymBlue, roughness: 0.48 });
+      const blueRibMat = new THREE.MeshStandardMaterial({ color: COLORS.gymBlueDark, roughness: 0.52 });
+
+      // Main hall walls (27.6m W x 35.0m L, X:-0.8..26.8, Z:-108.4..-73.4)
+      const cx = 13.0, cz = -90.9, w = 27.6, l = 35.0, h = 8.2;
+      addBox(gymBody, w, h, l, cx, h / 2, cz, wallMat);
+
+      // Side windows bands
+      addBox(gymBody, w + 0.16, 2.0, l - 4, cx, 5.8, cz, winBandMat, false, false);
+      addBox(gymBody, w - 4, 2.0, l + 0.16, cx, 5.8, cz, winBandMat, false, false);
+
+      // Vertical pilasters along East & West walls
+      for (let z = -106; z <= -75; z += 5.1) {
+        addBox(gymBody, 0.6, h + 0.1, 0.7, cx - w / 2 - 0.1, h / 2, z, wallMat);
+        addBox(gymBody, 0.6, h + 0.1, 0.7, cx + w / 2 + 0.1, h / 2, z, wallMat);
+      }
+
+      // Iconic arched barrel-vault blue roof (かまぼこ型)
+      const archShape = new THREE.Shape();
+      const halfW = w / 2 + 0.6;
+      const archH = 5.2;
+      archShape.moveTo(-halfW, 0);
+      archShape.quadraticCurveTo(0, archH * 2, halfW, 0);
+      archShape.lineTo(-halfW, 0);
+
+      const archGeo = new THREE.ExtrudeGeometry(archShape, {
+        depth: l + 1.2,
+        bevelEnabled: false,
+        curveSegments: 24
+      });
+      const archMesh = new THREE.Mesh(archGeo, blueRoofMat);
+      archMesh.position.set(cx, h - 0.05, cz - (l + 1.2) / 2);
+      archMesh.castShadow = true;
+      archMesh.receiveShadow = true;
+      gymRoof.add(archMesh);
+
+      for (let z = -106; z <= -75; z += 5.1) {
+        const ribGeo = new THREE.ExtrudeGeometry(archShape, { depth: 0.4, bevelEnabled: false, curveSegments: 20 });
+        const rib = new THREE.Mesh(ribGeo, blueRibMat);
+        rib.scale.set(1.015, 1.02, 1);
+        rib.position.set(cx, h - 0.05, z - 0.2);
+        gymRoof.add(rib);
+      }
+
+      const gableFaceMat = new THREE.MeshStandardMaterial({ color: 0xe6ecf2, roughness: 0.7 });
+      const gableGeo = new THREE.ShapeGeometry(archShape, 20);
+      const gableS = new THREE.Mesh(gableGeo, gableFaceMat);
+      gableS.scale.set(0.95, 0.92, 1);
+      gableS.position.set(cx, h - 0.02, cz + l / 2 + 0.62);
+      const gableN = gableS.clone();
+      gableN.rotation.y = Math.PI;
+      gableN.position.z = cz - l / 2 - 0.62;
+      gymRoof.add(gableS, gableN);
+
+      // East annex
+      addBox(gymBody, 3.4, 4.4, 26, 28.5, 2.2, -90.9, wallMat);
+      addBox(gymRoof, 3.7, 0.32, 26.4, 28.5, 4.55, -90.9, new THREE.MeshStandardMaterial({ color: COLORS.roofGray }));
+
+      athletic1FGroup.add(gymBody);
+      athleticRoofGroup.add(gymRoof);
+    }
+    buildGymnasium();
+
+    // Training Room (トレーニングルーム), Martial Arts Hall (格技室) & North Covered Walkway
+    function buildSubAthleticBuildings() {
+      const wallMat = new THREE.MeshStandardMaterial({ color: COLORS.specialWall, roughness: 0.78 });
+      const trainingRoofMat = new THREE.MeshStandardMaterial({ color: COLORS.trainingRoof, roughness: 0.72 });
+      const walkRoofMat = new THREE.MeshStandardMaterial({ color: COLORS.roofGray, roughness: 0.8 });
+      const postMat = new THREE.MeshStandardMaterial({ color: COLORS.roofEdge, roughness: 0.7 });
+
+      // Training Room (16.5m x 9.5m, X:38.0..54.5, Z:-67.5..-58.0) with dark slate roof
+      addBox(athletic1FGroup, 16.5, 4.0, 9.5, 46.25, 2.0, -62.75, wallMat);
+      addBox(athleticRoofGroup, 17.0, 0.38, 10.0, 46.25, 4.18, -62.75, trainingRoofMat);
+
+      // Martial Arts Hall / Dojo (格技室, 16.5m x 15.5m, X:38.0..54.5, Z:-54.5..-39.0) with light gray hipped roof
+      addBox(athletic1FGroup, 16.5, 5.0, 15.5, 46.25, 2.5, -46.75, wallMat);
+      const hipRoof = new THREE.Mesh(
+        new THREE.ConeGeometry(12.2, 3.8, 4),
+        new THREE.MeshStandardMaterial({ color: COLORS.dojoRoof, roughness: 0.75 })
+      );
+      hipRoof.position.set(46.25, 6.9, -46.75);
+      hipRoof.rotation.y = Math.PI / 4;
+      hipRoof.scale.set(1.04, 1, 0.98);
+      hipRoof.castShadow = true;
+      hipRoof.receiveShadow = true;
+      athleticRoofGroup.add(hipRoof);
+
+      // Covered exterior walkway linking 特別教室棟 east end to 体育館 along volleyball courts (X=35.8, Z:-73..-26)
+      addBox(athleticRoofGroup, 2.6, 0.24, 47.0, 35.8, 3.2, -49.5, walkRoofMat);
+      for (let z = -72; z <= -27; z += 7.5) {
+        addBox(athletic1FGroup, 0.26, 3.1, 0.26, 34.8, 1.55, z, postMat);
+        addBox(athletic1FGroup, 0.26, 3.1, 0.26, 36.8, 1.55, z, postMat);
+      }
+    }
+    buildSubAthleticBuildings();
+
+    // =========================================================================
+    // 7. STYLIZED ILLUSTRATIVE TREES
+    // =========================================================================
+    function addTree(x, z, scale = 1.0, tone = 0, parent = staticGroup) {
+      const tree = new THREE.Group();
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22 * scale, 0.34 * scale, 2.2 * scale, 6),
+        new THREE.MeshLambertMaterial({ color: COLORS.trunk })
+      );
+      trunk.position.y = 1.1 * scale;
+      trunk.castShadow = true;
+      tree.add(trunk);
+
+      const greens = [COLORS.leaf1, COLORS.leaf2, COLORS.leaf3];
+      const leafMat = new THREE.MeshLambertMaterial({ color: greens[tone % greens.length] });
+
+      const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.75 * scale, 1), leafMat);
+      c1.position.set(0, 3.0 * scale, 0);
+      c1.castShadow = true;
+      c1.receiveShadow = true;
+      tree.add(c1);
+
+      const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.25 * scale, 1), leafMat);
+      c2.position.set(0.8 * scale, 2.55 * scale, 0.5 * scale);
+      c2.castShadow = true;
+      tree.add(c2);
+
+      tree.position.set(x, 0, z);
+      parent.add(tree);
+    }
+
+    // Trees placed in 1:1 true meters, aligned naturally with the updated rotary, gardens, and triangular lawn
+    const treeCoords = [
+      // Rotary island & south-west entrance canopy
+      [-32.5, 40.2, 1.25, 0], [-27.5, 42.0, 1.15, 1], [-25.0, 39.2, 1.05, 2],
+      [-43.5, 29.8, 1.3, 2], [-49.0, 30.8, 1.2, 0], [-54.0, 29.5, 1.15, 1],
+      // South front promenade & east garden
+      [-10.5, 31.2, 1.2, 1], [-4.0, 32.5, 1.15, 0], [1.5, 31.0, 1.1, 2],
+      [14.0, 32.0, 1.3, 0], [22.0, 32.8, 1.15, 1], [23.5, 40.5, 1.05, 2],
+      [15.5, 41.8, 1.1, 1], [-3.0, 41.8, 1.05, 0],
+      // Media Center south triangular lawn, NE pocket & east lush border
+      [39.0, 33.0, 1.2, 0], [41.0, 41.5, 1.15, 2], [49.5, 42.0, 1.2, 1],
+      [56.5, 27.5, 1.1, 0], [61.2, 30.5, 1.15, 2],
+      [66.5, 15.0, 1.35, 2], [67.0, 6.0, 1.25, 0], [66.5, -2.5, 1.3, 1],
+      // South perimeter hedge row (split cleanly around SE south road branch)
+      [-18, 61.5, 1.2, 2], [-8, 61.5, 1.15, 0], [2, 61.5, 1.25, 1], [12, 61.5, 1.1, 2],
+      [22, 61.5, 1.2, 0], [32, 61.5, 1.15, 1], [42, 61.5, 1.25, 2], [52, 61.5, 1.15, 0],
+      [69.5, 61.5, 1.1, 2],
+      // East perimeter trees
+      [69.5, 36, 1.15, 0], [69.5, 22, 1.1, 1], [69.5, -14, 1.15, 0],
+      [69.5, -26, 1.15, 1], [69.5, -42, 1.2, 2], [63.5, -82, 1.25, 0], [63.5, -98, 1.2, 2],
+      // North-west special building rear trees & sports ground border
+      [-36.0, -30.0, 1.35, 2], [-41.5, -28.5, 1.25, 0], [-46.5, -26.0, 1.15, 1],
+      [-10, -78, 1.15, 0], [-10, -96, 1.25, 2], [-64.5, 28, 1.05, 2], [-64.5, 62, 1.1, 1]
+    ];
+    treeCoords.forEach(([x, z, s, t]) => addTree(x, z, s, t, staticGroup));
+
+    // =========================================================================
+    // 7B. KYOKYO ROAD (京教ロード: Toggleable South Tree-Lined Approach Road, 1:1 meters)
+    // =========================================================================
+    const kyokyoRoadGroup = new THREE.Group();
+    kyokyoRoadGroup.name = 'KyokyoRoad';
+    kyokyoRoadGroup.visible = false; // Default OFF to keep campus framing balanced
+    scene.add(kyokyoRoadGroup);
+
+    function buildKyokyoRoad() {
+      const roadLen = 170.0;      // Z: 78.5 -> 248.5 (south from main gate)
+      const zStart = 78.5;
+      const zEnd = zStart + roadLen;
+      const zMid = (zStart + zEnd) / 2;
+      const cx = -30.4;
+
+      const sidewalkMat = new THREE.MeshLambertMaterial({ color: 0xcfd5dc });
+      const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 });
+      const woodlandMat = new THREE.MeshLambertMaterial({ color: 0x7cad6a });
+      const poleMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6 });
+      const lampMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7 });
+      const annexWallMat = new THREE.MeshStandardMaterial({ color: 0xd8d5ce, roughness: 0.82 });
+      const annexRoofMat = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.85 });
+
+      // Lush woodland ground strips bordering both sides of Kyokyo Road
+      addBox(kyokyoRoadGroup, 14.0, 0.16, roadLen, cx - 12.6, -0.02, zMid, woodlandMat, false, true);
+      addBox(kyokyoRoadGroup, 16.0, 0.16, roadLen, cx + 13.6, -0.02, zMid, woodlandMat, false, true);
+
+      // Main asphalt roadbed (continuing south from the main gate approach)
+      addBox(kyokyoRoadGroup, 7.2, 0.12, roadLen + 2.0, cx, 0.01, zMid, asphaltMat, false, true);
+      // Raised sidewalks / curbs on West and East edges
+      addBox(kyokyoRoadGroup, 2.0, 0.18, roadLen, cx - 4.6, 0.04, zMid, sidewalkMat, false, true);
+      addBox(kyokyoRoadGroup, 2.0, 0.18, roadLen, cx + 4.6, 0.04, zMid, sidewalkMat, false, true);
+
+      // Dashed centerline & south crosswalk
+      for (let z = zStart + 7; z <= zEnd - 9; z += 11.0) {
+        addBox(kyokyoRoadGroup, 0.2, 0.02, 4.5, cx, 0.08, z, stripeMat, false, false);
+      }
+      for (let dx = -2.8; dx <= 2.81; dx += 1.12) {
+        addBox(kyokyoRoadGroup, 0.56, 0.02, 3.2, cx + dx, 0.08, zEnd - 3.5, stripeMat, false, false);
+      }
+
+      // South connecting road & South Entrance Gate Pillars (京教ロード南口)
+      addBox(kyokyoRoadGroup, 76, 0.11, 9.0, cx + 3.0, 0.005, zEnd + 4.5, asphaltLightMat, false, true);
+      addBox(kyokyoRoadGroup, 1.0, 2.4, 1.0, cx - 4.8, 1.2, zEnd - 0.8, pillarMat);
+      addBox(kyokyoRoadGroup, 1.0, 2.4, 1.0, cx + 4.8, 1.2, zEnd - 0.8, pillarMat);
+
+      // Small west-side building visible along the upper half of Kyokyo Road
+      addBox(kyokyoRoadGroup, 12.0, 4.6, 18.0, cx - 14.5, 2.3, 114.0, annexWallMat);
+      addBox(kyokyoRoadGroup, 12.5, 0.34, 18.5, cx - 14.5, 4.75, 114.0, annexRoofMat);
+
+      // Dense tree-lined avenue on both sides
+      for (let i = 0; i < 14; i++) {
+        const z = zStart + 8.5 + i * 11.8;
+        const sW = 1.15 + (i % 3) * 0.14;
+        const sE = 1.18 + ((i + 1) % 3) * 0.14;
+        if (z < 101 || z > 127) {
+          addTree(cx - 7.6, z, sW, i % 4, kyokyoRoadGroup);
+        }
+        addTree(cx + 7.6, z + 2.5, sE, (i + 2) % 4, kyokyoRoadGroup);
+
+        if (z < 98 || z > 129) {
+          addTree(cx - 14.5 + (i % 2) * 1.6, z + 4.5, 1.3 + (i % 2) * 0.15, (i + 3) % 4, kyokyoRoadGroup);
+        }
+        addTree(cx + 14.8 - (i % 2) * 1.8, z - 1.5, 1.35 + (i % 3) * 0.12, (i + 1) % 4, kyokyoRoadGroup);
+      }
+
+      // Streetlights along both sidewalks
+      for (let z = zStart + 16; z <= zEnd - 14; z += 30) {
+        [-5.0, 5.0].forEach((ox) => {
+          addBox(kyokyoRoadGroup, 0.16, 4.5, 0.16, cx + ox, 2.25, z, poleMat, false, false);
+          addBox(kyokyoRoadGroup, 0.48, 0.48, 0.48, cx + ox, 4.65, z, lampMat, false, false);
+        });
+      }
+    }
+    buildKyokyoRoad();
+
+    // =========================================================================
+    // 8. FLOOR-LAYERED CAMPUS BUILDINGS (本館・特別教室棟・連絡棟・メディアセンター)
+    // =========================================================================
+    // Each floor `1..4` has:
+    //   - `shellGroup`: full-height exterior walls, windows, architectural accents
+    //   - `interiorGroup`: floor slab, corridor, cutaway half-walls, room blocks
+    // Plus `roofGroup` per building (rooftops, parapets, observatory dome)
+    const floorLayers = {
+      1: { shell: new THREE.Group(), interior: new THREE.Group() },
+      2: { shell: new THREE.Group(), interior: new THREE.Group() },
+      3: { shell: new THREE.Group(), interior: new THREE.Group() },
+      4: { shell: new THREE.Group(), interior: new THREE.Group() }
+    };
+
+    const roofLayers = {
+      1: new THREE.Group(), // 1F roofs (west covered walkway, entrance canopy)
+      2: new THREE.Group(), // 2F roof (connecting wing)
+      3: new THREE.Group(), // 3F roofs (special classroom bldg + dome, media center)
+      4: new THREE.Group()  // 4F roof (main building)
+    };
+
+    [1, 2, 3, 4].forEach((f) => {
+      scene.add(floorLayers[f].shell);
+      scene.add(floorLayers[f].interior);
+      scene.add(roofLayers[f]);
+    });
+
+    // Helper: create textured shell wall box (with window texture on N/S or E/W faces)
+    function addShellBlock(floor, x1, x2, z1, z2, colorHex, winTex, winAxis = 'z') {
+      const w = x2 - x1;
+      const d = z2 - z1;
+      const cx = (x1 + x2) / 2;
+      const cz = (z1 + z2) / 2;
+      const y = (floor - 1) * FLOOR_H + FLOOR_H / 2;
+
+      const solidMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.72 });
+      let mats;
+      if (winTex) {
+        const texClone = winTex.clone();
+        texClone.needsUpdate = true;
+        texClone.repeat.set(Math.max(1, Math.round((winAxis === 'z' ? w : d) / 14)), 1);
+        const winMat = new THREE.MeshStandardMaterial({ map: texClone, roughness: 0.55 });
+        mats = winAxis === 'z'
+          ? [solidMat, solidMat, solidMat, solidMat, winMat, winMat]
+          : [winMat, winMat, solidMat, solidMat, solidMat, solidMat];
+      } else {
+        mats = solidMat;
+      }
+
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, FLOOR_H, d), mats);
+      mesh.position.set(cx, y, cz);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      floorLayers[floor].shell.add(mesh);
+
+      // Thin white-gray horizontal floor slab trim band (kept slightly below top face to avoid coplanar z-fighting)
+      const ledge = new THREE.Mesh(
+        new THREE.BoxGeometry(w + 0.24, 0.20, d + 0.24),
+        new THREE.MeshStandardMaterial({ color: 0xdfe4e8, roughness: 0.8 })
+      );
+      ledge.position.set(cx, (floor - 1) * FLOOR_H + FLOOR_H - 0.14, cz);
+      floorLayers[floor].shell.add(ledge);
+      return mesh;
+    }
+
+    // Helper: add perimeter cutaway walls for interior floor mode
+    function addFloorSlabAndRim(floor, x1, x2, z1, z2, wallColor, floorColor = COLORS.corridorFloor) {
+      const w = x2 - x1;
+      const d = z2 - z1;
+      const cx = (x1 + x2) / 2;
+      const cz = (z1 + z2) / 2;
+      const yBase = (floor - 1) * FLOOR_H;
+
+      // Floor slab
+      const slab = new THREE.Mesh(
+        new THREE.BoxGeometry(w, SLAB_H, d),
+        new THREE.MeshStandardMaterial({ color: floorColor, roughness: 0.85 })
+      );
+      slab.position.set(cx, yBase + SLAB_H / 2, cz);
+      slab.receiveShadow = true;
+      floorLayers[floor].interior.add(slab);
+
+      // Low exterior perimeter rim (cutaway wall height = 1.05m) so layout is ultra clear
+      const rimH = 1.05;
+      const rimT = 0.28;
+      const rimMat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.72 });
+      const ry = yBase + SLAB_H + rimH / 2;
+      addBox(floorLayers[floor].interior, w, rimH, rimT, cx, ry, z1 + rimT / 2, rimMat, false, true);
+      addBox(floorLayers[floor].interior, w, rimH, rimT, cx, ry, z2 - rimT / 2, rimMat, false, true);
+      addBox(floorLayers[floor].interior, rimT, rimH, d, x1 + rimT / 2, ry, cz, rimMat, false, true);
+      addBox(floorLayers[floor].interior, rimT, rimH, d, x2 - rimT / 2, ry, cz, rimMat, false, true);
+    }
+
+    // ---- BUILD EXTERIOR SHELLS & SLABS FOR ALL 4 BUILDINGS (1:1 TRUE METERS) ----
+    function addMappedBox(parent, fx, fz, x1, x2, y1, y2, z1, z2, mat, cast = true, receive = true) {
+      const mx1 = fx(x1), mx2 = fx(x2), mz1 = fz(z1), mz2 = fz(z2);
+      return addBox(parent, mx2 - mx1, y2 - y1, mz2 - mz1, (mx1 + mx2) / 2, (y1 + y2) / 2, (mz1 + mz2) / 2, mat, cast, receive);
+    }
+    function addShellM(f, fx, fz, x1, x2, z1, z2, col, winTex, axis = 'z') {
+      addShellBlock(f, fx(x1), fx(x2), fz(z1), fz(z2), col, winTex, axis);
+    }
+    function addSlabM(f, fx, fz, x1, x2, z1, z2, col) {
+      addFloorSlabAndRim(f, fx(x1), fx(x2), fz(z1), fz(z2), col);
+    }
+
+    // ---- EXTERIOR OPEN CORRIDOR (外廊下・開放廊下) BUILDER — LINKED TO EACH FLOOR GROUP ----
+    const CORRIDOR_DEPTH = 1.85;
+    const corridorSlabMat = new THREE.MeshStandardMaterial({ color: COLORS.corridorSlab, roughness: 0.78 });
+    const corridorRailBarMat = new THREE.MeshStandardMaterial({ color: COLORS.corridorRail, roughness: 0.42, metalness: 0.15 });
+    const corridorPillarMat = new THREE.MeshStandardMaterial({ color: COLORS.corridorWall, roughness: 0.74 });
+    const corridorRecessMat = new THREE.MeshStandardMaterial({ map: corridorWinTex, roughness: 0.76 });
+
+    function addOpenCorridor(floorNum, x1, x2, wallZ, dirZ) {
+      const len = x2 - x1;
+      if (len < 1.0) return;
+      const cx = (x1 + x2) * 0.5;
+      const y0 = (floorNum - 1) * FLOOR_H;
+      const slabH = 0.40;
+      const midZ = wallZ + dirZ * (CORRIDOR_DEPTH * 0.5);
+      const outerZ = wallZ + dirZ * (CORRIDOR_DEPTH - 0.08);
+      const grp = floorLayers[floorNum].shell;
+
+      // 1) Projecting corridor floor slab (light warm-beige concrete balcony deck)
+      addBox(grp, len, slabH, CORRIDOR_DEPTH, cx, y0 + slabH * 0.5, midZ, corridorSlabMat, true, true);
+
+      // 2) Warm ochre-beige recessed classroom wall strip behind the corridor (shows depth & shadow)
+      const backTex = corridorWinTex.clone();
+      backTex.needsUpdate = true;
+      backTex.repeat.set(Math.max(1, Math.round(len / 9.0)), 1);
+      const backMat = new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.76 });
+      const backPlane = new THREE.Mesh(new THREE.PlaneGeometry(len, FLOOR_H - 0.16), backMat);
+      backPlane.position.set(cx, y0 + FLOOR_H * 0.5, wallZ + dirZ * 0.06);
+      if (dirZ < 0) backPlane.rotation.y = Math.PI;
+      backPlane.receiveShadow = true;
+      grp.add(backPlane);
+
+      // 3) White vertical-picket railing (1 lightweight alpha-cutout quad + 3D top handrail bar)
+      const railH = 1.12;
+      const railTex = createRailingTexture(Math.max(2, Math.round(len / 2.2)));
+      const railMat = new THREE.MeshStandardMaterial({
+        map: railTex,
+        alphaTest: 0.45,
+        side: THREE.DoubleSide,
+        roughness: 0.45
+      });
+      const railPlane = new THREE.Mesh(new THREE.PlaneGeometry(len, railH), railMat);
+      railPlane.position.set(cx, y0 + slabH + railH * 0.5, outerZ);
+      railPlane.castShadow = true;
+      railPlane.receiveShadow = true;
+      grp.add(railPlane);
+      addBox(grp, len, 0.08, 0.11, cx, y0 + slabH + railH, outerZ, corridorRailBarMat, false, false);
+
+      // 4) Slender vertical columns & rhythmic concrete fascia beam brackets (as in DSC01655 / DSC01463)
+      const colStep = 6.8;
+      const nCols = Math.max(2, Math.round(len / colStep));
+      for (let i = 0; i <= nCols; i++) {
+        const px = x1 + 0.35 + (i / nCols) * (len - 0.7);
+        // Recessed ochre concrete pier next to classroom wall
+        addBox(grp, 0.44, FLOOR_H - slabH, 0.44, px, y0 + slabH + (FLOOR_H - slabH) * 0.5, wallZ + dirZ * 0.24, corridorPillarMat);
+        // Slim exterior steel pipe/post along outer corridor edge
+        addBox(grp, 0.14, FLOOR_H - slabH, 0.14, px, y0 + slabH + (FLOOR_H - slabH) * 0.5, outerZ - dirZ * 0.06, corridorRailBarMat, false, false);
+        // Projecting square concrete beam tip on slab fascia
+        addBox(grp, 0.34, 0.36, 0.26, px, y0 + slabH * 0.5, wallZ + dirZ * (CORRIDOR_DEPTH + 0.06), corridorSlabMat, false, false);
+      }
+    }
+
+    function addOpenCorridorEave(roofFloorNum, x1, x2, wallZ, dirZ, roofRailRange = null) {
+      const len = x2 - x1;
+      const cx = (x1 + x2) * 0.5;
+      const yTop = roofFloorNum * FLOOR_H;
+      const eaveH = 0.44;
+      const midZ = wallZ + dirZ * (CORRIDOR_DEPTH * 0.5);
+      const outerZ = wallZ + dirZ * (CORRIDOR_DEPTH - 0.08);
+      const grp = roofLayers[roofFloorNum];
+
+      // Top-floor overhanging eave slab matching corridor width
+      addBox(grp, len + 0.6, eaveH, CORRIDOR_DEPTH + 0.1, cx, yTop + eaveH * 0.5, midZ, corridorSlabMat, true, true);
+      const nBrackets = Math.max(3, Math.round(len / 6.8));
+      for (let i = 0; i <= nBrackets; i++) {
+        const px = x1 + 0.35 + (i / nBrackets) * (len - 0.7);
+        addBox(grp, 0.34, 0.38, 0.28, px, yTop + eaveH * 0.5, wallZ + dirZ * (CORRIDOR_DEPTH + 0.08), corridorSlabMat, false, false);
+      }
+
+      // Optional white rooftop safety railing (e.g. near observatory deck in DSC01655)
+      if (roofRailRange) {
+        const [rx1, rx2] = roofRailRange;
+        const rLen = rx2 - rx1;
+        const rCx = (rx1 + rx2) * 0.5;
+        const railH = 1.1;
+        const railTex = createRailingTexture(Math.max(2, Math.round(rLen / 2.2)));
+        const railMat = new THREE.MeshStandardMaterial({ map: railTex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.45 });
+        const railPlane = new THREE.Mesh(new THREE.PlaneGeometry(rLen, railH), railMat);
+        railPlane.position.set(rCx, yTop + eaveH + railH * 0.5, outerZ);
+        grp.add(railPlane);
+        addBox(grp, rLen, 0.08, 0.11, rCx, yTop + eaveH + railH, outerZ, corridorRailBarMat, false, false);
+      }
+    }
+
+    // 1) 本館 (Main Building: 4F 74.0m x 11.0m, X:-46.5..27.5, Z:14.5..25.5; 1-2F west to -56.2)
+    const purpleMat = new THREE.MeshStandardMaterial({ color: COLORS.mainAccent, roughness: 0.65 });
+    for (let f = 1; f <= 4; f++) {
+      const x1 = f <= 2 ? -32 : -26;
+      const x2 = 20;
+      addShellM(f, MX, MZ, x1, x2, 10, 19, COLORS.mainWall, mainWinTex, 'z');
+      addSlabM(f, MX, MZ, x1, x2, 10, 19, COLORS.mainWall);
+
+      const yMid = (f - 1) * FLOOR_H + FLOOR_H / 2;
+      [-17.2, -0.8, 13.6].forEach((px) => {
+        const mpx = MX(px);
+        addBox(floorLayers[f].shell, 4.4, FLOOR_H + 0.04, 0.42, mpx, yMid, MZ(19) + 0.12, purpleMat);
+        addBox(floorLayers[f].shell, 1.9, 1.9, 0.48, mpx, yMid + 0.1, MZ(19) + 0.15, new THREE.MeshStandardMaterial({ color: 0xb4cbe3, roughness: 0.3 }), false, false);
+      });
+
+      // Exterior Open Corridors on North (Courtyard-facing) side of 本館 (2F〜4F)
+      if (f === 2) {
+        addOpenCorridor(2, -56.0, -37.3, MZ(10), -1);
+        addOpenCorridor(2, -33.5, 11.9, MZ(10), -1);
+        addOpenCorridor(2, 20.1, 27.4, MZ(10), -1);
+      } else if (f === 3) {
+        addOpenCorridor(3, -46.4, 11.9, MZ(10), -1);
+        addOpenCorridor(3, 20.1, 27.4, MZ(10), -1);
+      } else if (f === 4) {
+        addOpenCorridor(4, -46.4, 27.4, MZ(10), -1);
+      }
+    }
+
+    // 本館 1F South Entrance Porch (玄関)
+    addShellM(1, MX, MZ, -18.5, -13.5, 19, 21.4, COLORS.mainWall, null);
+    addBox(roofLayers[1], MX(-13.5) - MX(-18.5) + 0.8, 0.36, MZ(21.4) - MZ(19) + 0.6, MX(-16), FLOOR_H + 0.16, (MZ(19) + MZ(21.4)) / 2 + 0.1, new THREE.MeshStandardMaterial({ color: COLORS.roofEdge }));
+    addBox(floorLayers[1].shell, 4.8, 2.5, 0.28, MX(-16), 1.25, MZ(21.4) + 0.06, new THREE.MeshStandardMaterial({ color: 0x7da9cc, roughness: 0.25 }), false, false);
+
+    // 本館 2F West Wing Roof + compact rooftop HVAC outdoor units + overhanging eave
+    const roofMat = new THREE.MeshStandardMaterial({ color: COLORS.roofGray, roughness: 0.85 });
+    const parapetMat = new THREE.MeshStandardMaterial({ color: COLORS.roofEdge, roughness: 0.8 });
+    const hvacMat = new THREE.MeshStandardMaterial({ color: COLORS.hvacUnit, roughness: 0.55 });
+    const solarMat = new THREE.MeshStandardMaterial({ color: COLORS.solarPanel, roughness: 0.28, metalness: 0.35 });
+    const solarFrameMat = new THREE.MeshStandardMaterial({ color: COLORS.solarFrame, roughness: 0.5, metalness: 0.25 });
+    addMappedBox(roofLayers[2], MX, MZ, -32.2, -25.9, 2 * FLOOR_H, 2 * FLOOR_H + 0.36, 9.8, 19.2, roofMat);
+    addOpenCorridorEave(2, -56.1, -46.6, MZ(10), -1);
+    [-53.6, -50.8, -48.4].forEach((hx) => {
+      addBox(roofLayers[2], 1.5, 1.0, 1.4, hx, 2 * FLOOR_H + 0.86, 19.6, hvacMat);
+    });
+
+    // 本館 4F Main Roof + Top Open-Corridor Eave (ひさし) + Penthouse + 2 Solar Panel Arrays
+    const mW4 = MX(20) - MX(-26), mCx4 = (MX(-26) + MX(20)) / 2, mD = MZ(19) - MZ(10), mCz = (MZ(10) + MZ(19)) / 2;
+    addBox(roofLayers[4], mW4 + 0.8, 0.44, mD + 0.7, mCx4, 4 * FLOOR_H + 0.22, mCz, roofMat);
+    addOpenCorridorEave(4, -46.5, 27.5, MZ(10), -1);
+    addBox(roofLayers[4], mW4 + 1.0, 0.58, 0.45, mCx4, 4 * FLOOR_H + 0.54, MZ(10) - 0.1, parapetMat);
+    addBox(roofLayers[4], mW4 + 1.0, 0.58, 0.45, mCx4, 4 * FLOOR_H + 0.54, MZ(19) + 0.1, parapetMat);
+    const mRoofY = 4 * FLOOR_H + 0.44;
+    // West rooftop stairwell penthouse (塔屋)
+    addBox(roofLayers[4], 7.0, 2.5, 5.2, MX(-17.2), mRoofY + 1.25, mCz - 0.3, new THREE.MeshStandardMaterial({ color: COLORS.specialWall, roughness: 0.75 }));
+    addBox(roofLayers[4], 7.4, 0.30, 5.6, MX(-17.2), mRoofY + 2.65, mCz - 0.3, roofMat);
+    // 2 angled south-facing solar panel banks (太陽光パネル 2列)
+    [[-16.0, 17.8], [9.5, 17.8]].forEach(([sx, sz]) => {
+      const bankLen = 17.5, bankD = 3.6;
+      addBox(roofLayers[4], bankLen - 1.2, 0.48, 0.26, sx, mRoofY + 0.24, sz - 1.1, solarFrameMat);
+      addBox(roofLayers[4], bankLen - 1.2, 0.22, 0.26, sx, mRoofY + 0.11, sz + 1.1, solarFrameMat);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(bankLen, 0.12, bankD), solarMat);
+      panel.position.set(sx, mRoofY + 0.54, sz);
+      panel.rotation.x = 0.24;
+      panel.castShadow = true;
+      panel.receiveShadow = true;
+      roofLayers[4].add(panel);
+      // Thin white-silver aluminum rib dividers on solar bank
+      for (let dx = -7.0; dx <= 7.1; dx += 3.5) {
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.15, bankD + 0.04), solarFrameMat);
+        rib.position.set(sx + dx, mRoofY + 0.55, sz);
+        rib.rotation.x = 0.24;
+        roofLayers[4].add(rib);
+      }
+    });
+
+    // 2) 特別教室棟 (Special Classroom Building: 1F-3F, 72.5m x 11.0m, X:-38.0..34.5, Z:-26.0..-15.0)
+    for (let f = 1; f <= 3; f++) {
+      addShellM(f, SX, SZ, -24, 20, -17, -8, COLORS.specialWall, specialWinTex, 'z');
+      addSlabM(f, SX, SZ, -24, 20, -17, -8, COLORS.specialWall);
+
+      // Exterior Open Corridors on South (Courtyard-facing) side of 特別教室棟 (2F〜3F, as seen in DSC01655)
+      if (f === 2) {
+        addOpenCorridor(2, -33.5, 11.9, SZ(-8), +1);
+        addOpenCorridor(2, 20.1, 34.4, SZ(-8), +1);
+      } else if (f === 3) {
+        addOpenCorridor(3, -37.9, 11.9, SZ(-8), +1);
+        addOpenCorridor(3, 20.1, 34.4, SZ(-8), +1);
+      }
+    }
+
+    // 特別教室棟 3F Roof + Top Open-Corridor Eave (ひさし) + Observatory Dome + Water Tank + HVAC
+    const sW = SX(20) - SX(-24), sCx = (SX(-24) + SX(20)) / 2, sD = SZ(-8) - SZ(-17), sCz = (SZ(-17) + SZ(-8)) / 2;
+    addBox(roofLayers[3], sW + 0.8, 0.44, sD + 0.7, sCx, 3 * FLOOR_H + 0.22, sCz, roofMat);
+    addOpenCorridorEave(3, -38.0, 34.5, SZ(-8), +1, [-37.6, -13.0]);
+    addBox(roofLayers[3], sW + 1.0, 0.52, 0.45, sCx, 3 * FLOOR_H + 0.52, SZ(-17) - 0.1, parapetMat);
+    addBox(roofLayers[3], sW + 1.0, 0.52, 0.45, sCx, 3 * FLOOR_H + 0.52, SZ(-8) + 0.1, parapetMat);
+
+    const domeBaseY = 3 * FLOOR_H + 0.42;
+    const domeZ = sCz;
+    // West rooftop stairwell/penthouse box near west end (X: -35.8..-26.2)
+    addBox(roofLayers[3], 9.6, 2.2, 5.8, -31.0, domeBaseY + 1.1, domeZ - 0.3, new THREE.MeshStandardMaterial({ color: COLORS.specialWall, roughness: 0.72 }));
+    addBox(roofLayers[3], 10.0, 0.26, 6.2, -31.0, domeBaseY + 2.33, domeZ - 0.3, roofMat);
+    // Astronomical Observatory Dome tucked inward immediately east of the penthouse (X = -22.2)
+    const domeX = -22.2;
+    addBox(roofLayers[3], 6.4, 1.2, 6.2, domeX, domeBaseY + 0.6, domeZ, new THREE.MeshStandardMaterial({ color: COLORS.domeDrum, roughness: 0.75 }));
+    const domeDrum = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.4, 2.55, 1.25, 20),
+      new THREE.MeshStandardMaterial({ color: COLORS.domeDrum, roughness: 0.62 })
+    );
+    domeDrum.position.set(domeX, domeBaseY + 1.82, domeZ);
+    domeDrum.castShadow = true;
+    roofLayers[3].add(domeDrum);
+
+    const domeCap = new THREE.Mesh(
+      new THREE.SphereGeometry(2.48, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: COLORS.domeCap, emissive: 0xffc864, emissiveIntensity: 0.0, roughness: 0.35, metalness: 0.12 })
+    );
+    domeCap.position.set(domeX, domeBaseY + 2.4, domeZ);
+    domeCap.castShadow = true;
+    roofLayers[3].add(domeCap);
+
+    const slit = new THREE.Mesh(
+      new THREE.BoxGeometry(0.58, 1.85, 2.5),
+      new THREE.MeshStandardMaterial({ color: 0x64748b })
+    );
+    slit.position.set(domeX, domeBaseY + 3.52, domeZ + 0.45);
+    roofLayers[3].add(slit);
+
+    // East Elevated Water Tank & Open Frame Tower (高架水槽・架台フレーム at X=14.2)
+    {
+      const wtX = SX(7.6), wtW = 7.4, wtD = 6.2, wtH = 4.2;
+      const wtFrameMat = new THREE.MeshStandardMaterial({ color: COLORS.waterTankFrame, roughness: 0.74 });
+      const wtBodyMat = new THREE.MeshStandardMaterial({ color: COLORS.waterTankBody, roughness: 0.45 });
+      // Base curb
+      addBox(roofLayers[3], wtW, 0.7, wtD, wtX, domeBaseY + 0.35, domeZ, wtFrameMat);
+      // 4 corner concrete frame columns
+      [wtX - wtW / 2 + 0.35, wtX + wtW / 2 - 0.35].forEach((px) => {
+        [domeZ - wtD / 2 + 0.35, domeZ + wtD / 2 - 0.35].forEach((pz) => {
+          addBox(roofLayers[3], 0.62, wtH, 0.62, px, domeBaseY + wtH / 2, pz, wtFrameMat);
+        });
+      });
+      // Top frame perimeter beams (open cage look)
+      addBox(roofLayers[3], wtW, 0.52, 0.52, wtX, domeBaseY + wtH, domeZ - wtD / 2 + 0.35, wtFrameMat);
+      addBox(roofLayers[3], wtW, 0.52, 0.52, wtX, domeBaseY + wtH, domeZ + wtD / 2 - 0.35, wtFrameMat);
+      addBox(roofLayers[3], 0.52, 0.52, wtD, wtX - wtW / 2 + 0.35, domeBaseY + wtH, domeZ, wtFrameMat);
+      addBox(roofLayers[3], 0.52, 0.52, wtD, wtX + wtW / 2 - 0.35, domeBaseY + wtH, domeZ, wtFrameMat);
+      // Elevated water tank inside cage
+      addBox(roofLayers[3], 4.2, 2.3, 3.2, wtX, domeBaseY + 2.25, domeZ, wtBodyMat);
+    }
+
+    // East rooftop HVAC outdoor unit clusters on 特別教室棟 (X: 21..31)
+    [[22.0, domeZ - 1.6], [25.0, domeZ - 1.6], [28.2, domeZ - 1.6], [22.8, domeZ + 1.8], [26.8, domeZ + 1.8]].forEach(([hx, hz]) => {
+      addBox(roofLayers[3], 2.1, 1.15, 1.6, hx, domeBaseY + 0.58, hz, hvacMat);
+    });
+
+    // 3) 連絡棟 / 生徒昇降口棟 (East Connecting Wing, 1F-2F: 8.0m x 29.5m, X:12.0..20.0, Z:-15.0..14.5)
+    for (let f = 1; f <= 2; f++) {
+      addShellM(f, CX, CZ, 10.8, 15.6, -8, 10, COLORS.connectorWall, specialWinTex, 'x');
+      addSlabM(f, CX, CZ, 10.8, 15.6, -8, 10, COLORS.connectorWall);
+    }
+    // 1F 玄関ホール bulge into courtyard
+    addShellM(1, CX, CZ, 8.4, 10.8, -1.2, 4.2, COLORS.connectorWall, null);
+    addMappedBox(roofLayers[1], CX, CZ, 8.2, 10.9, FLOOR_H, FLOOR_H + 0.32, -1.3, 4.3, roofMat);
+
+    // 2F Roof = 3F 屋上の渡り廊下（本館3F ↔ 特別教室棟3F を結ぶ屋外屋上渡り廊下）
+    {
+      const wy = 2 * FLOOR_H;
+      const walkMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.88 });
+      const centerMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.88 });
+      const curbMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.82 });
+      const railMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.45, metalness: 0.35 });
+      const wx1 = CX(10.8), wx2 = CX(15.6), wCx = (wx1 + wx2) / 2, wW = wx2 - wx1;
+      const wz1 = CZ(-8), wz2 = CZ(10), wCz = (wz1 + wz2) / 2, wL = wz2 - wz1;
+      addBox(roofLayers[2], wW + 0.4, 0.21, wL, wCx, wy + 0.105, wCz, roofMat);
+      addBox(roofLayers[2], wW - 1.2, 0.02, wL, wCx, wy + 0.22, wCz, walkMat, false, true);
+      addBox(roofLayers[2], wW - 3.2, 0.01, wL, wCx, wy + 0.235, wCz, centerMat, false, true);
+      addBox(roofLayers[2], 0.55, 0.31, wL, wx1 + 0.28, wy + 0.365, wCz, curbMat);
+      addBox(roofLayers[2], 0.55, 0.31, wL, wx2 - 0.28, wy + 0.365, wCz, curbMat);
+      [wx1 + 0.25, wx2 - 0.25].forEach((rx) => {
+        addBox(roofLayers[2], 0.14, 0.10, wL, rx, wy + 1.43, wCz, railMat);
+        addBox(roofLayers[2], 0.11, 0.08, wL, rx, wy + 0.94, wCz, railMat);
+        for (let rz = wz1 + 0.6; rz <= wz2 - 0.5; rz += 2.6) {
+          addBox(roofLayers[2], 0.13, 0.94, 0.13, rx, wy + 0.99, rz, railMat);
+        }
+      });
+      addBox(roofLayers[2], wW - 0.8, 0.32, 0.40, wCx, wy + 2.50, wz1 + 0.2, parapetMat);
+      addBox(roofLayers[2], wW - 0.8, 0.32, 0.40, wCx, wy + 2.50, wz2 - 0.2, parapetMat);
+      addBox(roofLayers[2], 0.34, 2.11, 0.40, wx1 + 0.65, wy + 1.295, wz1 + 0.2, parapetMat);
+      addBox(roofLayers[2], 0.34, 2.11, 0.40, wx2 - 0.65, wy + 1.295, wz1 + 0.2, parapetMat);
+      addBox(roofLayers[2], 0.34, 2.11, 0.40, wx1 + 0.65, wy + 1.295, wz2 - 0.2, parapetMat);
+      addBox(roofLayers[2], 0.34, 2.11, 0.40, wx2 - 0.65, wy + 1.295, wz2 - 0.2, parapetMat);
+    }
+
+    // West Connector (1F: Open Piloti Columns / 2F: Open Walkway with White Vertical-Picket Guardrails)
+    {
+      const by = FLOOR_H;
+      const plinthMat = new THREE.MeshStandardMaterial({ color: 0xb8bec6, roughness: 0.88 });
+      const colMat = new THREE.MeshStandardMaterial({ color: 0x9ea5ae, roughness: 0.82 });
+      const girderMat = new THREE.MeshStandardMaterial({ color: 0x6b6863, roughness: 0.85 });
+      const walkMat = new THREE.MeshStandardMaterial({ color: 0xd4d9df, roughness: 0.88 });
+      const centerMat = new THREE.MeshStandardMaterial({ color: 0xe5e9ee, roughness: 0.88 });
+      const picketMat = new THREE.MeshStandardMaterial({ color: 0xeef2f6, roughness: 0.45, metalness: 0.2 });
+      const postMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.5, metalness: 0.25 });
+
+      const wx1 = WX(-24.0), wx2 = WX(-21.4), wCx = (wx1 + wx2) / 2, wW = wx2 - wx1;
+      const wz1 = CZ(-8.0), wz2 = CZ(10.0), wCz = (wz1 + wz2) / 2, wL = wz2 - wz1;
+
+      addBox(floorLayers[1].shell, wW, 0.24, wL, wCx, 0.12, wCz, plinthMat, false, true);
+      addBox(floorLayers[1].interior, wW, 0.24, wL, wCx, 0.12, wCz, plinthMat, false, true);
+      const colZs = [];
+      for (let i = 0; i < 8; i++) colZs.push(wz1 + 1.6 + i * ((wL - 3.2) / 7));
+      [wx1 + 0.35, wx2 - 0.35].forEach((cx) => {
+        colZs.forEach((cz) => {
+          addBox(floorLayers[1].shell, 0.38, by - 0.72, 0.38, cx, 0.24 + (by - 0.72) / 2, cz, colMat);
+          addBox(floorLayers[1].interior, 0.38, 1.21, 0.38, cx, 0.845, cz, colMat);
+        });
+      });
+      addBox(floorLayers[1].shell, wW + 0.12, 0.48, wL, wCx, by - 0.24, wCz, girderMat);
+
+      addBox(roofLayers[1], wW + 0.12, 0.20, wL, wCx, by + 0.10, wCz, girderMat);
+      addBox(roofLayers[1], wW - 0.36, 0.03, wL, wCx, by + 0.215, wCz, walkMat, false, true);
+      addBox(roofLayers[1], wW - 1.4, 0.01, wL, wCx, by + 0.235, wCz, centerMat, false, true);
+
+      [wx1 + 0.14, wx2 - 0.14].forEach((rx) => {
+        addBox(roofLayers[1], 0.11, 0.10, wL, rx, by + 1.29, wCz, picketMat);
+        addBox(roofLayers[1], 0.09, 0.08, wL, rx, by + 0.34, wCz, picketMat);
+        for (let rz = wz1 + 0.35; rz <= wz2 - 0.3; rz += 0.75) {
+          addBox(roofLayers[1], 0.07, 0.90, 0.07, rx, by + 0.81, rz, picketMat, false, false);
+        }
+        colZs.forEach((cz) => {
+          addBox(roofLayers[1], 0.12, 1.14, 0.12, rx, by + 0.77, cz, postMat);
+        });
+      });
+
+      addBox(roofLayers[1], wW - 0.2, 0.28, 0.36, wCx, by + 2.44, wz1 + 0.18, parapetMat);
+      addBox(roofLayers[1], wW - 0.2, 0.28, 0.36, wCx, by + 2.44, wz2 - 0.18, parapetMat);
+      addBox(roofLayers[1], 0.28, 2.06, 0.36, wx1 + 0.28, by + 1.27, wz1 + 0.18, parapetMat);
+      addBox(roofLayers[1], 0.28, 2.06, 0.36, wx2 - 0.28, by + 1.27, wz1 + 0.18, parapetMat);
+      addBox(roofLayers[1], 0.28, 2.06, 0.36, wx1 + 0.28, by + 1.27, wz2 - 0.18, parapetMat);
+      addBox(roofLayers[1], 0.28, 2.06, 0.36, wx2 - 0.28, by + 1.27, wz2 - 0.18, parapetMat);
+    }
+
+    // 4) メディアセンター (1F-3F 平面図準拠・1:1 true meters: 27.5m x 26.5m, X:36.0..63.5, Z:-4.5..22.0)
+    // 1F
+    addShellM(1, MCX, MCZ, 30.5, 44.0, -4.0, 4.5, COLORS.mediaWall, mediaWinTex, 'z');
+    addSlabM(1, MCX, MCZ, 30.5, 44.0, -4.0, 4.5, COLORS.mediaWall);
+    addShellM(1, MCX, MCZ, 25.0, 30.5, 1.5, 13.5, COLORS.mediaWall, mediaWinTex, 'x');
+    addSlabM(1, MCX, MCZ, 25.0, 30.5, 1.5, 13.5, COLORS.mediaWall);
+    addShellM(1, MCX, MCZ, 23.2, 25.0, 1.7, 4.5, COLORS.mediaWall, null);
+    addSlabM(1, MCX, MCZ, 23.2, 25.0, 1.7, 4.5, COLORS.mediaWall);
+    addShellM(1, MCX, MCZ, 23.2, 25.0, 13.6, 16.8, COLORS.mediaWall, null);
+    addSlabM(1, MCX, MCZ, 23.2, 25.0, 13.6, 16.8, COLORS.mediaWall);
+    addShellM(1, MCX, MCZ, 35.5, 44.0, 4.5, 13.5, COLORS.mediaWall, mediaWinTex, 'x');
+    addSlabM(1, MCX, MCZ, 35.5, 44.0, 4.5, 13.5, COLORS.mediaWall);
+    addShellM(1, MCX, MCZ, 25.0, 44.0, 13.5, 18.5, COLORS.mediaWall, mediaWinTex, 'z');
+    addSlabM(1, MCX, MCZ, 25.0, 44.0, 13.5, 18.5, COLORS.mediaWall);
+    addShellM(1, MCX, MCZ, 30.5, 34.8, 18.5, 22.2, COLORS.mediaWall, null);
+    addSlabM(1, MCX, MCZ, 30.5, 34.8, 18.5, 22.2, COLORS.mediaWall);
+    addShellM(1, MCX, MCZ, 34.8, 38.2, 18.5, 22.4, COLORS.mediaAccent, null);
+    addSlabM(1, MCX, MCZ, 34.8, 38.2, 18.5, 22.4, COLORS.mediaAccent);
+    addShellM(1, MCX, MCZ, 38.2, 43.2, 18.5, 22.0, COLORS.mediaAccent, null);
+    addSlabM(1, MCX, MCZ, 38.2, 43.2, 18.5, 22.0, COLORS.mediaAccent);
+    addMappedBox(floorLayers[1].interior, MCX, MCZ, 30.5, 35.5, 0, 0.18, 4.5, 13.5, new THREE.MeshLambertMaterial({ color: 0xcbe0be }), false, true);
+    const mcColMat = new THREE.MeshStandardMaterial({ color: COLORS.mediaWall, roughness: 0.75 });
+    addBox(floorLayers[1].shell, 0.6, FLOOR_H, 0.6, MCX(25.35), FLOOR_H / 2, MCZ(-0.65), mcColMat);
+    addBox(floorLayers[1].shell, 0.6, FLOOR_H, 0.6, MCX(30.05), FLOOR_H / 2, MCZ(-0.65), mcColMat);
+
+    // 1F Roofs (玄関・倉庫・湯茶室) + 2F開放テラス
+    addMappedBox(roofLayers[1], MCX, MCZ, 30.3, 34.9, FLOOR_H, FLOOR_H + 0.30, 18.4, 22.4, roofMat);
+    addMappedBox(roofLayers[1], MCX, MCZ, 23.0, 25.1, FLOOR_H, FLOOR_H + 0.26, 1.5, 4.7, roofMat);
+    addMappedBox(roofLayers[1], MCX, MCZ, 23.0, 25.1, FLOOR_H, FLOOR_H + 0.26, 13.4, 17.0, roofMat);
+    const terraceMat = new THREE.MeshStandardMaterial({ color: 0xdbe2e8, roughness: 0.85 });
+    const terraceRailMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.7 });
+    addMappedBox(roofLayers[1], MCX, MCZ, 30.5, 44.0, FLOOR_H + 0.02, FLOOR_H + 0.18, -4.0, -1.0, terraceMat);
+    addMappedBox(roofLayers[1], MCX, MCZ, 30.5, 44.0, FLOOR_H + 0.18, FLOOR_H + 1.05, -4.0, -3.85, terraceRailMat);
+    addMappedBox(roofLayers[1], MCX, MCZ, 43.85, 44.0, FLOOR_H + 0.18, FLOOR_H + 1.05, -4.0, -1.0, terraceRailMat);
+    addMappedBox(roofLayers[1], MCX, MCZ, 30.5, 30.65, FLOOR_H + 0.18, FLOOR_H + 1.05, -4.0, -1.0, terraceRailMat);
+
+    // 2F
+    addShellM(2, MCX, MCZ, 25.0, 44.0, -1.0, 4.5, COLORS.mediaWall, mediaWinTex, 'z');
+    addSlabM(2, MCX, MCZ, 25.0, 44.0, -1.0, 4.5, COLORS.mediaWall);
+    addMappedBox(floorLayers[2].interior, MCX, MCZ, 30.5, 44.0, FLOOR_H, FLOOR_H + SLAB_H, -4.0, -1.0, terraceMat, false, true);
+    addShellM(2, MCX, MCZ, 25.0, 30.5, 4.5, 13.5, COLORS.mediaWall, mediaWinTex, 'x');
+    addSlabM(2, MCX, MCZ, 25.0, 30.5, 4.5, 13.5, COLORS.mediaWall);
+    addShellM(2, MCX, MCZ, 35.5, 44.0, 4.5, 13.5, COLORS.mediaWall, mediaWinTex, 'x');
+    addSlabM(2, MCX, MCZ, 35.5, 44.0, 4.5, 13.5, COLORS.mediaWall);
+    addShellM(2, MCX, MCZ, 25.0, 44.0, 13.5, 18.5, COLORS.mediaWall, mediaWinTex, 'z');
+    addSlabM(2, MCX, MCZ, 25.0, 44.0, 13.5, 18.5, COLORS.mediaWall);
+    addShellM(2, MCX, MCZ, 34.8, 38.2, 18.5, 22.4, COLORS.mediaAccent, null);
+    addSlabM(2, MCX, MCZ, 34.8, 38.2, 18.5, 22.4, COLORS.mediaAccent);
+    addShellM(2, MCX, MCZ, 38.2, 43.2, 18.5, 22.0, COLORS.mediaAccent, null);
+    addSlabM(2, MCX, MCZ, 38.2, 43.2, 18.5, 22.0, COLORS.mediaAccent);
+    // SW Skybridge (2F) connecting 本館 East (X=27.5) to メディアC West (X=36.0)
+    addShellBlock(2, MX(20.0), MCX(25.0), 15.0, 18.2, 0xd8c3b8, specialWinTex, 'z');
+    addFloorSlabAndRim(2, MX(20.0), MCX(25.0), 15.0, 18.2, 0xd8c3b8);
+
+    // 3F
+    addShellM(3, MCX, MCZ, 25.0, 30.5, -1.0, 13.5, COLORS.mediaWall, mediaWinTex, 'x');
+    addSlabM(3, MCX, MCZ, 25.0, 30.5, -1.0, 13.5, COLORS.mediaWall);
+    addShellM(3, MCX, MCZ, 37.2, 44.0, -1.0, 13.5, COLORS.mediaWall, mediaWinTex, 'x');
+    addSlabM(3, MCX, MCZ, 37.2, 44.0, -1.0, 13.5, COLORS.mediaWall);
+    addShellM(3, MCX, MCZ, 25.0, 44.0, 13.5, 18.5, COLORS.mediaWall, mediaWinTex, 'z');
+    addSlabM(3, MCX, MCZ, 25.0, 44.0, 13.5, 18.5, COLORS.mediaWall);
+    addShellM(3, MCX, MCZ, 34.8, 38.2, 18.5, 22.4, COLORS.mediaAccent, null);
+    addSlabM(3, MCX, MCZ, 34.8, 38.2, 18.5, 22.4, COLORS.mediaAccent);
+    addShellM(3, MCX, MCZ, 38.2, 43.2, 18.5, 22.0, COLORS.mediaAccent, null);
+    addSlabM(3, MCX, MCZ, 38.2, 43.2, 18.5, 22.0, COLORS.mediaAccent);
+    // SW Skybridge (3F)
+    addShellBlock(3, MX(20.0), MCX(25.0), 15.0, 18.2, 0xd8c3b8, specialWinTex, 'z');
+    addFloorSlabAndRim(3, MX(20.0), MCX(25.0), 15.0, 18.2, 0xd8c3b8);
+
+    // Atrium glass guardrail on 2F & 3F
+    [2, 3].forEach((f) => {
+      const y1 = (f - 1) * FLOOR_H + SLAB_H + 0.1, y2 = y1 + 0.9;
+      const railMatG = new THREE.MeshStandardMaterial({ color: 0xc2d8e8, transparent: true, opacity: 0.65, roughness: 0.2 });
+      addMappedBox(floorLayers[f].interior, MCX, MCZ, 30.5, 35.5, y1, y2, 4.5, 4.65, railMatG, false, false);
+      addMappedBox(floorLayers[f].interior, MCX, MCZ, 30.5, 35.5, y1, y2, 13.35, 13.5, railMatG, false, false);
+      addMappedBox(floorLayers[f].interior, MCX, MCZ, 30.5, 30.65, y1, y2, 4.5, 13.5, railMatG, false, false);
+      addMappedBox(floorLayers[f].interior, MCX, MCZ, 35.35, 35.5, y1, y2, 4.5, 13.5, railMatG, false, false);
+    });
+
+    // 3F 開放屋上テラス床面（L字型・重なりゼロ）
+    addMappedBox(roofLayers[2], MCX, MCZ, 30.5, 37.2, 2 * FLOOR_H + 0.02, 2 * FLOOR_H + 0.18, -1.0, 4.5, terraceMat);
+    addMappedBox(roofLayers[2], MCX, MCZ, 35.5, 37.2, 2 * FLOOR_H + 0.02, 2 * FLOOR_H + 0.18, 4.5, 13.5, terraceMat);
+    addMappedBox(roofLayers[2], MCX, MCZ, 30.5, 37.2, 2 * FLOOR_H + 0.18, 2 * FLOOR_H + 1.05, -1.0, -0.85, terraceRailMat);
+
+    // Media Center 3F Roof (strictly non-overlapping segments matching 3F blueprint + atrium trim & HVAC rows)
+    const mcRoofY = 3 * FLOOR_H;
+    const mcParapetMat = new THREE.MeshStandardMaterial({ color: COLORS.mediaAtrium, roughness: 0.78 });
+    addMappedBox(roofLayers[3], MCX, MCZ, 24.7, 30.7, mcRoofY, mcRoofY + 0.42, -1.2, 18.5, roofMat);
+    addMappedBox(roofLayers[3], MCX, MCZ, 37.0, 44.3, mcRoofY, mcRoofY + 0.42, -1.2, 18.5, roofMat);
+    addMappedBox(roofLayers[3], MCX, MCZ, 30.7, 37.0, mcRoofY, mcRoofY + 0.42, 13.3, 18.5, roofMat);
+    // Crisp off-white roof perimeter coping & central atrium surround
+    addMappedBox(roofLayers[3], MCX, MCZ, 24.7, 44.3, mcRoofY + 0.42, mcRoofY + 0.88, 18.0, 18.5, mcParapetMat);
+    addMappedBox(roofLayers[3], MCX, MCZ, 24.7, 25.2, mcRoofY + 0.42, mcRoofY + 0.88, -1.2, 18.5, mcParapetMat);
+    addMappedBox(roofLayers[3], MCX, MCZ, 43.8, 44.3, mcRoofY + 0.42, mcRoofY + 0.88, -1.2, 18.5, mcParapetMat);
+    addMappedBox(roofLayers[3], MCX, MCZ, 30.2, 30.7, mcRoofY + 0.42, mcRoofY + 0.88, -1.2, 13.6, mcParapetMat);
+    addMappedBox(roofLayers[3], MCX, MCZ, 37.0, 37.5, mcRoofY + 0.42, mcRoofY + 0.88, -1.2, 13.6, mcParapetMat);
+    addMappedBox(roofLayers[3], MCX, MCZ, 30.2, 37.5, mcRoofY + 0.42, mcRoofY + 0.88, 13.3, 13.8, mcParapetMat);
+    // East roof deck HVAC outdoor unit rows (メディアセンター屋上室外機群)
+    [2.0, 5.2, 8.4, 11.6].forEach((hz) => {
+      addBox(roofLayers[3], 2.2, 1.45, 1.8, 56.8, mcRoofY + 1.15, hz, hvacMat);
+      addBox(roofLayers[3], 1.8, 1.25, 1.5, 60.0, mcRoofY + 1.05, hz, hvacMat);
+    });
+    addMappedBox(roofLayers[3], MCX, MCZ, 34.7, 38.3, mcRoofY, mcRoofY + 2.2, 18.5, 22.6, new THREE.MeshStandardMaterial({ color: COLORS.mediaAccent, roughness: 0.68 }));
+    addMappedBox(roofLayers[3], MCX, MCZ, 34.6, 38.4, mcRoofY + 2.2, mcRoofY + 2.5, 18.4, 22.7, roofMat);
+    addMappedBox(roofLayers[3], MCX, MCZ, 38.3, 43.4, mcRoofY, mcRoofY + 0.42, 18.5, 22.2, roofMat);
+    addBox(roofLayers[3], MCX(25.0) - MX(20.0) - 0.1, 0.34, 3.6, (MX(20.0) + MCX(25.0)) / 2, mcRoofY + 0.17, 16.6, roofMat);
+
+    // =========================================================================
+    // 9. CREATE INTERACTIVE ROOM BLOCKS
+    // =========================================================================
+    const roomMeshes = [];
+    const roomMeshById = new Map();
+
+    ROOM_DATA.forEach((r) => {
+      if (r.floor === 'all') return; // Exterior facilities are in staticGroup
+
+      const w = Math.max(0.8, (r.x2 - r.x1) - 0.16);
+      const d = Math.max(0.8, (r.z2 - r.z1) - 0.16);
+      const cx = (r.x1 + r.x2) / 2;
+      const cz = (r.z1 + r.z2) / 2;
+      const yBase = (r.floor - 1) * FLOOR_H + SLAB_H;
+
+      let h = r.isVoid ? 0.16 : (r.isOpen ? 0.26 : 1.55);
+      const baseColor = CATEGORY_COLORS[r.cat] || 0xdbeafe;
+
+      const mat = new THREE.MeshStandardMaterial({
+        color: baseColor,
+        roughness: 0.62,
+        metalness: 0.02,
+        transparent: r.isVoid ? true : false,
+        opacity: r.isVoid ? 0.42 : 0.96
+      });
+
+      const geo = new THREE.BoxGeometry(w, h, d);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(cx, yBase + h / 2, cz);
+      mesh.castShadow = !r.isVoid && !r.isOpen;
+      mesh.receiveShadow = true;
+      mesh.userData = { roomId: r.id, baseColor };
+
+      // Crisp room top border line for readability
+      const edges = new THREE.LineSegments(
+        new THREE.EdgesGeometry(geo),
+        new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.32 })
+      );
+      mesh.add(edges);
+
+      floorLayers[r.floor].interior.add(mesh);
+      roomMeshes.push(mesh);
+      roomMeshById.set(r.id, mesh);
+    });
+
+    // Animated highlight ring / box for selected room or exterior facility
+    const highlightGroup = new THREE.Group();
+    highlightGroup.visible = false;
+    const highlightBoxMat = new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      transparent: true,
+      opacity: 0.32,
+      depthWrite: false
+    });
+    const highlightWireMat = new THREE.LineBasicMaterial({ color: 0xd97706 });
+    const highlightMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), highlightBoxMat);
+    const highlightEdges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), highlightWireMat);
+    highlightGroup.add(highlightMesh, highlightEdges);
+    scene.add(highlightGroup);
+
+    // =========================================================================
+    // 10. STATE MANAGEMENT (FLOOR CUTAWAY, GHOSTING, SELECTION, CAMERA TWEEN)
+    // =========================================================================
+    let currentFloor = 'all';       // 'all' | 1 | 2 | 3 | 4
+    let upperMode = 'hide';         // 'hide' | 'ghost'
+    let showLabels = true;
+    let showKyokyoRoad = false;
+    let selectedRoomId = null;
+    let activeBldgFilter = 'all';
+    let searchQuery = '';
+
+    // Smooth camera animation state
+    let camAnim = null;
+
+    function animateCameraTo(targetPos, camPos, duration = 680) {
+      camAnim = {
+        startTime: performance.now(),
+        duration,
+        fromTarget: controls.target.clone(),
+        toTarget: new THREE.Vector3(...targetPos),
+        fromCam: camera.position.clone(),
+        toCam: new THREE.Vector3(...camPos)
+      };
+    }
+
+    // Isolate materials per mesh so toggling transparency on one floor/roof never mutates another
+    function isolateLayerMaterials(group) {
+      group.traverse((obj) => {
+        if (!obj.isMesh || !obj.material) return;
+        obj.userData.origCastShadow = obj.castShadow;
+        if (Array.isArray(obj.material)) {
+          obj.material = obj.material.map((m) => m.clone());
+        } else {
+          obj.material = obj.material.clone();
+        }
+      });
+    }
+    [1, 2, 3, 4].forEach((f) => {
+      isolateLayerMaterials(floorLayers[f].shell);
+      isolateLayerMaterials(roofLayers[f]);
+    });
+
+    // Helper: set opacity/transparency on all meshes in a group
+    function setGroupVisual(group, mode) {
+      // mode: 'solid' | 'muted' | 'ghost' | 'hidden'
+      if (mode === 'hidden') {
+        group.visible = false;
+        return;
+      }
+      group.visible = true;
+      group.traverse((obj) => {
+        if (!obj.isMesh) return;
+        obj.castShadow = mode === 'ghost' ? false : (obj.userData.origCastShadow !== false);
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((m) => {
+          if (m.userData.origOpacity === undefined) {
+            m.userData.origOpacity = m.opacity;
+            m.userData.origTransparent = m.transparent;
+          }
+          const prevTransparent = m.transparent;
+          if (mode === 'solid') {
+            m.opacity = m.userData.origOpacity;
+            m.transparent = m.userData.origTransparent;
+            m.depthWrite = !m.transparent || m.opacity > 0.8;
+          } else if (mode === 'muted') {
+            m.opacity = 0.88;
+            m.transparent = false;
+            m.depthWrite = true;
+          } else if (mode === 'ghost') {
+            m.opacity = 0.16;
+            m.transparent = true;
+            m.depthWrite = false;
+          }
+          if (m.transparent !== prevTransparent) {
+            m.needsUpdate = true;
+          }
+        });
+      });
+    }
+
+    let activeRoute = null;
+    let routeXray = false;
+    let routePlayback = null;
+
+    function applyFloorState() {
+      const upperWrap = document.getElementById('upper-mode-wrap');
+      upperWrap.style.opacity = currentFloor === 'all' ? '0.45' : '1';
+      upperWrap.style.pointerEvents = currentFloor === 'all' ? 'none' : 'auto';
+
+      if (activeRoute && routeXray) {
+        const tf = currentFloor === 'all' ? null : Number(currentFloor);
+        for (let f = 1; f <= 4; f++) {
+          if (tf === f) {
+            setGroupVisual(floorLayers[f].shell, 'hidden');
+            setGroupVisual(floorLayers[f].interior, 'solid');
+            setGroupVisual(roofLayers[f], 'ghost');
+          } else {
+            setGroupVisual(floorLayers[f].interior, 'hidden');
+            setGroupVisual(floorLayers[f].shell, 'ghost');
+            setGroupVisual(roofLayers[f], 'ghost');
+          }
+        }
+      } else if (currentFloor === 'all') {
+        for (let f = 1; f <= 4; f++) {
+          setGroupVisual(floorLayers[f].shell, 'solid');
+          setGroupVisual(floorLayers[f].interior, 'hidden');
+          setGroupVisual(roofLayers[f], 'solid');
+        }
+      } else {
+        const targetF = Number(currentFloor);
+        for (let f = 1; f <= 4; f++) {
+          if (f < targetF) {
+            // Floors below selected floor: keep solid exterior shells for structural grounding
+            setGroupVisual(floorLayers[f].shell, 'muted');
+            setGroupVisual(floorLayers[f].interior, 'hidden');
+            // Keep roofs of shorter buildings (e.g. 2F connector roof when viewing 3F/4F)
+            setGroupVisual(roofLayers[f], 'muted');
+          } else if (f === targetF) {
+            // Active floor: show interior room blocks & cutaway walls, hide full exterior shell & roof
+            setGroupVisual(floorLayers[f].shell, 'hidden');
+            setGroupVisual(floorLayers[f].interior, 'solid');
+            setGroupVisual(roofLayers[f], upperMode === 'ghost' ? 'ghost' : 'hidden');
+          } else {
+            // Floors above selected floor
+            setGroupVisual(floorLayers[f].interior, 'hidden');
+            setGroupVisual(floorLayers[f].shell, upperMode === 'ghost' ? 'ghost' : 'hidden');
+            setGroupVisual(roofLayers[f], upperMode === 'ghost' ? 'ghost' : 'hidden');
+          }
+        }
+      }
+
+      rebuildLabels();
+      if (typeof updateFloorButtonsHook === 'function') updateFloorButtonsHook(currentFloor);
+    }
+
+    function setFloor(floor, skipCameraMove = false) {
+      currentFloor = floor === 'all' ? 'all' : Number(floor);
+      applyFloorState();
+
+      if (!skipCameraMove) {
+        if (currentFloor === 'all') {
+          animateCameraTo(DEFAULT_BIRD_TARGET, DEFAULT_BIRD_CAM);
+        } else {
+          const y = (currentFloor - 1) * FLOOR_H + 1.5;
+          // Shift target slightly East so all 4 buildings (including Media Center) stay clear of the right search panel
+          animateCameraTo([18, y, 3], [0, y + 60, 68]);
+        }
+      }
+    }
+
+    // =========================================================================
+    // 11. SELECTION & HIGHLIGHTING
+    // =========================================================================
+    function getRoomCenter(r) {
+      const cx = (r.x1 + r.x2) / 2;
+      const cz = (r.z1 + r.z2) / 2;
+      const cy = r.floor === 'all'
+        ? (r.yFocus || 1.5)
+        : (r.floor - 1) * FLOOR_H + SLAB_H + 1.2;
+      return new THREE.Vector3(cx, cy, cz);
+    }
+
+    function selectRoom(roomId, shouldFocus = true) {
+      // Reset previous room highlight tint
+      if (selectedRoomId && roomMeshById.has(selectedRoomId)) {
+        const prev = roomMeshById.get(selectedRoomId);
+        prev.material.color.setHex(prev.userData.baseColor);
+        prev.material.emissive.setHex(0x000000);
+      }
+
+      selectedRoomId = roomId;
+      const r = ROOM_DATA.find((item) => item.id === roomId);
+
+      if (!r) {
+        highlightGroup.visible = false;
+        const _ic = document.getElementById('info-card'); if (_ic) _ic.classList.remove('visible');
+        if (typeof renderRoomListHook === 'function') renderRoomListHook();
+        rebuildLabels();
+        return;
+      }
+
+      // Switch to appropriate floor automatically
+      if (r.floor === 'all') {
+        if (currentFloor !== 'all') {
+          currentFloor = 'all';
+          applyFloorState();
+        }
+      } else {
+        if (currentFloor !== r.floor) {
+          currentFloor = r.floor;
+          applyFloorState();
+        }
+      }
+
+      // Tint room mesh if interior
+      if (roomMeshById.has(roomId)) {
+        const mesh = roomMeshById.get(roomId);
+        mesh.material.color.setHex(0xfbbf24);
+        mesh.material.emissive.setHex(0x663a00);
+      }
+
+      // Position animated highlight beacon
+      const w = Math.max(1.2, r.x2 - r.x1);
+      const d = Math.max(1.2, r.z2 - r.z1);
+      const h = r.floor === 'all' ? Math.max(2.2, (r.yFocus || 2) * 1.4) : 2.3;
+      const cx = (r.x1 + r.x2) / 2;
+      const cz = (r.z1 + r.z2) / 2;
+      const cy = r.floor === 'all'
+        ? h / 2 + (r.id === 'ext-dome' ? 10.8 : 0.1)
+        : (r.floor - 1) * FLOOR_H + SLAB_H + h / 2;
+
+      highlightGroup.position.set(cx, cy, cz);
+      highlightGroup.scale.set(w + 0.35, h, d + 0.35);
+      highlightGroup.visible = true;
+
+      // Update Info Card
+      const badgeText = r.floor === 'all'
+        ? BLDG_NAMES[r.bldg]
+        : `${BLDG_NAMES[r.bldg]} ${r.floor}F`;
+      const _ib = document.getElementById('info-badge'); if (_ib) _ib.textContent = badgeText;
+      const _it = document.getElementById('info-title'); if (_it) _it.textContent = r.name;
+      const _id = document.getElementById('info-desc'); if (_id) _id.textContent = r.desc || `${badgeText}のエリアです。`;
+      const _ic2 = document.getElementById('info-card'); if (_ic2) _ic2.classList.add('visible');
+      if (onSelectRoom) onSelectRoom(r);
+
+      if (shouldFocus) {
+        const center = getRoomCenter(r);
+        const span = Math.max(w, d);
+        const dist = Math.max(22, Math.min(62, span * 1.4 + 18));
+        animateCameraTo(
+          [center.x + 3, center.y, center.z],
+          [center.x - dist * 0.38, center.y + dist * 0.95, center.z + dist * 0.92]
+        );
+      }
+
+      if (typeof renderRoomListHook === 'function') renderRoomListHook();
+      rebuildLabels();
+    }
+
+
+    // =========================================================================
+    // 11B. PROCEDURAL SKY DOME, 3-PHASE TIME ENGINE & OBSERVATORY DOME GLOW
+    // =========================================================================
+    const skyUniforms = {
+      uZenith: { value: new THREE.Color(0x5b9be0) },
+      uMid: { value: new THREE.Color(0xaed0f2) },
+      uHorizon: { value: new THREE.Color(0xdce8f4) },
+      uSunDir: { value: new THREE.Vector3(0.45, 0.72, 0.45).normalize() },
+      uSunGlowColor: { value: new THREE.Color(0xfff5dc) },
+      uSunGlowStrength: { value: 0.25 }
+    };
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(860, 32, 20),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+        uniforms: skyUniforms,
+        vertexShader: `
+          varying vec3 vWorldPos;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uZenith;
+          uniform vec3 uMid;
+          uniform vec3 uHorizon;
+          uniform vec3 uSunDir;
+          uniform vec3 uSunGlowColor;
+          uniform float uSunGlowStrength;
+          varying vec3 vWorldPos;
+          void main() {
+            vec3 dir = normalize(vWorldPos);
+            float h = clamp(dir.y, 0.0, 1.0);
+            vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.28, h));
+            col = mix(col, uZenith, smoothstep(0.22, 0.85, h));
+            float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+            float glow = pow(sunDot, 10.0) * uSunGlowStrength + pow(sunDot, 96.0) * (uSunGlowStrength * 1.15);
+            col += uSunGlowColor * glow;
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `
+      })
+    );
+    skyDome.renderOrder = -10;
+    scene.add(skyDome);
+
+    // Observatory Dome Evening Glow Light & Soft Halo (特別教室棟 屋上天文台)
+    const observatoryGlowLight = new THREE.PointLight(0xffcb70, 0.0, 34, 1.6);
+    observatoryGlowLight.position.set(domeX, domeBaseY + 4.4, domeZ);
+    roofLayers[3].add(observatoryGlowLight);
+
+    const observatoryHaloMat = new THREE.MeshBasicMaterial({
+      color: 0xffd782,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const observatoryHalo = new THREE.Mesh(new THREE.SphereGeometry(3.55, 22, 16), observatoryHaloMat);
+    observatoryHalo.position.set(domeX, domeBaseY + 2.8, domeZ);
+    roofLayers[3].add(observatoryHalo);
+
+    const observatoryRingMat = new THREE.MeshBasicMaterial({
+      color: 0xfde68a,
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const observatoryRing = new THREE.Mesh(new THREE.RingGeometry(3.2, 4.1, 32), observatoryRingMat);
+    observatoryRing.rotation.x = -Math.PI / 2;
+    observatoryRing.position.set(domeX, domeBaseY + 0.55, domeZ);
+    roofLayers[3].add(observatoryRing);
+
+    // 3-phase lighting presets: t=0.0 (Morning), t=0.5 (Afterschool), t=1.0 (Evening / Magic Hour)
+    const TIME_PRESETS = [
+      {
+        t: 0.0,
+        zenith: new THREE.Color(0x5597df),
+        mid: new THREE.Color(0xa6ccf2),
+        horizon: new THREE.Color(0xdce8f4),
+        fog: new THREE.Color(0xdbe6f1),
+        sunPos: new THREE.Vector3(122, 178, 118),
+        sunColor: new THREE.Color(0xfff9ee),
+        sunInt: 1.56,
+        sunGlowColor: new THREE.Color(0xfff6dc),
+        sunGlowStrength: 0.22,
+        hemiSky: new THREE.Color(0xdfeeff),
+        hemiGround: new THREE.Color(0x9fb09c),
+        hemiInt: 0.62,
+        ambientColor: new THREE.Color(0xffffff),
+        ambientInt: 0.56,
+        fillColor: new THREE.Color(0xc8dcf0),
+        fillInt: 0.34,
+        exposure: 1.06,
+        domeGlow: 0.0
+      },
+      {
+        t: 0.5,
+        zenith: new THREE.Color(0x3f79be),
+        mid: new THREE.Color(0xa4bedd),
+        horizon: new THREE.Color(0xf4d4ab),
+        fog: new THREE.Color(0xe9d6be),
+        sunPos: new THREE.Vector3(-156, 94, 96),
+        sunColor: new THREE.Color(0xffd699),
+        sunInt: 1.66,
+        sunGlowColor: new THREE.Color(0xffcf88),
+        sunGlowStrength: 0.42,
+        hemiSky: new THREE.Color(0xfce6c7),
+        hemiGround: new THREE.Color(0x8c8778),
+        hemiInt: 0.56,
+        ambientColor: new THREE.Color(0xfff2e2),
+        ambientInt: 0.48,
+        fillColor: new THREE.Color(0xaac7eb),
+        fillInt: 0.34,
+        exposure: 1.04,
+        domeGlow: 0.06
+      },
+      {
+        t: 1.0,
+        zenith: new THREE.Color(0x131d42),
+        mid: new THREE.Color(0x4a396a),
+        horizon: new THREE.Color(0xe97841),
+        fog: new THREE.Color(0x463958),
+        sunPos: new THREE.Vector3(-218, 30, 32),
+        sunColor: new THREE.Color(0xff7d3d),
+        sunInt: 1.48,
+        sunGlowColor: new THREE.Color(0xff8e47),
+        sunGlowStrength: 0.82,
+        hemiSky: new THREE.Color(0x5b6ba8),
+        hemiGround: new THREE.Color(0x3a2e3e),
+        hemiInt: 0.62,
+        ambientColor: new THREE.Color(0x6c73a8),
+        ambientInt: 0.44,
+        fillColor: new THREE.Color(0x5269ad),
+        fillInt: 0.42,
+        exposure: 1.00,
+        domeGlow: 1.0
+      }
+    ];
+
+    let currentTimeT = 0.0;
+    let targetTimeT = 0.0;
+    let currentDomeGlow = 0.0;
+    const tmpColA = new THREE.Color();
+
+    function applyTimeLighting(tVal) {
+      const t = Math.max(0, Math.min(1, tVal));
+      let a = TIME_PRESETS[0], b = TIME_PRESETS[1], u = t * 2;
+      if (t > 0.5) {
+        a = TIME_PRESETS[1];
+        b = TIME_PRESETS[2];
+        u = (t - 0.5) * 2;
+      }
+      // Smoothstep easing within segment
+      const s = u * u * (3 - 2 * u);
+
+      skyUniforms.uZenith.value.lerpColors(a.zenith, b.zenith, s);
+      skyUniforms.uMid.value.lerpColors(a.mid, b.mid, s);
+      skyUniforms.uHorizon.value.lerpColors(a.horizon, b.horizon, s);
+      skyUniforms.uSunGlowColor.value.lerpColors(a.sunGlowColor, b.sunGlowColor, s);
+      skyUniforms.uSunGlowStrength.value = THREE.MathUtils.lerp(a.sunGlowStrength, b.sunGlowStrength, s);
+
+      tmpColA.lerpColors(a.fog, b.fog, s);
+      scene.background.copy(tmpColA);
+      scene.fog.color.copy(tmpColA);
+
+      sunLight.position.lerpVectors(a.sunPos, b.sunPos, s);
+      skyUniforms.uSunDir.value.copy(sunLight.position).normalize();
+      sunLight.color.lerpColors(a.sunColor, b.sunColor, s);
+      sunLight.intensity = THREE.MathUtils.lerp(a.sunInt, b.sunInt, s);
+
+      hemiLight.color.lerpColors(a.hemiSky, b.hemiSky, s);
+      hemiLight.groundColor.lerpColors(a.hemiGround, b.hemiGround, s);
+      hemiLight.intensity = THREE.MathUtils.lerp(a.hemiInt, b.hemiInt, s);
+
+      ambientLight.color.lerpColors(a.ambientColor, b.ambientColor, s);
+      ambientLight.intensity = THREE.MathUtils.lerp(a.ambientInt, b.ambientInt, s);
+
+      fillLight.color.lerpColors(a.fillColor, b.fillColor, s);
+      fillLight.intensity = THREE.MathUtils.lerp(a.fillInt, b.fillInt, s);
+      renderer.toneMappingExposure = THREE.MathUtils.lerp(a.exposure, b.exposure, s);
+
+      currentDomeGlow = THREE.MathUtils.lerp(a.domeGlow, b.domeGlow, s);
+      if (domeCap && domeCap.material) {
+        domeCap.material.emissiveIntensity = currentDomeGlow * 0.72;
+      }
+      observatoryGlowLight.intensity = currentDomeGlow * 3.4;
+      observatoryHaloMat.opacity = currentDomeGlow * 0.22;
+      observatoryRingMat.opacity = currentDomeGlow * 0.55;
+
+      if (onTimeChange) onTimeChange(t);
+    }
+
+    function setTimeProgress(tVal, immediate = false) {
+      targetTimeT = Math.max(0, Math.min(1, tVal));
+      if (immediate) {
+        currentTimeT = targetTimeT;
+        applyTimeLighting(currentTimeT);
+      }
+    }
+
+    // =========================================================================
+    // 11C. 3D BOUSAI (DISASTER PREPAREDNESS) LAYER
+    // =========================================================================
+    const bousaiGroup = new THREE.Group();
+    bousaiGroup.name = 'BousaiLayer';
+    bousaiGroup.visible = false;
+    scene.add(bousaiGroup);
+
+    const bousaiItemObjects = [];
+    const bousaiRouteObjects = [];
+    const bousaiWalkers = [];
+
+    function buildBousai3D(bousaiData) {
+      while (bousaiGroup.children.length > 0) {
+        const c = bousaiGroup.children.pop();
+        if (c.geometry) c.geometry.dispose();
+        if (c.material) c.material.dispose();
+      }
+      bousaiItemObjects.length = 0;
+      bousaiRouteObjects.length = 0;
+      bousaiWalkers.length = 0;
+      if (!bousaiData) return;
+
+      const catColors = bousaiData.categories || {};
+      (bousaiData.items || []).forEach((item) => {
+        const hex = (catColors[item.type]?.color) || '#ef4444';
+        const col = new THREE.Color(hex);
+        const grp = new THREE.Group();
+        grp.userData = { bousaiType: item.type, bousaiId: item.id };
+
+        if (item.type === 'shelter' && item.radius) {
+          const fill = new THREE.Mesh(
+            new THREE.CircleGeometry(item.radius, 36),
+            new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.20, side: THREE.DoubleSide, depthWrite: false })
+          );
+          fill.rotation.x = -Math.PI / 2;
+          fill.position.set(item.pos[0], 0.22, item.pos[2]);
+          grp.add(fill);
+
+          const ring = new THREE.Mesh(
+            new THREE.RingGeometry(item.radius - 0.8, item.radius + 0.5, 40),
+            new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false })
+          );
+          ring.rotation.x = -Math.PI / 2;
+          ring.position.set(item.pos[0], 0.26, item.pos[2]);
+          ring.userData.pulseRing = true;
+          grp.add(ring);
+        } else {
+          // Vertical glowing equipment beacon
+          const stem = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.18, 0.18, 6.2, 8),
+            new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.72 })
+          );
+          stem.position.set(item.pos[0], item.pos[1] + 3.1, item.pos[2]);
+          grp.add(stem);
+
+          const orb = new THREE.Mesh(
+            new THREE.SphereGeometry(0.95, 16, 12),
+            new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.55, roughness: 0.25 })
+          );
+          orb.position.set(item.pos[0], item.pos[1] + 6.4, item.pos[2]);
+          orb.userData.pulseOrb = true;
+          grp.add(orb);
+        }
+
+        bousaiGroup.add(grp);
+        bousaiItemObjects.push(grp);
+      });
+
+      (bousaiData.routes || []).forEach((route) => {
+        const col = new THREE.Color(route.color || '#10b981');
+        const pts = (route.points || []).map(([x, y, z]) => new THREE.Vector3(x, y, z));
+        if (pts.length < 2) return;
+        const grp = new THREE.Group();
+        grp.userData = { bousaiType: 'route', routeId: route.id };
+
+        const cumLen = [0];
+        let total = 0;
+        for (let i = 1; i < pts.length; i++) {
+          total += pts[i - 1].distanceTo(pts[i]);
+          cumLen.push(total);
+          const seg = new THREE.LineCurve3(pts[i - 1], pts[i]);
+          const tube = new THREE.Mesh(
+            new THREE.TubeGeometry(seg, 1, 0.55, 8, false),
+            new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.45, roughness: 0.3, transparent: true, opacity: 0.88 })
+          );
+          grp.add(tube);
+        }
+
+        // Animated flowing evacuation dots along route
+        const beadCount = 3;
+        for (let k = 0; k < beadCount; k++) {
+          const bead = new THREE.Mesh(
+            new THREE.SphereGeometry(0.95, 12, 10),
+            new THREE.MeshBasicMaterial({ color: 0xffffff })
+          );
+          grp.add(bead);
+          bousaiWalkers.push({ mesh: bead, pts, cumLen, total, phaseOffset: k / beadCount, group: grp });
+        }
+
+        bousaiGroup.add(grp);
+        bousaiRouteObjects.push(grp);
+      });
+    }
+
+    function setBousaiVisible(on) {
+      bousaiGroup.visible = !!on;
+    }
+
+    function setBousaiFilter(filterKey = 'all') {
+      bousaiItemObjects.forEach((grp) => {
+        grp.visible = filterKey === 'all' || grp.userData.bousaiType === filterKey;
+      });
+      bousaiRouteObjects.forEach((grp) => {
+        grp.visible = filterKey === 'all' || filterKey === 'route';
+      });
+    }
+
+    // =========================================================================
+    // 12. ARCHITECTURAL LEADER-LINE LABELS & INTERACTIVE OVERLAY PINS
+    // =========================================================================
+    let activeLabelItems = [];
+    let overlayPinItems = [];
+    let activePinId = null;
+
+    function setOverlayPins(pins, onPinClick) {
+      if (!pinsLayer) return;
+      pinsLayer.innerHTML = '';
+      overlayPinItems = [];
+      (pins || []).forEach((pin) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `map-pin pin-${pin.variant || 'spot'}${pin.id === activePinId ? ' is-active' : ''}`;
+        btn.dataset.pinId = pin.id;
+        btn.setAttribute('aria-label', pin.title || '');
+        if (pin.accentColor) btn.style.setProperty('--pin-accent', pin.accentColor);
+        btn.innerHTML = `
+          <span class="map-pin-badge">
+            <span class="map-pin-icon">${pin.iconHtml || ''}</span>
+            <span class="map-pin-text">${pin.shortTitle || pin.title || ''}</span>
+          </span>
+          <span class="map-pin-stem"></span>
+          <span class="map-pin-anchor"></span>
+        `;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (onPinClick) onPinClick(pin);
+        });
+        pinsLayer.appendChild(btn);
+        overlayPinItems.push({
+          el: btn,
+          pos: new THREE.Vector3(pin.pos[0], pin.pos[1], pin.pos[2]),
+          id: pin.id
+        });
+      });
+    }
+
+    function setActivePinId(id) {
+      activePinId = id;
+      overlayPinItems.forEach((item) => {
+        item.el.classList.toggle('is-active', item.id === activePinId);
+      });
+    }
+
+    function rebuildLabels() {
+      if (!labelsLayer) return;
+      labelsLayer.innerHTML = '';
+      activeLabelItems = [];
+
+      if (showLabels) {
+        if (currentFloor === 'all') {
+          BUILDING_LABELS.forEach((b) => {
+            const el = document.createElement('button');
+            el.className = 'label-arch';
+            el.type = 'button';
+            el.innerHTML = `
+              <span class="arch-text">${b.name}</span>
+              <span class="arch-stem"></span>
+              <span class="arch-dot"></span>
+            `;
+            el.addEventListener('click', (e) => {
+              e.stopPropagation();
+              animateCameraTo(b.target, b.cam);
+            });
+            labelsLayer.appendChild(el);
+            activeLabelItems.push({ el, pos: b.pos, type: 'bldg', id: b.id, priority: 1 });
+          });
+
+          if (showKyokyoRoad) {
+            const el = document.createElement('button');
+            el.className = 'label-arch';
+            el.type = 'button';
+            el.innerHTML = `
+              <span class="arch-text">京教ロード</span>
+              <span class="arch-stem"></span>
+              <span class="arch-dot"></span>
+            `;
+            el.addEventListener('click', (e) => {
+              e.stopPropagation();
+              animateCameraTo([-30.4, 2, 160], [-110, 74, 275]);
+            });
+            labelsLayer.appendChild(el);
+            activeLabelItems.push({ el, pos: new THREE.Vector3(-30.4, 6.0, 160), type: 'bldg', id: 'bldg-kyokyo-road', priority: 1 });
+          }
+
+          if (selectedRoomId) {
+            const r = ROOM_DATA.find((item) => item.id === selectedRoomId);
+            if (r && r.floor === 'all') {
+              const el = document.createElement('div');
+              el.className = 'label-room highlighted';
+              el.textContent = r.name;
+              labelsLayer.appendChild(el);
+              const pos = getRoomCenter(r);
+              pos.y += 2.6;
+              activeLabelItems.push({ el, pos, type: 'room', id: r.id, highlighted: true, priority: 3 });
+            }
+          }
+        } else {
+          const fNum = Number(currentFloor);
+          ROOM_DATA.filter((r) => r.floor === fNum).forEach((r) => {
+            const isHL = r.id === selectedRoomId;
+            const el = document.createElement('button');
+            el.type = 'button';
+            el.className = 'label-room' + (r.minor && !isHL ? ' compact' : '') + (isHL ? ' highlighted' : '');
+            el.textContent = isHL ? r.name : (r.shortName || r.name);
+            el.title = r.name;
+            el.addEventListener('click', (e) => {
+              e.stopPropagation();
+              selectRoom(r.id, true);
+            });
+            labelsLayer.appendChild(el);
+            const pos = getRoomCenter(r);
+            pos.y += isHL ? 1.5 : 0.7;
+            activeLabelItems.push({
+              el,
+              pos,
+              type: 'room',
+              id: r.id,
+              minor: !!r.minor,
+              highlighted: isHL,
+              priority: isHL ? 3 : (r.minor ? 0 : 2)
+            });
+          });
+        }
+
+        if (activeRoute) {
+          const sp = activeRoute.points[0];
+          const gp = activeRoute.points[activeRoute.points.length - 1];
+          const elS = document.createElement('div');
+          elS.className = 'pin-start';
+          elS.textContent = `出発: ${activeRoute.startRoom.name}`;
+          labelsLayer.appendChild(elS);
+          activeLabelItems.push({ el: elS, pos: new THREE.Vector3(sp.x, sp.y + 2.2, sp.z), highlighted: true, priority: 4 });
+
+          const elG = document.createElement('div');
+          elG.className = 'pin-goal';
+          elG.textContent = `到着: ${activeRoute.endRoom.name}`;
+          labelsLayer.appendChild(elG);
+          activeLabelItems.push({ el: elG, pos: new THREE.Vector3(gp.x, gp.y + 2.5, gp.z), highlighted: true, priority: 5 });
+        }
+      }
+
+      if (measurePoints.length > 0) {
+        measurePoints.forEach((pt, idx) => {
+          const elP = document.createElement('div');
+          elP.className = 'label-measure-pt';
+          elP.textContent = String.fromCharCode(65 + (idx % 26));
+          labelsLayer.appendChild(elP);
+          activeLabelItems.push({ el: elP, pos: new THREE.Vector3(pt.x, pt.y + 1.2, pt.z), highlighted: true, priority: 7 });
+
+          if (idx > 0) {
+            const prev = measurePoints[idx - 1];
+            const segDist = prev.distanceTo(pt);
+            const mid = new THREE.Vector3().addVectors(prev, pt).multiplyScalar(0.5);
+            mid.y += 1.4;
+            const elD = document.createElement('div');
+            elD.className = 'label-measure';
+            elD.textContent = `${segDist.toFixed(1)} m`;
+            labelsLayer.appendChild(elD);
+            activeLabelItems.push({ el: elD, pos: mid, highlighted: true, priority: 8 });
+          }
+        });
+      }
+    }
+
+    const tempVec = new THREE.Vector3();
+    function updateLabelsProjection() {
+      const w = Math.max(1, container.clientWidth || window.innerWidth);
+      const h = Math.max(1, container.clientHeight || window.innerHeight);
+      const camDist = camera.position.distanceTo(controls.target);
+
+      // 1) Project architectural & room labels
+      if (activeLabelItems.length > 0) {
+        const projected = [];
+        for (let i = 0; i < activeLabelItems.length; i++) {
+          const item = activeLabelItems[i];
+          tempVec.copy(item.pos);
+          tempVec.project(camera);
+          const inFront = tempVec.z >= -1 && tempVec.z <= 1;
+          const x = (tempVec.x * 0.5 + 0.5) * w;
+          const y = (-tempVec.y * 0.5 + 0.5) * h;
+          const hideMinor = item.minor && !item.highlighted && camDist > 110;
+          const inBounds = x > -70 && x < w + 70 && y > -50 && y < h + 50;
+          if (inFront && inBounds && !hideMinor) {
+            projected.push({ item, x, y });
+          } else {
+            item.el.style.display = 'none';
+          }
+        }
+        projected.sort((a, b) => (b.item.priority || 0) - (a.item.priority || 0));
+        const placed = [];
+        for (let i = 0; i < projected.length; i++) {
+          const p = projected[i];
+          const el = p.item.el;
+          el.style.display = '';
+          const bw = Math.max(36, el.offsetWidth || 64);
+          const bh = Math.max(18, el.offsetHeight || 22);
+          let px = p.x;
+          let py = p.y;
+          if (!p.item.highlighted && p.item.type === 'room') {
+            for (let attempt = 0; attempt < 3; attempt++) {
+              const hit = placed.find((r) => Math.abs(px - r.x) < (bw + r.w) * 0.48 && Math.abs(py - r.y) < (bh + r.h) * 0.54);
+              if (!hit) break;
+              py += (attempt % 2 === 0 ? -1 : 1) * (bh + 4) * (Math.floor(attempt / 2) + 1);
+            }
+          }
+          el.style.left = `${px.toFixed(1)}px`;
+          el.style.top = `${py.toFixed(1)}px`;
+          placed.push({ x: px, y: py, w: bw, h: bh });
+        }
+      }
+
+      // 2) Project interactive spot / bousai pins
+      if (overlayPinItems.length > 0) {
+        for (let i = 0; i < overlayPinItems.length; i++) {
+          const pin = overlayPinItems[i];
+          tempVec.copy(pin.pos);
+          tempVec.project(camera);
+          const inFront = tempVec.z >= -1 && tempVec.z <= 1;
+          const x = (tempVec.x * 0.5 + 0.5) * w;
+          const y = (-tempVec.y * 0.5 + 0.5) * h;
+          const inBounds = x > -80 && x < w + 80 && y > -80 && y < h + 80;
+          if (inFront && inBounds) {
+            pin.el.style.display = '';
+            pin.el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+          } else {
+            pin.el.style.display = 'none';
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // 13. DISTANCE MEASUREMENT ENGINE & RAYCASTING (1:1 TRUE METERS)
+    // =========================================================================
+    let measureActive = false;
+    let showGroundGrid = true;
+    const measurePoints = [];
+    const measureGroup = new THREE.Group();
+    measureGroup.name = 'MeasureOverlay';
+    scene.add(measureGroup);
+
+    const measurePanelEl = document.getElementById('measure-panel');
+    const measureReadoutEl = document.getElementById('measure-readout');
+
+    function rebuildMeasureVisuals() {
+      while (measureGroup.children.length > 0) {
+        const c = measureGroup.children.pop();
+        if (c.geometry) c.geometry.dispose();
+        if (c.material) c.material.dispose();
+      }
+
+      const pinMat = new THREE.MeshStandardMaterial({ color: 0xea580c, emissive: 0x9a3412, roughness: 0.3 });
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+      const tubeMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xc2410c, roughness: 0.35 });
+
+      let totalDist = 0;
+      measurePoints.forEach((pt, idx) => {
+        const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.75, 16, 12), pinMat);
+        sphere.position.set(pt.x, pt.y + 0.55, pt.z);
+        measureGroup.add(sphere);
+
+        const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.3, 20), ringMat);
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(pt.x, pt.y + 0.14, pt.z);
+        measureGroup.add(ring);
+
+        if (idx > 0) {
+          const prev = measurePoints[idx - 1];
+          const segDist = prev.distanceTo(pt);
+          totalDist += segDist;
+          const pA = new THREE.Vector3(prev.x, prev.y + 0.35, prev.z);
+          const pB = new THREE.Vector3(pt.x, pt.y + 0.35, pt.z);
+          const curve = new THREE.LineCurve3(pA, pB);
+          const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 1, 0.28, 8, false), tubeMat);
+          measureGroup.add(tube);
+        }
+      });
+
+      if (measurePoints.length === 0) {
+        if (measureReadoutEl) measureReadoutEl.innerHTML = '2点をクリックして距離を測定';
+      } else if (measurePoints.length === 1) {
+        if (measureReadoutEl) measureReadoutEl.innerHTML = '始点 A を設定しました → 次の点をクリック';
+      } else {
+        const last = measurePoints[measurePoints.length - 1];
+        const prev = measurePoints[measurePoints.length - 2];
+        const dx = Math.abs(last.x - prev.x);
+        const dz = Math.abs(last.z - prev.z);
+        const seg = prev.distanceTo(last);
+        if (measurePoints.length === 2) {
+          if (measureReadoutEl) measureReadoutEl.innerHTML = `${seg.toFixed(1)} m <span class="sub">（東西 ${dx.toFixed(1)}m × 南北 ${dz.toFixed(1)}m）</span>`;
+        } else {
+          if (measureReadoutEl) measureReadoutEl.innerHTML = `合計 ${totalDist.toFixed(1)} m <span class="sub">（最終区間 ${seg.toFixed(1)}m：東西 ${dx.toFixed(1)}m × 南北 ${dz.toFixed(1)}m）</span>`;
+        }
+      }
+      rebuildLabels();
+    }
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const measurePlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    let downPos = { x: 0, y: 0 };
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      downPos = { x: e.clientX, y: e.clientY };
+      camAnim = null; // User manual drag cancels auto camera tween
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      const dx = e.clientX - downPos.x;
+      const dy = e.clientY - downPos.y;
+      if (Math.hypot(dx, dy) > 6) return; // Was a drag, not a click
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+
+      // Distance Measurement Mode: intersect ground / active floor plane
+      if (measureActive) {
+        const yPlane = currentFloor === 'all' ? 0.05 : (Number(currentFloor) - 1) * FLOOR_H + SLAB_H + 0.05;
+        measurePlane.set(new THREE.Vector3(0, 1, 0), -yPlane);
+        const hitPt = new THREE.Vector3();
+        if (raycaster.ray.intersectPlane(measurePlane, hitPt)) {
+          measurePoints.push(hitPt);
+          rebuildMeasureVisuals();
+        }
+        return;
+      }
+
+      if (currentFloor === 'all') return;
+
+      const activeFloorMeshes = roomMeshes.filter((m) => {
+        const r = ROOM_DATA.find((x) => x.id === m.userData.roomId);
+        return r && r.floor === Number(currentFloor);
+      });
+
+      const hits = raycaster.intersectObjects(activeFloorMeshes, false);
+      if (hits.length > 0) {
+        const hitRoomId = hits[0].object.userData.roomId;
+        if (hitRoomId) selectRoom(hitRoomId, true);
+      }
+    });
+
+
+
+    // =========================================================================
+    // 14B. CAMPUS ROUTE NAVIGATION ENGINE (GOOGLE MAPS-STYLE 3D WAYFINDING)
+    // =========================================================================
+    const navNodes = new Map();
+    const navAdj = new Map();
+    const routeGroup = new THREE.Group();
+    scene.add(routeGroup);
+
+    const walkerMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.68, 16, 12),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, roughness: 0.2 })
+    );
+    walkerMesh.visible = false;
+    scene.add(walkerMesh);
+
+    function addNavNode(id, x, floor, z, bldg, kind, label) {
+      let mx = x, mz = z;
+      if (bldg === 'main') { mx = MX(x); mz = MZ(z); }
+      else if (bldg === 'special') { mx = SX(x); mz = SZ(z); }
+      else if (bldg === 'connector') { mx = (id === 'w1-mid' || id === 'w2-mid') ? WX(x) : CX(x); mz = CZ(z); }
+      else if (bldg === 'media') { mx = MCX(x); mz = MCZ(z); }
+      const y = (floor - 1) * FLOOR_H + SLAB_H + 0.95;
+      navNodes.set(id, { id, x: mx, y, z: mz, floor, bldg, kind, label });
+      navAdj.set(id, []);
+    }
+    function addNavEdge(a, b, kind = 'walk', penalty = 0) {
+      const na = navNodes.get(a), nb = navNodes.get(b);
+      if (!na || !nb) return;
+      const dist = Math.hypot(na.x - nb.x, (na.y - nb.y) * 1.4, na.z - nb.z) + penalty;
+      navAdj.get(a).push({ to: b, cost: dist, kind });
+      navAdj.get(b).push({ to: a, cost: dist, kind });
+    }
+
+    for (let f = 1; f <= 4; f++) {
+      if (f <= 2) addNavNode(`m${f}-w-end`, -27.5, f, 11.2, 'main', 'corridor', `本館 ${f}F 西側廊下`);
+      addNavNode(`m${f}-w-stair`, -17.2, f, 11.2, 'main', 'stair', `本館 ${f}F 西階段`);
+      addNavNode(`m${f}-mid`, -1.0, f, 11.2, 'main', 'corridor', `本館 ${f}F 中央廊下`);
+      addNavNode(`m${f}-e-stair`, 13.0, f, 11.2, 'main', 'stair', `本館 ${f}F 東階段`);
+      addNavNode(`m${f}-e-end`, 19.2, f, 11.2, 'main', 'corridor', `本館 ${f}F 東端廊下`);
+      if (f <= 2) addNavEdge(`m${f}-w-end`, `m${f}-w-stair`, 'walk');
+      addNavEdge(`m${f}-w-stair`, `m${f}-mid`, 'walk');
+      addNavEdge(`m${f}-mid`, `m${f}-e-stair`, 'walk');
+      addNavEdge(`m${f}-e-stair`, `m${f}-e-end`, 'walk');
+      if (f === 2 || f === 3) {
+        addNavNode(`m${f}-sky`, 19.2, f, 16.0, 'main', 'corridor', `本館 ${f}F メディアセンター連絡口`);
+        addNavEdge(`m${f}-e-end`, `m${f}-sky`, 'walk');
+      }
+      if (f > 1) {
+        addNavEdge(`m${f - 1}-w-stair`, `m${f}-w-stair`, 'stair', 6);
+        addNavEdge(`m${f - 1}-e-stair`, `m${f}-e-stair`, 'stair', 6);
+      }
+    }
+    addNavNode('m1-ent-node', -16.0, 1, 20.4, 'main', 'entrance', '本館 正面玄関');
+    addNavEdge('m1-ent-node', 'm1-w-stair', 'walk');
+
+    for (let f = 1; f <= 3; f++) {
+      addNavNode(`s${f}-w-stair`, -21.5, f, -9.2, 'special', 'stair', `特別教室棟 ${f}F 西階段`);
+      addNavNode(`s${f}-mid`, -2.0, f, -9.2, 'special', 'corridor', `特別教室棟 ${f}F 廊下`);
+      addNavNode(`s${f}-e-stair`, 13.0, f, -9.2, 'special', 'stair', `特別教室棟 ${f}F 東階段`);
+      addNavNode(`s${f}-e-end`, 18.0, f, -9.2, 'special', 'corridor', `特別教室棟 ${f}F 東端`);
+      addNavEdge(`s${f}-w-stair`, `s${f}-mid`, 'walk');
+      addNavEdge(`s${f}-mid`, `s${f}-e-stair`, 'walk');
+      addNavEdge(`s${f}-e-stair`, `s${f}-e-end`, 'walk');
+      if (f > 1) {
+        addNavEdge(`s${f - 1}-w-stair`, `s${f}-w-stair`, 'stair', 6);
+        addNavEdge(`s${f - 1}-e-stair`, `s${f}-e-stair`, 'stair', 6);
+      }
+    }
+
+    addNavNode('w1-mid', -22.7, 1, 1.0, 'connector', 'bridge', '西側ピロティ通路 (1F)');
+    addNavEdge('m1-w-stair', 'w1-mid', 'bridge');
+    addNavEdge('w1-mid', 's1-w-stair', 'bridge');
+    addNavNode('w2-mid', -22.7, 2, 1.0, 'connector', 'bridge', '西側渡り廊下 (2F)');
+    addNavEdge('m2-w-stair', 'w2-mid', 'bridge');
+    addNavEdge('w2-mid', 's2-w-stair', 'bridge');
+    addNavNode('c1-mid', 13.0, 1, 1.5, 'connector', 'bridge', '連絡棟 1F（生徒昇降口・玄関ホール）');
+    addNavEdge('m1-e-stair', 'c1-mid', 'bridge');
+    addNavEdge('c1-mid', 's1-e-stair', 'bridge');
+    addNavNode('c2-mid', 11.4, 2, 1.0, 'connector', 'bridge', '連絡棟 2F');
+    addNavEdge('m2-e-stair', 'c2-mid', 'bridge');
+    addNavEdge('c2-mid', 's2-e-stair', 'bridge');
+    addNavNode('c3-mid', 13.2, 3, 1.0, 'connector', 'bridge', '3F 屋上の渡り廊下');
+    addNavEdge('m3-e-stair', 'c3-mid', 'bridge');
+    addNavEdge('c3-mid', 's3-e-stair', 'bridge');
+
+    // メディアセンター (1F-3F 平面図準拠: 北西閉鎖ドア・北西階段は除外、多目的ホールは南出口→東側通路→南階段)
+    addNavNode('mc1-hall-exit', 37.0, 1, 4.6, 'media', 'door', '多目的ホール南出口（中庭東側）');
+    addNavNode('mc1-e-corr', 37.0, 1, 10.5, 'media', 'corridor', 'メディアセンター 1F 東側通路');
+    addNavNode('mc1-s-hall', 35.8, 1, 16.6, 'media', 'corridor', 'メディアセンター 1F 南ホール');
+    addNavNode('mc1-w-foyer', 28.2, 1, 15.5, 'media', 'corridor', '展示ホール・湯茶室前');
+    addNavNode('mc1-ent-node', 32.6, 1, 20.5, 'media', 'entrance', 'メディアセンター 1F 玄関');
+    addNavNode('mc1-s-stair', 36.5, 1, 20.0, 'media', 'stair', 'メディアセンター 1F 南階段');
+    addNavNode('mc1-ev', 37.8, 1, 15.0, 'media', 'ev', 'メディアセンター 1F エレベーター');
+    addNavEdge('mc1-hall-exit', 'mc1-e-corr', 'walk');
+    addNavEdge('mc1-e-corr', 'mc1-s-hall', 'walk');
+    addNavEdge('mc1-e-corr', 'mc1-ev', 'walk');
+    addNavEdge('mc1-s-hall', 'mc1-ev', 'walk');
+    addNavEdge('mc1-s-hall', 'mc1-w-foyer', 'walk');
+    addNavEdge('mc1-s-hall', 'mc1-ent-node', 'walk');
+    addNavEdge('mc1-s-hall', 'mc1-s-stair', 'walk');
+
+    addNavNode('mc2-s-stair', 36.5, 2, 20.0, 'media', 'stair', 'メディアセンター 2F 南階段');
+    addNavNode('mc2-s-hall', 35.8, 2, 16.0, 'media', 'corridor', 'メディアセンター 2F 南ホール');
+    addNavNode('mc2-sw-door', 26.2, 2, 16.0, 'media', 'corridor', 'メディアセンター 2F 本館連絡通路口');
+    addNavNode('mc2-ev', 37.8, 2, 15.0, 'media', 'ev', 'メディアセンター 2F エレベーター');
+    addNavNode('mc2-e-corr', 37.2, 2, 9.0, 'media', 'corridor', 'メディアセンター 2F 東側通路');
+    addNavNode('mc2-lib', 35.0, 2, 2.0, 'media', 'corridor', '授業研究室（図書室）');
+    addNavNode('mc2-lib-w', 29.2, 2, 2.5, 'media', 'corridor', '図書室西側（書庫入口）');
+    addNavEdge('mc2-s-stair', 'mc2-s-hall', 'walk');
+    addNavEdge('mc2-s-hall', 'mc2-sw-door', 'walk');
+    addNavEdge('mc2-sw-door', 'm2-sky', 'bridge');
+    addNavEdge('mc2-s-hall', 'mc2-ev', 'walk');
+    addNavEdge('mc2-s-hall', 'mc2-e-corr', 'walk');
+    addNavEdge('mc2-e-corr', 'mc2-lib', 'walk');
+    addNavEdge('mc2-lib', 'mc2-lib-w', 'walk');
+
+    addNavNode('mc3-s-stair', 36.5, 3, 20.0, 'media', 'stair', 'メディアセンター 3F 南階段');
+    addNavNode('mc3-hall', 35.8, 3, 16.0, 'media', 'corridor', 'メディアセンター 3F ホール');
+    addNavNode('mc3-sw-door', 26.2, 3, 16.0, 'media', 'corridor', 'メディアセンター 3F 本館連絡通路口');
+    addNavNode('mc3-pc-door', 29.8, 3, 13.8, 'media', 'corridor', 'コンピュータ教室・準備室入口');
+    addNavNode('mc3-mp-door', 37.4, 3, 13.6, 'media', 'corridor', 'MPルーム入口');
+    addNavNode('mc3-ev', 37.8, 3, 15.0, 'media', 'ev', 'メディアセンター 3F エレベーター');
+    addNavEdge('mc3-s-stair', 'mc3-hall', 'walk');
+    addNavEdge('mc3-hall', 'mc3-sw-door', 'walk');
+    addNavEdge('mc3-sw-door', 'm3-sky', 'bridge');
+    addNavEdge('mc3-hall', 'mc3-pc-door', 'walk');
+    addNavEdge('mc3-hall', 'mc3-mp-door', 'walk');
+    addNavEdge('mc3-hall', 'mc3-ev', 'walk');
+
+    addNavEdge('mc1-s-stair', 'mc2-s-stair', 'stair', 6);
+    addNavEdge('mc2-s-stair', 'mc3-s-stair', 'stair', 5.5);
+    addNavEdge('mc1-ev', 'mc2-ev', 'ev', 3);
+    addNavEdge('mc2-ev', 'mc3-ev', 'ev', 3);
+
+    addNavNode('out-rotary', -30.4, 1, 34.0, 'campus', 'outdoor', '正面ロータリー');
+    addNavNode('out-south-e', 32.0, 1, 34.0, 'campus', 'outdoor', '庭園前プロムナード');
+    addNavNode('out-east-mid', 32.0, 1, -14.0, 'campus', 'outdoor', '東側屋外通路');
+    addNavNode('out-east-n1', 35.0, 1, -50.0, 'campus', 'outdoor', 'バレーコート・格技室前');
+    addNavNode('out-east-n2', 30.0, 1, -84.0, 'campus', 'outdoor', '体育館・テニスコート前');
+    addNavNode('out-west', -62.0, 1, 26.0, 'campus', 'outdoor', '運動場入口');
+    addNavEdge('m1-ent-node', 'out-rotary', 'outdoor');
+    addNavEdge('out-rotary', 'out-south-e', 'outdoor', 2);
+    addNavEdge('out-south-e', 'mc1-ent-node', 'outdoor');
+    addNavEdge('out-rotary', 'out-west', 'outdoor');
+    addNavEdge('out-south-e', 'out-east-mid', 'outdoor', 3);
+    addNavEdge('s1-e-end', 'out-east-mid', 'outdoor');
+    addNavEdge('c1-mid', 'out-east-mid', 'outdoor', 4);
+    addNavEdge('out-east-mid', 'out-east-n1', 'outdoor');
+    addNavEdge('out-east-n1', 'out-east-n2', 'outdoor');
+
+    function findNearestNavNode(r) {
+      if (r.id === 'm1-entrance') return 'm1-ent-node';
+      if (r.id === 'mc1-ent') return 'mc1-ent-node';
+      if (r.id === 'mc1-hall') return 'mc1-hall-exit';
+      if (r.id === 'mc1-speaker' || r.id === 'mc1-elec') return 'mc1-e-corr';
+      if (r.id === 'mc1-exhibit' || r.id === 'mc1-tea' || r.id === 'mc1-storage') return 'mc1-w-foyer';
+      if (r.id === 'mc1-wcf' || r.id === 'mc1-ev') return 'mc1-s-hall';
+      if (r.id === 'mc1-wcm' || r.id === 'mc1-wcbf') return 'mc1-s-stair';
+      if (r.id === 'mc2-library' || r.id === 'mc2-terrace') return 'mc2-lib';
+      if (r.id === 'mc2-stacks') return 'mc2-lib-w';
+      if (r.id === 'mc2-research') return 'mc2-e-corr';
+      if (r.id === 'mc2-edit' || r.id === 'mc2-ev') return 'mc2-s-hall';
+      if (r.id === 'mc2-wc') return 'mc2-s-stair';
+      if (r.id === 'mc3-pc' || r.id === 'mc3-ll') return 'mc3-pc-door';
+      if (r.id === 'mc3-mp' || r.id === 'mc3-roof') return 'mc3-mp-door';
+      if (r.id === 'mc3-hall' || r.id === 'mc3-math' || r.id === 'mc3-ev') return 'mc3-hall';
+      if (r.id === 'mc3-wc') return 'mc3-s-stair';
+      if (r.id === 'c1-shoe' || r.id === 'c1-hall') return 'c1-mid';
+      if (r.id === 'w2-walkway') return 'w2-mid';
+      if (r.id === 'c3-walkway') return 'c3-mid';
+      if (r.id === 'ext-dome') return 's3-w-stair';
+      if (r.id === 'ext-courtyard') return 'c1-mid';
+      if (r.id === 'ext-rotary') return 'out-rotary';
+      if (r.id === 'ext-garden') return 'out-south-e';
+      if (r.id === 'ext-ground') return 'out-west';
+      if (r.id === 'ext-volley' || r.id === 'ext-dojo' || r.id === 'ext-training') return 'out-east-n1';
+      if (r.id === 'ext-gym' || r.id === 'ext-tennis') return 'out-east-n2';
+      const cx = (r.x1 + r.x2) * 0.5, cz = (r.z1 + r.z2) * 0.5;
+      const targetF = r.floor === 'all' ? 1 : r.floor;
+      let bestId = null, bestD = Infinity;
+      navNodes.forEach((n) => {
+        if (n.floor !== targetF || n.kind === 'ev') return;
+        if (r.bldg !== 'campus' && n.bldg !== r.bldg) return;
+        const d = Math.hypot(n.x - cx, n.z - cz);
+        if (d < bestD) { bestD = d; bestId = n.id; }
+      });
+      return bestId;
+    }
+
+    function computeShortestRoute(startRoomId, endRoomId, allowElevator = false) {
+      const startR = ROOM_DATA.find((x) => x.id === startRoomId);
+      const endR = ROOM_DATA.find((x) => x.id === endRoomId);
+      if (!startR || !endR) return null;
+      const startNodeId = findNearestNavNode(startR), endNodeId = findNearestNavNode(endR);
+      if (!startNodeId || !endNodeId) return null;
+
+      const dist = new Map(), prev = new Map(), visited = new Set();
+      navNodes.forEach((_, k) => dist.set(k, Infinity));
+      dist.set(startNodeId, 0);
+      while (visited.size < navNodes.size) {
+        let u = null, best = Infinity;
+        dist.forEach((d, k) => { if (!visited.has(k) && d < best) { best = d; u = k; } });
+        if (!u || best === Infinity) break;
+        visited.add(u);
+        if (u === endNodeId) break;
+        (navAdj.get(u) || []).forEach((e) => {
+          if (e.kind === 'ev' && !allowElevator) return;
+          const alt = best + e.cost;
+          if (alt < dist.get(e.to)) { dist.set(e.to, alt); prev.set(e.to, { from: u, kind: e.kind }); }
+        });
+      }
+
+      const nodeIds = [];
+      let cur = endNodeId;
+      while (cur) { nodeIds.unshift(cur); const p = prev.get(cur); if (!p) break; cur = p.from; }
+      if (nodeIds[0] !== startNodeId) return null;
+
+      const sC = getRoomCenter(startR), eC = getRoomCenter(endR);
+      const points = [];
+      const pushPt = (v) => {
+        if (points.length === 0 || points[points.length - 1].distanceTo(v) > 0.6) points.push(v);
+      };
+      pushPt(new THREE.Vector3(sC.x, startR.floor === 'all' ? 1.1 : (startR.floor - 1) * FLOOR_H + SLAB_H + 0.95, sC.z));
+      nodeIds.forEach((nid) => { const n = navNodes.get(nid); pushPt(new THREE.Vector3(n.x, n.y, n.z)); });
+      pushPt(new THREE.Vector3(eC.x, endR.floor === 'all' ? (endR.id === 'ext-dome' ? 12.2 : 1.1) : (endR.floor - 1) * FLOOR_H + SLAB_H + 0.95, eC.z));
+
+      let totalMeters = 0;
+      const cumLen = [0];
+      for (let i = 1; i < points.length; i++) {
+        totalMeters += points[i].distanceTo(points[i - 1]);
+        cumLen.push(totalMeters);
+      }
+
+      const steps = [];
+      const fText = (r) => r.floor === 'all' ? BLDG_NAMES[r.bldg] : `${BLDG_NAMES[r.bldg]} ${r.floor}F`;
+      steps.push({ icon: '🟢', text: `出発：${startR.name}（${fText(startR)}）`, floor: startR.floor === 'all' ? 1 : startR.floor, pos: points[0] });
+      let floorChanges = 0;
+      for (let i = 1; i < nodeIds.length; i++) {
+        const a = navNodes.get(nodeIds[i - 1]), b = navNodes.get(nodeIds[i]);
+        const edge = (navAdj.get(a.id) || []).find((e) => e.to === b.id);
+        const kind = edge ? edge.kind : 'walk';
+        if (a.id === 'mc1-hall-exit' && b.id === 'mc1-e-corr') {
+          steps.push({ icon: '🚪', text: '多目的ホールの南出口（中庭東側）から東側通路へ進む', floor: 1, pos: new THREE.Vector3(a.x, a.y, a.z) });
+        } else if (a.id === 'mc1-e-corr' && b.id === 'mc1-hall-exit') {
+          steps.push({ icon: '🚪', text: '東側通路から南入口（中庭東側）を通って多目的ホールへ', floor: 1, pos: new THREE.Vector3(b.x, b.y, b.z) });
+        } else if (b.floor !== a.floor) {
+          floorChanges++;
+          const dir = b.floor > a.floor ? '上がる' : '下りる';
+          const via = kind === 'ev' ? 'エレベーターで' : (b.bldg === 'media' ? '南階段で' : '階段で');
+          const prevStep = steps[steps.length - 1];
+          if (prevStep && prevStep.mergeKey === `v-${a.bldg}-${kind}-${dir}`) {
+            prevStep.text = `${BLDG_NAMES[b.bldg]}の${via} ${b.floor}F へ${dir}`;
+            prevStep.floor = b.floor;
+            prevStep.pos = new THREE.Vector3(b.x, b.y, b.z);
+          } else {
+            steps.push({ icon: kind === 'ev' ? '🛗' : '🪜', text: `${BLDG_NAMES[b.bldg]}の${via} ${b.floor}F へ${dir}`, floor: b.floor, pos: new THREE.Vector3(b.x, b.y, b.z), mergeKey: `v-${a.bldg}-${kind}-${dir}` });
+          }
+        } else if (kind === 'bridge' && b.bldg !== a.bldg) {
+          let bridgeDesc;
+          if (a.bldg === 'media' || b.bldg === 'media') {
+            bridgeDesc = `${b.floor}F 連絡通路を渡って${BLDG_NAMES[b.bldg]}へ`;
+          } else if (b.id === 'w1-mid') {
+            bridgeDesc = '1F 西側ピロティ通路へ進む';
+          } else if (a.id === 'w1-mid') {
+            bridgeDesc = `西側ピロティ通路を通って${BLDG_NAMES[b.bldg]} 1F へ`;
+          } else if (b.id === 'w2-mid') {
+            bridgeDesc = '2F 西側渡り廊下へ進む';
+          } else if (a.id === 'w2-mid') {
+            bridgeDesc = `西側渡り廊下を渡って${BLDG_NAMES[b.bldg]} 2F へ`;
+          } else if (b.id === 'c3-mid') {
+            bridgeDesc = '3F 屋上の渡り廊下へ進む';
+          } else if (a.id === 'c3-mid') {
+            bridgeDesc = `屋上の渡り廊下を渡って${BLDG_NAMES[b.bldg]} 3F へ`;
+          } else {
+            bridgeDesc = `${b.bldg === 'connector' ? '連絡棟' : BLDG_NAMES[b.bldg]}（${b.floor}F）へ進む`;
+          }
+          steps.push({ icon: '🌉', text: bridgeDesc, floor: b.floor, pos: new THREE.Vector3(b.x, b.y, b.z) });
+        } else if (kind === 'outdoor' && b.bldg === 'campus' && a.bldg !== 'campus') {
+          steps.push({ icon: '🚶', text: `屋外通路（${b.label}）へ出る`, floor: 1, pos: new THREE.Vector3(b.x, b.y, b.z) });
+        } else if (b.bldg !== a.bldg && b.bldg !== 'campus') {
+          steps.push({ icon: '🚶', text: `${BLDG_NAMES[b.bldg]} ${b.floor}F へ入る`, floor: b.floor, pos: new THREE.Vector3(b.x, b.y, b.z) });
+        } else if (i === Math.floor(nodeIds.length / 2) && steps.length < 3) {
+          steps.push({ icon: '🚶', text: `${b.label}を通過`, floor: b.floor, pos: new THREE.Vector3(b.x, b.y, b.z) });
+        }
+      }
+      if (endR.id === 'ext-dome') steps.push({ icon: '🪜', text: '特別教室棟 3F 西階段から屋上の天文台へ上がる', floor: 3, pos: points[points.length - 1] });
+      steps.push({ icon: '🏁', text: `到着：${endR.name}（${fText(endR)}）`, floor: endR.floor === 'all' ? 'all' : endR.floor, pos: points[points.length - 1] });
+      return { startRoom: startR, endRoom: endR, points, cumLen, totalMeters: Math.round(totalMeters), estMin: Math.max(1, Math.round(totalMeters / 68 + floorChanges * 0.28)), steps };
+    }
+
+    function buildThreeRouteMeshes(route) {
+      while (routeGroup.children.length > 0) routeGroup.remove(routeGroup.children[0]);
+      if (!route || route.points.length < 2) { walkerMesh.visible = false; return; }
+      const tubeMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, emissive: 0x1d4ed8, emissiveIntensity: 0.35, roughness: 0.35 });
+      const nodeMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, emissive: 0x1d4ed8, emissiveIntensity: 0.3 });
+      const up = new THREE.Vector3(0, 1, 0);
+
+      for (let i = 0; i < route.points.length - 1; i++) {
+        const a = route.points[i], b = route.points[i + 1];
+        const dir = new THREE.Vector3().subVectors(b, a);
+        const len = dir.length();
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, len, 10), tubeMat);
+        cyl.position.copy(a).add(b).multiplyScalar(0.5);
+        cyl.quaternion.setFromUnitVectors(up, dir.normalize());
+        routeGroup.add(cyl);
+
+        const joint = new THREE.Mesh(new THREE.SphereGeometry(i === 0 ? 0.56 : 0.42, 12, 10), i === 0 ? new THREE.MeshStandardMaterial({ color: 0x16a34a, emissive: 0x15803d }) : nodeMat);
+        joint.position.copy(a);
+        routeGroup.add(joint);
+      }
+      const goalOrb = new THREE.Mesh(new THREE.SphereGeometry(0.72, 14, 12), new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0x991b1b }));
+      goalOrb.position.copy(route.points[route.points.length - 1]);
+      routeGroup.add(goalOrb);
+      walkerMesh.visible = true;
+    }
+
+    function sampleRoutePos(route, distVal) {
+      const cl = route.cumLen;
+      for (let i = 1; i < cl.length; i++) {
+        if (distVal <= cl[i] || i === cl.length - 1) {
+          const t = Math.max(0, Math.min(1, (distVal - cl[i - 1]) / Math.max(0.001, cl[i] - cl[i - 1])));
+          return new THREE.Vector3().lerpVectors(route.points[i - 1], route.points[i], t);
+        }
+      }
+      return route.points[0].clone();
+    }
+
+
+    // ResizeObserver for seamless iframe & responsive mobile resizing
+    function handleResize() {
+      const w = Math.max(1, container.clientWidth || window.innerWidth);
+      const h = Math.max(1, container.clientHeight || window.innerHeight);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+    window.addEventListener('resize', handleResize);
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(handleResize).observe(container);
+    }
+
+    // =========================================================================
+    // 15. ANIMATION LOOP
+    // =========================================================================
+    let lastNow = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.1, (now - lastNow) / 1000);
+      lastNow = now;
+
+      // Smooth time-of-day interpolation
+      if (Math.abs(targetTimeT - currentTimeT) > 0.0008) {
+        currentTimeT += (targetTimeT - currentTimeT) * Math.min(1, dt * 4.5);
+        if (Math.abs(targetTimeT - currentTimeT) <= 0.0008) currentTimeT = targetTimeT;
+        applyTimeLighting(currentTimeT);
+      }
+
+      // Gentle evening pulse on Observatory Dome halo & light
+      if (currentDomeGlow > 0.05) {
+        const pulse = 0.85 + 0.15 * Math.sin(now * 0.0028);
+        observatoryGlowLight.intensity = currentDomeGlow * 3.4 * pulse;
+        observatoryHaloMat.opacity = currentDomeGlow * 0.22 * pulse;
+        const rScale = 0.96 + 0.08 * Math.sin(now * 0.0022);
+        observatoryRing.scale.set(rScale, rScale, 1);
+      }
+
+      // Animate Bousai evacuation route flow & shelter rings
+      if (bousaiGroup.visible) {
+        const pScale = 0.97 + 0.05 * Math.sin(now * 0.003);
+        bousaiItemObjects.forEach((grp) => {
+          if (!grp.visible) return;
+          grp.children.forEach((ch) => {
+            if (ch.userData.pulseRing) ch.scale.set(pScale, pScale, 1);
+            if (ch.userData.pulseOrb) ch.scale.setScalar(0.92 + 0.12 * Math.sin(now * 0.005));
+          });
+        });
+        bousaiWalkers.forEach((wObj) => {
+          if (!wObj.group.visible || wObj.total <= 0) return;
+          const prog = ((now * 0.00018 + wObj.phaseOffset) % 1) * wObj.total;
+          for (let i = 1; i < wObj.cumLen.length; i++) {
+            if (prog <= wObj.cumLen[i] || i === wObj.cumLen.length - 1) {
+              const segT = Math.max(0, Math.min(1, (prog - wObj.cumLen[i - 1]) / Math.max(0.001, wObj.cumLen[i] - wObj.cumLen[i - 1])));
+              wObj.mesh.position.lerpVectors(wObj.pts[i - 1], wObj.pts[i], segT);
+              wObj.mesh.position.y += 0.35;
+              break;
+            }
+          }
+        });
+      }
+
+      if (activeRoute && walkerMesh.visible) {
+        const dVal = routePlayback
+          ? Math.min(1, (now - routePlayback.startTime) / routePlayback.duration) * activeRoute.totalMeters
+          : ((now * 0.014) % Math.max(1, activeRoute.totalMeters));
+        const wp = sampleRoutePos(activeRoute, dVal);
+        walkerMesh.position.set(wp.x, wp.y + 0.65, wp.z);
+        if (routePlayback) {
+          controls.target.lerp(new THREE.Vector3(wp.x + 2, wp.y, wp.z), 0.12);
+          camera.position.lerp(new THREE.Vector3(wp.x - 12, wp.y + 24, wp.z + 24), 0.08);
+          if (now - routePlayback.startTime >= routePlayback.duration) {
+            if (typeof stopRoutePlaybackHook === 'function') stopRoutePlaybackHook();
+          }
+        }
+      }
+
+      if (camAnim) {
+        const t = Math.min(1, (now - camAnim.startTime) / camAnim.duration);
+        const ease = 1 - Math.pow(1 - t, 3);
+        controls.target.lerpVectors(camAnim.fromTarget, camAnim.toTarget, ease);
+        camera.position.lerpVectors(camAnim.fromCam, camAnim.toCam, ease);
+        if (t >= 1) camAnim = null;
+      }
+
+      controls.update();
+
+      if (highlightGroup.visible) {
+        highlightBoxMat.opacity = 0.22 + 0.16 * Math.sin(now * 0.006);
+      }
+
+      if (compassDial) {
+        const dx = camera.position.x - controls.target.x;
+        const dz = camera.position.z - controls.target.z;
+        const azimRad = Math.atan2(dx, dz);
+        compassDial.style.transform = `rotate(${(azimRad * 180 / Math.PI).toFixed(1)}deg)`;
+      }
+
+      renderer.render(scene, camera);
+      updateLabelsProjection();
+    }
+
+    let stopRoutePlaybackHook = null;
+
+    // Initial state
+    applyTimeLighting(0.0);
+    applyFloorState();
+    requestAnimationFrame(animate);
+
+    return {
+      ROOM_DATA,
+      BLDG_NAMES,
+      CATEGORY_COLORS,
+      DEFAULT_BIRD_TARGET,
+      DEFAULT_BIRD_CAM,
+      setFloor,
+      getCurrentFloor: () => currentFloor,
+      setUpperMode: (mode) => { upperMode = mode; applyFloorState(); },
+      selectRoom,
+      getSelectedRoomId: () => selectedRoomId,
+      animateCameraTo,
+      setViewPreset: (preset) => {
+        if (preset === 'bird') animateCameraTo(DEFAULT_BIRD_TARGET, DEFAULT_BIRD_CAM);
+        else if (preset === 'campus') animateCameraTo([8, 5, 4], [-44, 72, 110]);
+        else if (preset === 'top') animateCameraTo([-54, 0, -2], [-54, 325, 14]);
+        else if (preset === 'ground') { setFloor('all'); animateCameraTo([-134, 0, 27.5], [-134, 182, 31], 680); }
+      },
+      setShowLabels: (on) => { showLabels = !!on; rebuildLabels(); },
+      getShowLabels: () => showLabels,
+      setShowKyokyoRoad: (on) => {
+        showKyokyoRoad = !!on;
+        kyokyoRoadGroup.visible = showKyokyoRoad;
+        rebuildLabels();
+        if (showKyokyoRoad) animateCameraTo([-28, 2, 86], [-192, 182, 336], 760);
+        else if (controls.target.z > 55) animateCameraTo(DEFAULT_BIRD_TARGET, DEFAULT_BIRD_CAM, 680);
+      },
+      getShowKyokyoRoad: () => showKyokyoRoad,
+      setMeasureMode: (on) => {
+        measureActive = !!on;
+        document.body.classList.toggle('measure-active', measureActive);
+        groundGridGroup.visible = measureActive && showGroundGrid;
+        if (!measureActive) {
+          measurePoints.length = 0;
+          rebuildMeasureVisuals();
+        }
+      },
+      isMeasureActive: () => measureActive,
+      setMeasureGrid: (on) => {
+        showGroundGrid = !!on;
+        groundGridGroup.visible = measureActive && showGroundGrid;
+      },
+      isMeasureGridOn: () => showGroundGrid,
+      undoMeasure: () => { if (measurePoints.length > 0) { measurePoints.pop(); rebuildMeasureVisuals(); } },
+      clearMeasure: () => { measurePoints.length = 0; rebuildMeasureVisuals(); },
+      setTimeProgress,
+      getTimeProgress: () => currentTimeT,
+      setOverlayPins,
+      setActivePinId,
+      buildBousai3D,
+      setBousaiVisible,
+      setBousaiFilter,
+      // Route navigation bindings
+      computeShortestRoute,
+      startRoute: (startId, endId, useEv) => {
+        routePlayback = null;
+        const route = computeShortestRoute(startId, endId, !!useEv);
+        if (!route) return null;
+        activeRoute = route;
+        routeXray = true;
+        buildThreeRouteMeshes(route);
+        selectRoom(route.endRoom.id, false);
+        const _ic = document.getElementById('info-card');
+        if (_ic) _ic.classList.remove('visible');
+        currentFloor = route.endRoom.floor === 'all' ? 'all' : route.endRoom.floor;
+        applyFloorState();
+        // Focus route overview
+        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, avgY = 0;
+        route.points.forEach((p) => { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); avgY += p.y; });
+        avgY /= route.points.length;
+        const cx = (minX + maxX) * 0.5, cz = (minZ + maxZ) * 0.5;
+        const dist = Math.min(130, Math.max(26, maxX - minX, maxZ - minZ) * 1.45 + 24);
+        animateCameraTo([cx, avgY, cz], [cx - dist * 0.42, avgY + dist * 0.85, cz + dist * 0.92], 700);
+        return route;
+      },
+      clearRoute: () => {
+        routePlayback = null;
+        activeRoute = null;
+        routeXray = false;
+        buildThreeRouteMeshes(null);
+        applyFloorState();
+      },
+      toggleRouteXray: () => {
+        if (!activeRoute) return false;
+        routeXray = !routeXray;
+        applyFloorState();
+        return routeXray;
+      },
+      toggleRoutePlayback: (onStopCb) => {
+        if (!activeRoute) return false;
+        if (routePlayback) {
+          routePlayback = null;
+          if (onStopCb) onStopCb();
+          return false;
+        }
+        stopRoutePlaybackHook = () => {
+          routePlayback = null;
+          if (onStopCb) onStopCb();
+        };
+        routeXray = true;
+        applyFloorState();
+        routePlayback = { startTime: performance.now(), duration: Math.max(5500, activeRoute.totalMeters * 85) };
+        return true;
+      },
+      focusRouteStep: (step) => {
+        routePlayback = null;
+        routeXray = false;
+        currentFloor = step.floor;
+        applyFloorState();
+        animateCameraTo([step.pos.x + 2, step.pos.y, step.pos.z], [step.pos.x - 14, step.pos.y + 32, step.pos.z + 32], 620);
+      },
+      registerUIHooks: ({ onRenderRoomList, onFloorChange } = {}) => {
+        renderRoomListHook = onRenderRoomList || null;
+        updateFloorButtonsHook = onFloorChange || null;
+      }
+    };
+}
