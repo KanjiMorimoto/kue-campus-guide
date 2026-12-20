@@ -10,7 +10,9 @@ import { createCampusMap } from './campus-scene.js';
 import { PamphletPdfViewer } from './pdf-viewer.js';
 
 const urlParams = new URLSearchParams(window.location.search);
-const isBousaiMode = urlParams.get('mode') === 'bousai';
+const modeParam = urlParams.get('mode');
+const isBousaiMode = modeParam === 'bousai';
+const isStaffMode = modeParam === 'staff';
 
 // Crisp minimal inline SVG icons for 3D-projected map pins
 const PIN_ICONS = {
@@ -40,7 +42,7 @@ const campus = createCampusMap({
   pinsLayer: document.getElementById('pins-layer'),
   compassDial: document.getElementById('compass-dial'),
   onTimeChange: (t) => {
-    if (!isBousaiMode) {
+    if (!isBousaiMode && !isStaffMode) {
       document.body.classList.toggle('theme-evening', t >= 0.72);
     }
   }
@@ -348,36 +350,57 @@ document.querySelectorAll('[data-upper]').forEach((btn) => {
   });
 });
 
-// View Presets & Compass
-function setActiveViewBtn(id) {
-  ['btn-view-bird', 'btn-view-campus', 'btn-view-top'].forEach((bid) => {
-    document.getElementById(bid)?.classList.toggle('active', bid === id);
+// View Presets & Compass (synced across Tools Drawer & Staff Toolbar)
+function setActiveViewBtn(preset) {
+  document.querySelectorAll('.view-preset-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.view === preset);
   });
 }
-document.getElementById('btn-view-bird').addEventListener('click', () => { setActiveViewBtn('btn-view-bird'); campus.setViewPreset('bird'); });
-document.getElementById('btn-view-campus').addEventListener('click', () => { setActiveViewBtn('btn-view-campus'); campus.setViewPreset('campus'); });
-document.getElementById('btn-view-top').addEventListener('click', () => { setActiveViewBtn('btn-view-top'); campus.setViewPreset('top'); });
-document.getElementById('compass-btn').addEventListener('click', () => { setActiveViewBtn('btn-view-bird'); campus.setViewPreset('bird'); });
-
-// Labels & Kyokyo Road Toggles
-const labelToggleBtn = document.getElementById('btn-toggle-labels');
-labelToggleBtn.addEventListener('click', () => {
-  const next = !campus.getShowLabels();
-  campus.setShowLabels(next);
-  labelToggleBtn.textContent = next ? '建物ラベル: ON' : '建物ラベル: OFF';
-  labelToggleBtn.classList.toggle('active', next);
+document.querySelectorAll('.view-preset-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const preset = btn.dataset.view;
+    setActiveViewBtn(preset);
+    campus.setViewPreset(preset);
+  });
 });
+document.getElementById('compass-btn').addEventListener('click', () => {
+  setActiveViewBtn('bird');
+  campus.setViewPreset('bird');
+});
+
+// Labels & Kyokyo Road Toggles (synced across Tools Drawer & Staff Toolbar)
+const labelToggleBtn = document.getElementById('btn-toggle-labels');
+const staffLabelToggleBtn = document.getElementById('staff-btn-labels');
+function syncLabelsUI(on) {
+  campus.setShowLabels(on);
+  labelToggleBtn.textContent = on ? '建物ラベル: ON' : '建物ラベル: OFF';
+  labelToggleBtn.classList.toggle('active', on);
+  if (staffLabelToggleBtn) {
+    staffLabelToggleBtn.textContent = on ? 'ラベル: ON' : 'ラベル: OFF';
+    staffLabelToggleBtn.classList.toggle('active', on);
+  }
+}
+labelToggleBtn.addEventListener('click', () => syncLabelsUI(!campus.getShowLabels()));
+staffLabelToggleBtn?.addEventListener('click', () => syncLabelsUI(!campus.getShowLabels()));
 
 const kyokyoToggleBtn = document.getElementById('btn-toggle-kyokyo');
-kyokyoToggleBtn.addEventListener('click', () => {
-  const next = !campus.getShowKyokyoRoad();
-  campus.setShowKyokyoRoad(next);
-  kyokyoToggleBtn.textContent = next ? '京教ロード: ON' : '京教ロード: OFF';
-  kyokyoToggleBtn.classList.toggle('active', next);
-});
+const staffKyokyoToggleBtn = document.getElementById('staff-btn-kyokyo');
+function syncKyokyoUI(on) {
+  campus.setShowKyokyoRoad(on);
+  kyokyoToggleBtn.textContent = on ? '京教ロード: ON' : '京教ロード: OFF';
+  kyokyoToggleBtn.classList.toggle('active', on);
+  if (staffKyokyoToggleBtn) {
+    staffKyokyoToggleBtn.textContent = on ? '京教ロード: ON' : '京教ロード: OFF';
+    staffKyokyoToggleBtn.classList.toggle('active', on);
+  }
+}
+kyokyoToggleBtn.addEventListener('click', () => syncKyokyoUI(!campus.getShowKyokyoRoad()));
+staffKyokyoToggleBtn?.addEventListener('click', () => syncKyokyoUI(!campus.getShowKyokyoRoad()));
 
-// Distance Measurement Controls
+// Distance Measurement Controls (synced across Tools Drawer & Staff Toolbar)
 const measureToggleBtn = document.getElementById('btn-toggle-measure');
+const staffMeasureToggleBtn = document.getElementById('staff-btn-measure');
+const staffMeasureResetBtn = document.getElementById('staff-btn-measure-reset');
 const measurePanelEl = document.getElementById('measure-panel');
 const measureGridBtn = document.getElementById('btn-measure-grid');
 
@@ -386,10 +409,16 @@ function syncMeasureUI(on) {
   measurePanelEl.classList.toggle('visible', on);
   measureToggleBtn.classList.toggle('measure-on', on);
   measureToggleBtn.textContent = on ? '距離測定モード: ON（終了する）' : '距離測定モード（実寸 1:1）';
+  if (staffMeasureToggleBtn) {
+    staffMeasureToggleBtn.classList.toggle('measure-on', on);
+    staffMeasureToggleBtn.textContent = on ? '距離測定: ON' : '距離測定: OFF';
+  }
   if (on) setToolsDrawerOpen(false);
 }
 
 measureToggleBtn.addEventListener('click', () => syncMeasureUI(!campus.isMeasureActive()));
+staffMeasureToggleBtn?.addEventListener('click', () => syncMeasureUI(!campus.isMeasureActive()));
+staffMeasureResetBtn?.addEventListener('click', () => campus.clearMeasure());
 document.getElementById('btn-measure-close').addEventListener('click', () => syncMeasureUI(false));
 document.getElementById('btn-measure-ground').addEventListener('click', () => campus.setViewPreset('ground'));
 measureGridBtn.addEventListener('click', () => {
@@ -617,18 +646,26 @@ renderRoomList();
 async function bootstrap() {
   const brandSubEl = document.getElementById('brand-sub');
   const drawerModeLabel = document.getElementById('drawer-mode-label');
-  const modeSwitchLink = document.getElementById('mode-switch-link');
+  const currentModeKey = isBousaiMode ? 'bousai' : (isStaffMode ? 'staff' : 'normal');
 
-  if (isBousaiMode) {
+  document.querySelectorAll('.mode-switch-link').forEach((link) => {
+    link.classList.toggle('is-current', link.dataset.modeLink === currentModeKey);
+  });
+
+  if (isStaffMode) {
+    document.body.classList.add('mode-staff');
+    document.title = '京都教育大学附属高等学校 3D校内マップ（実務・測定モード）';
+    brandSubEl.textContent = 'Staff & Measurement Mode';
+    drawerModeLabel.textContent = '実務・測定モード';
+    campus.setOverlayPins([], null);
+    campus.setBousaiVisible(false);
+    campus.setStaffDaylightMode();
+  } else if (isBousaiMode) {
     document.body.classList.add('mode-bousai');
     document.title = '京都教育大学附属高等学校 防災・避難マップ';
     brandSubEl.textContent = '防災・避難マップモード';
-    drawerModeLabel.textContent = '防災・避難マップモード';
-    modeSwitchLink.textContent = '通常（パンフレット）モードへ →';
-    modeSwitchLink.href = './';
-    campus.setShowLabels(false);
-    labelToggleBtn.textContent = '建物ラベル: OFF';
-    labelToggleBtn.classList.remove('active');
+    drawerModeLabel.textContent = '防災モード';
+    syncLabelsUI(false);
 
     try {
       const res = await fetch('./data/bousai.json');
@@ -643,6 +680,7 @@ async function bootstrap() {
       console.error('Failed to load ./data/bousai.json', err);
     }
   } else {
+    drawerModeLabel.textContent = '広報モード';
     try {
       const res = await fetch('./data/spots.json');
       if (res.ok) {

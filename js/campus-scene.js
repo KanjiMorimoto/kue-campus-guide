@@ -2326,6 +2326,36 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       }
     }
 
+    // Bright, flat midday lighting for ?mode=staff (high sun keeps shadows tight so ground/courts stay crystal clear)
+    function setStaffDaylightMode() {
+      currentTimeT = 0.0;
+      targetTimeT = 0.0;
+      skyUniforms.uZenith.value.setHex(0x78b0e6);
+      skyUniforms.uMid.value.setHex(0xbfd8f0);
+      skyUniforms.uHorizon.value.setHex(0xe4edf5);
+      skyUniforms.uSunGlowColor.value.setHex(0xffffff);
+      skyUniforms.uSunGlowStrength.value = 0.10;
+      scene.background.setHex(0xe2ebf3);
+      scene.fog.color.setHex(0xe2ebf3);
+      sunLight.position.set(85, 225, 75);
+      skyUniforms.uSunDir.value.copy(sunLight.position).normalize();
+      sunLight.color.setHex(0xfffdf8);
+      sunLight.intensity = 1.24;
+      hemiLight.color.setHex(0xf0f6ff);
+      hemiLight.groundColor.setHex(0xb4c2b2);
+      hemiLight.intensity = 0.72;
+      ambientLight.color.setHex(0xffffff);
+      ambientLight.intensity = 0.72;
+      fillLight.color.setHex(0xdbeafe);
+      fillLight.intensity = 0.44;
+      renderer.toneMappingExposure = 1.05;
+      currentDomeGlow = 0.0;
+      if (domeCap && domeCap.material) domeCap.material.emissiveIntensity = 0.0;
+      observatoryHalo.visible = false;
+      observatoryRing.visible = false;
+      markShadowDirty();
+    }
+
     // =========================================================================
     // 11C. 3D BOUSAI (DISASTER PREPAREDNESS) LAYER
     // =========================================================================
@@ -3345,6 +3375,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       undoMeasure: () => { if (measurePoints.length > 0) { measurePoints.pop(); rebuildMeasureVisuals(); } },
       clearMeasure: () => { measurePoints.length = 0; rebuildMeasureVisuals(); },
       setTimeProgress,
+      setStaffDaylightMode,
       getTimeProgress: () => currentTimeT,
       setOverlayPins,
       setActivePinId,

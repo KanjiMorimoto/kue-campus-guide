@@ -17,6 +17,7 @@ GitHub Pages でそのまま公開・運用できる、完全静的サイト構�
 ## URLモードの使い分け
 
 - **通常（パンフレット・広報モード）**: `https://<user>.github.io/<repo>/`
+- **教職員・校内実務モード**: `https://<user>.github.io/<repo>/?mode=staff`（昼間固定・距離測定／視点／階層／京教ロード／ラベルを画面下部に常時表示）
 - **防災モード**: `https://<user>.github.io/<repo>/?mode=bousai`
 
 ## 学校公式HPへの `<iframe>` 埋め込み例

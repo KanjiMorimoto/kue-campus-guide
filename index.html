@@ -29,7 +29,10 @@
   <header class="brand-plaque glass">
     <img class="brand-crest" src="./assets/favicon.png" alt="校章" onerror="this.style.display='none'" />
     <div class="brand-text">
-      <h1 class="brand-title">京都教育大学附属高等学校</h1>
+      <div class="brand-title-row">
+        <h1 class="brand-title">京都教育大学附属高等学校</h1>
+        <span id="staff-mode-badge" class="staff-badge">実務・測定モード</span>
+      </div>
       <p id="brand-sub" class="brand-sub">3D Campus Guide</p>
     </div>
   </header>
@@ -83,7 +86,7 @@
     </div>
   </aside>
 
-  <!-- Bottom-Center Main Dock: 3-Phase Time Slider (Normal) OR Bousai Filter Bar (?mode=bousai) -->
+  <!-- Bottom-Center Main Dock: Time Slider (Normal) | Bousai Bar (?mode=bousai) | Staff Toolbar (?mode=staff) -->
   <nav class="bottom-dock" aria-label="メイン操作バー">
     <!-- Normal Mode: 3-Phase Time Slider -->
     <div id="time-bar" class="time-bar glass">
@@ -130,6 +133,33 @@
         <button class="bousai-chip" type="button" data-bousai-filter="storage" style="--chip-color:#8b5cf6;"><span class="bousai-dot"></span>備蓄倉庫</button>
         <button class="bousai-chip" type="button" data-bousai-filter="shelter" style="--chip-color:#10b981;"><span class="bousai-dot"></span>一次避難場所</button>
         <button class="bousai-chip" type="button" data-bousai-filter="route" style="--chip-color:#06b6d4;"><span class="bousai-dot"></span>避難ルート</button>
+      </div>
+    </div>
+
+    <!-- Staff Mode (?mode=staff): Always-Visible One-Click Operational Toolbar -->
+    <div id="staff-bar" class="staff-bar glass" aria-label="実務・測定ツールバー">
+      <div class="staff-group" role="group" aria-label="距離測定">
+        <button id="staff-btn-measure" class="staff-btn staff-btn-measure" type="button">距離測定: OFF</button>
+        <button id="staff-btn-measure-reset" class="staff-btn" type="button" title="測定点をリセット">リセット</button>
+      </div>
+      <span class="staff-sep" aria-hidden="true"></span>
+      <div class="staff-group" role="group" aria-label="視点切替">
+        <button class="staff-btn view-preset-btn active" type="button" data-view="bird">鳥瞰ビュー</button>
+        <button class="staff-btn view-preset-btn" type="button" data-view="campus">校舎ズーム</button>
+        <button class="staff-btn view-preset-btn" type="button" data-view="top">真上（配置図）</button>
+      </div>
+      <span class="staff-sep" aria-hidden="true"></span>
+      <div class="staff-group" role="group" aria-label="階層切替">
+        <button class="staff-btn floor-btn active" type="button" data-floor="all">全体</button>
+        <button class="staff-btn floor-btn" type="button" data-floor="1">1F</button>
+        <button class="staff-btn floor-btn" type="button" data-floor="2">2F</button>
+        <button class="staff-btn floor-btn" type="button" data-floor="3">3F</button>
+        <button class="staff-btn floor-btn" type="button" data-floor="4">4F</button>
+      </div>
+      <span class="staff-sep" aria-hidden="true"></span>
+      <div class="staff-group" role="group" aria-label="表示切替">
+        <button id="staff-btn-kyokyo" class="staff-btn" type="button">京教ロード: OFF</button>
+        <button id="staff-btn-labels" class="staff-btn active" type="button">ラベル: ON</button>
       </div>
     </div>
   </nav>
@@ -228,9 +258,9 @@
       <div class="tool-section">
         <span class="tool-label">カメラ視点切替</span>
         <div class="seg-row">
-          <button id="btn-view-bird" class="tool-btn active" type="button">鳥瞰ビュー</button>
-          <button id="btn-view-campus" class="tool-btn" type="button">校舎ズーム</button>
-          <button id="btn-view-top" class="tool-btn" type="button">真上（配置図）</button>
+          <button id="btn-view-bird" class="tool-btn view-preset-btn active" type="button" data-view="bird">鳥瞰ビュー</button>
+          <button id="btn-view-campus" class="tool-btn view-preset-btn" type="button" data-view="campus">校舎ズーム</button>
+          <button id="btn-view-top" class="tool-btn view-preset-btn" type="button" data-view="top">真上（配置図）</button>
         </div>
       </div>
 
@@ -306,8 +336,12 @@
     </div>
 
     <div class="drawer-footer">
-      <span id="drawer-mode-label">パンフレット広報モード</span>
-      <a id="mode-switch-link" class="mode-switch-link" href="?mode=bousai">防災マップへ切替 →</a>
+      <span id="drawer-mode-label">広報モード</span>
+      <div class="mode-links">
+        <a class="mode-switch-link" data-mode-link="normal" href="./">広報</a>
+        <a class="mode-switch-link" data-mode-link="staff" href="?mode=staff">実務・測定</a>
+        <a class="mode-switch-link" data-mode-link="bousai" href="?mode=bousai">防災</a>
+      </div>
     </div>
   </aside>
 
