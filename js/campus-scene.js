@@ -306,7 +306,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       { id: 'ext-ground', bldg: 'campus', floor: 'all', name: '運動場（グラウンド）', x1: -201.0, x2: -67.0, z1: -26.0, z2: 81.0, yFocus: 1, cat: 'campus', desc: '校舎西側に広がる広大な運動場（約134m × 107m：人工芝78m×107m・サッカー場69m×98m／土56m×107m）。' },
       { id: 'ext-dome', bldg: 'campus', floor: 'all', name: '天体観測ドーム（天文台）', x1: -25.8, x2: -18.6, z1: -24.0, z2: -17.0, yFocus: 12.5, cat: 'science', desc: '特別教室棟の屋上（西側ペントハウス東隣）にある天体観測ドーム。' },
       { id: 'ext-courtyard', bldg: 'campus', floor: 'all', name: '中庭（ロの字中庭）', x1: -33.6, x2: 12.0, z1: -15.0, z2: 14.5, yFocus: 1, cat: 'campus', desc: '本館・特別教室棟・連絡棟に囲まれた全面青いコートの中庭（約45.6m × 29.5m）。' },
-      { id: 'ext-garden', bldg: 'campus', floor: 'all', name: '庭園', x1: -10.0, x2: 28.0, z1: 28.0, z2: 45.0, yFocus: 1, cat: 'campus', desc: '本館南東側の池と木々のある庭園。' },
+      { id: 'ext-garden', bldg: 'campus', floor: 'all', name: '庭園・常香庵', shortName: '常香庵', x1: -10.0, x2: 28.0, z1: 28.0, z2: 45.0, yFocus: 1.5, cat: 'campus', desc: '本館南東側の池と木々のある庭園、および茶庭・数寄屋門「常香庵（じょうこうあん）」。' },
       { id: 'ext-rotary', bldg: 'campus', floor: 'all', name: '正門・ロータリー', x1: -44.0, x2: -17.0, z1: 29.0, z2: 78.0, yFocus: 1, cat: 'campus', desc: '本館正面の車寄せロータリーと正門。' }
     ];
 
@@ -1602,10 +1602,9 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       // Rotary island & south-west entrance canopy
       [-32.5, 40.2, 1.25, 0], [-27.5, 42.0, 1.15, 1], [-25.0, 39.2, 1.05, 2],
       [-43.5, 29.8, 1.3, 2], [-49.0, 30.8, 1.2, 0], [-54.0, 29.5, 1.15, 1],
-      // South front promenade & east garden
+      // South front promenade & east garden (east corner cleared for 常香庵 Japanese tea garden)
       [-10.5, 31.2, 1.2, 1], [-4.0, 32.5, 1.15, 0], [1.5, 31.0, 1.1, 2],
-      [14.0, 32.0, 1.3, 0], [22.0, 32.8, 1.15, 1], [23.5, 40.5, 1.05, 2],
-      [15.5, 41.8, 1.1, 1], [-3.0, 41.8, 1.05, 0],
+      [-3.0, 41.8, 1.05, 0],
       // Media Center south triangular lawn, NE pocket & east lush border
       [39.0, 33.0, 1.2, 0], [41.0, 41.5, 1.15, 2], [49.5, 42.0, 1.2, 1],
       [56.5, 27.5, 1.1, 0], [61.2, 30.5, 1.15, 2],
@@ -1622,6 +1621,387 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       [-10, -78, 1.15, 0], [-10, -96, 1.25, 2], [-64.5, 28, 1.05, 2], [-64.5, 62, 1.1, 1]
     ];
     treeCoords.forEach(([x, z, s, t]) => addTree(x, z, s, t, staticGroup));
+
+    // =========================================================================
+    // 7A. JAPANESE TEA GARDEN & SUKIYA GATE "常香庵 (Joko-an)" (Front-East Garden)
+    //     Lives inside staticGroup so Bousai building ghost mode never affects it
+    // =========================================================================
+    (function buildJokoanTeaGarden() {
+      const gardenGroup = new THREE.Group();
+      gardenGroup.name = 'JokoanTeaGarden';
+      staticGroup.add(gardenGroup);
+
+      const gY = 0.16; // Exact top surface of frontEastGardenPts lawn
+      const gateX = 17.2;
+      const gateZ = 34.6;
+      const gateRotY = 0.24; // Gently angled SE facing the stepping-stone approach
+
+      // --- 1) Organic Moss-Green & Fallen-Leaf Earth Patches (mild polygonOffset only against base lawn) ---
+      const mossPatchMat = new THREE.MeshLambertMaterial({
+        color: 0x597047,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
+      });
+      const leafSoilMat = new THREE.MeshLambertMaterial({
+        color: 0x7b6347,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -2
+      });
+      const addOrganicPatch = (x, z, rx, rz, rotY, yOff, mat) => {
+        const m = new THREE.Mesh(new THREE.CircleGeometry(1, 14), mat);
+        m.rotation.x = -Math.PI / 2;
+        m.rotation.z = rotY;
+        m.scale.set(rx, rz, 1);
+        m.position.set(x, gY + yOff, z);
+        m.receiveShadow = true;
+        gardenGroup.add(m);
+      };
+      addOrganicPatch(18.6, 36.2, 6.8, 7.6, 0.25, 0.012, mossPatchMat);
+      addOrganicPatch(19.4, 31.2, 6.2, 4.0, -0.15, 0.012, mossPatchMat);
+      addOrganicPatch(20.5, 38.4, 4.4, 5.2, 0.35, 0.018, leafSoilMat);
+      addOrganicPatch(16.0, 32.8, 3.6, 3.2, -0.22, 0.018, leafSoilMat);
+      addOrganicPatch(22.2, 34.4, 3.2, 2.8, 0.18, 0.018, leafSoilMat);
+
+      // --- 2) Natural Granite Stepping Stones (飛び石: S-curve approach -> Gate -> 本館右端小庇前) ---
+      const stoneMats = [
+        new THREE.MeshStandardMaterial({ color: 0x787d82, roughness: 0.88 }),
+        new THREE.MeshStandardMaterial({ color: 0x6c7176, roughness: 0.90 }),
+        new THREE.MeshStandardMaterial({ color: 0x83888b, roughness: 0.86 })
+      ];
+      const stoneGeo = new THREE.BoxGeometry(1, 1, 1);
+      const addSteppingStone = (x, z, w, d, rotY, toneIdx = 0) => {
+        const s = new THREE.Mesh(stoneGeo, stoneMats[toneIdx % stoneMats.length]);
+        s.scale.set(w, 0.075, d);
+        s.position.set(x, gY + 0.056, z);
+        s.rotation.y = rotY;
+        s.castShadow = true;
+        s.receiveShadow = true;
+        gardenGroup.add(s);
+      };
+
+      // Front S-curve stepping stones from SE garden border (X:23.6, Z:44.8) to Gate front (X:17.8, Z:36.2)
+      const frontStones = [
+        [23.3, 44.7, 0.74, 0.44, 0.56],
+        [22.4, 43.6, 0.72, 0.44, 0.48],
+        [21.4, 42.5, 0.74, 0.43, 0.36],
+        [20.4, 41.4, 0.72, 0.44, 0.28],
+        [19.5, 40.3, 0.74, 0.44, 0.22],
+        [18.8, 39.1, 0.72, 0.44, 0.16],
+        [18.2, 37.9, 0.76, 0.46, 0.20],
+        [17.7, 36.7, 0.74, 0.44, 0.24]
+      ];
+      frontStones.forEach(([sx, sz, sw, sd, sr], idx) => addSteppingStone(sx, sz, sw, sd, sr, idx));
+
+      // Inner Roji stepping stones from Gate rear (Z:32.8) curving smoothly to 本館 right-end 1F canopy/和室 (X:19.0, Z:27.1)
+      const innerStones = [
+        [17.1, 32.8, 0.78, 0.44, 0.20],
+        [17.2, 31.9, 0.76, 0.42, 0.10],
+        [17.4, 31.0, 0.76, 0.42, -0.02],
+        [17.7, 30.1, 0.78, 0.42, -0.14],
+        [18.1, 29.2, 0.76, 0.42, -0.22],
+        [18.5, 28.3, 0.78, 0.44, -0.20],
+        [18.9, 27.4, 0.84, 0.46, -0.10]
+      ];
+      innerStones.forEach(([sx, sz, sw, sd, sr], idx) => addSteppingStone(sx, sz, sw, sd, sr, idx + 1));
+
+      // --- 3) Wooden Sukiya Tea-Garden Gate "常香庵" (腕木門スタイル + 緑青銅板切妻屋根 + 扁額 + 透かし袖垣) ---
+      const gateGrp = new THREE.Group();
+      gateGrp.position.set(gateX, gY, gateZ);
+      gateGrp.rotation.y = gateRotY;
+      gardenGroup.add(gateGrp);
+
+      // Aged cedar wood, dark wing-fence posts, stone plinth, verdigris copper roof & pale rafter end-grain
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x625042, roughness: 0.86 });
+      const woodDarkMat = new THREE.MeshStandardMaterial({ color: 0x4c3d32, roughness: 0.88 });
+      const fencePlankMat = new THREE.MeshStandardMaterial({ color: 0x6e5a4b, roughness: 0.86 });
+      const blackPostMat = new THREE.MeshStandardMaterial({ color: 0x1e2226, roughness: 0.58, metalness: 0.22 });
+      const rafterTipMat = new THREE.MeshStandardMaterial({ color: 0xd0c9ba, roughness: 0.82 });
+      const plinthMat = new THREE.MeshStandardMaterial({ color: 0x9fa59c, roughness: 0.90 });
+
+      // Procedural verdigris copper standing-seam roof texture (#4f6d66)
+      function createPatinaRoofMat() {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 128;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#506c65';
+        ctx.fillRect(0, 0, 256, 128);
+        for (let i = 0; i < 16; i++) {
+          const x = i * 16;
+          ctx.fillStyle = i % 2 === 0 ? '#4a6660' : '#57736c';
+          ctx.fillRect(x, 0, 16, 128);
+          ctx.fillStyle = '#3c534e';
+          ctx.fillRect(x, 0, 2, 128);
+        }
+        // Subtle weathered patina blotches
+        ctx.fillStyle = 'rgba(130, 164, 152, 0.18)';
+        ctx.fillRect(20, 18, 90, 44);
+        ctx.fillRect(140, 56, 85, 38);
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.62, metalness: 0.18 });
+      }
+      const copperRoofMat = createPatinaRoofMat();
+
+      // Procedural calligraphic wooden nameplate plaque: "庵 香 常" (right-to-left traditional brush style)
+      function createJokoanPlaqueMat() {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 96;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#6c5745';
+        ctx.fillRect(0, 0, 256, 96);
+        // Subtle horizontal cedar wood grain lines
+        ctx.fillStyle = 'rgba(42, 30, 20, 0.18)';
+        for (let y = 6; y < 96; y += 7) {
+          ctx.fillRect(0, y, 256, 2);
+        }
+        ctx.strokeStyle = '#3d2f24';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(3, 3, 250, 90);
+        // Traditional brushed sumi-ink characters right-to-left: 庵 香 常
+        ctx.fillStyle = '#151210';
+        ctx.font = '700 50px "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif JP", serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('庵', 56, 52);
+        ctx.fillText('香', 128, 52);
+        ctx.fillText('常', 200, 52);
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.84 });
+      }
+      const plaqueMat = createJokoanPlaqueMat();
+
+      // Gate base stone tataki plinth + front step + central flagstone + 2 diamond (四半敷き) accent stones
+      addBox(gateGrp, 2.38, 0.07, 1.98, 0, 0.035, 0, plinthMat, false, true);
+      addBox(gateGrp, 1.80, 0.04, 0.30, 0, 0.078, 0.80, stoneMats[0], false, true); // Front threshold bar
+      addBox(gateGrp, 1.06, 0.035, 0.54, 0, 0.078, 0.0, stoneMats[2], false, true); // Center flat stone
+      [-0.50, 0.48].forEach((dz) => {
+        const dia = new THREE.Mesh(stoneGeo, stoneMats[1]);
+        dia.scale.set(0.36, 0.035, 0.36);
+        dia.position.set(0, 0.080, dz);
+        dia.rotation.y = Math.PI / 4; // 45° 四半敷き diamond flagstone
+        dia.receiveShadow = true;
+        gateGrp.add(dia);
+      });
+
+      // 2 Main round cedar posts (spacing 1.44m, height 2.24m) + stone column shoes + angled back support struts (控え柱)
+      const colHalfX = 0.72;
+      const colH = 2.24;
+      const postGeo = new THREE.CylinderGeometry(0.082, 0.092, colH, 10);
+      const shoeGeo = new THREE.CylinderGeometry(0.115, 0.135, 0.12, 10);
+      const braceGeo = new THREE.CylinderGeometry(0.052, 0.062, 1.65, 8);
+      [-1, 1].forEach((sx) => {
+        const px = sx * colHalfX;
+        const post = new THREE.Mesh(postGeo, woodMat);
+        post.position.set(px, 0.07 + colH * 0.5, 0);
+        post.castShadow = true;
+        post.receiveShadow = true;
+        gateGrp.add(post);
+
+        const shoe = new THREE.Mesh(shoeGeo, stoneMats[1]);
+        shoe.position.set(px, 0.11, 0);
+        shoe.castShadow = true;
+        gateGrp.add(shoe);
+
+        // Rear angled support post (控え柱) + horizontal tie
+        const rearBrace = new THREE.Mesh(braceGeo, woodDarkMat);
+        rearBrace.position.set(px + sx * 0.12, 0.88, -0.34);
+        rearBrace.rotation.x = 0.18;
+        rearBrace.rotation.z = sx * 0.08;
+        rearBrace.castShadow = true;
+        gateGrp.add(rearBrace);
+        addBox(gateGrp, 0.10, 0.09, 0.42, px + sx * 0.06, 0.56, -0.20, woodDarkMat, true, true);
+      });
+
+      // Cross lintel beam (頭貫), upper header, cantilevered roof bracket arms (腕木) & subtle transom lattice
+      addBox(gateGrp, 1.88, 0.14, 0.16, 0, 1.96, 0, woodMat, true, true);
+      addBox(gateGrp, 2.20, 0.13, 0.16, 0, 2.34, 0, woodDarkMat, true, true);
+      [-1, 1].forEach((sx) => {
+        addBox(gateGrp, 0.13, 0.14, 1.18, sx * colHalfX, 2.28, 0, woodMat, true, true);
+      });
+      // Transom grid struts flanking the nameplate
+      [-0.58, 0.58].forEach((tx) => {
+        addBox(gateGrp, 0.06, 0.34, 0.06, tx, 2.15, 0, woodDarkMat, false, false);
+      });
+
+      // Wooden horizontal plaque "庵 香 常" mounted under front roof lintel
+      const plaqueMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.94, 0.34, 0.045),
+        [woodDarkMat, woodDarkMat, woodDarkMat, woodDarkMat, plaqueMat, woodDarkMat]
+      );
+      plaqueMesh.position.set(0, 2.15, 0.085);
+      plaqueMesh.castShadow = true;
+      gateGrp.add(plaqueMesh);
+
+      // Gentle pitched gable roof (切妻造り・緑青銅板葺き) + ridge cap + round wooden rafter tips (丸垂木木口)
+      const roofW = 2.66;
+      const slopeHalfD = 0.76;
+      const roofSlope = 0.28; // ~16° gentle Sukiya pitch
+      const roofPeakY = 2.62;
+      const frontRoof = new THREE.Mesh(new THREE.BoxGeometry(roofW, 0.075, slopeHalfD), copperRoofMat);
+      frontRoof.position.set(0, roofPeakY - Math.sin(roofSlope) * slopeHalfD * 0.46, Math.cos(roofSlope) * slopeHalfD * 0.46);
+      frontRoof.rotation.x = roofSlope;
+      frontRoof.castShadow = true;
+      frontRoof.receiveShadow = true;
+      gateGrp.add(frontRoof);
+
+      const backRoof = new THREE.Mesh(new THREE.BoxGeometry(roofW, 0.075, slopeHalfD), copperRoofMat);
+      backRoof.position.set(0, roofPeakY - Math.sin(roofSlope) * slopeHalfD * 0.46, -Math.cos(roofSlope) * slopeHalfD * 0.46);
+      backRoof.rotation.x = -roofSlope;
+      backRoof.castShadow = true;
+      backRoof.receiveShadow = true;
+      gateGrp.add(backRoof);
+
+      // Ridge cap beam & front/back cylindrical eave purlins
+      addBox(gateGrp, roofW + 0.06, 0.11, 0.14, 0, roofPeakY + 0.03, 0, woodDarkMat, true, true);
+      const purlinGeo = new THREE.CylinderGeometry(0.055, 0.055, roofW - 0.12, 8);
+      purlinGeo.rotateZ(Math.PI / 2);
+      [0.44, -0.44].forEach((pz) => {
+        const p = new THREE.Mesh(purlinGeo, woodMat);
+        p.position.set(0, 2.34, pz);
+        p.castShadow = true;
+        gateGrp.add(p);
+      });
+
+      // Row of 9 pale round wooden rafter tips (丸垂木木口) along front & back eaves (iconic detail from photo 3)
+      const rafterGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.16, 8);
+      rafterGeo.rotateX(Math.PI / 2);
+      for (let i = -4; i <= 4; i++) {
+        const rx = i * 0.28;
+        const rf = new THREE.Mesh(rafterGeo, rafterTipMat);
+        rf.position.set(rx, 2.41, 0.62);
+        rf.rotation.x = roofSlope;
+        gateGrp.add(rf);
+        const rb = new THREE.Mesh(rafterGeo, rafterTipMat);
+        rb.position.set(rx, 2.41, -0.62);
+        rb.rotation.x = -roofSlope;
+        gateGrp.add(rb);
+      }
+
+      // Left & Right open-slatted cedar wing fences (透かし袖垣) held by slim black vertical end posts
+      const fenceW = 0.74;
+      const blackEndGeo = new THREE.CylinderGeometry(0.042, 0.045, 1.38, 8);
+      [-1, 1].forEach((sx) => {
+        const outerX = sx * (colHalfX + fenceW);
+        const midX = sx * (colHalfX + fenceW * 0.5);
+        const endPost = new THREE.Mesh(blackEndGeo, blackPostMat);
+        endPost.position.set(outerX, 0.69, 0);
+        endPost.castShadow = true;
+        endPost.receiveShadow = true;
+        gateGrp.add(endPost);
+        // 2 horizontal weathered cedar planks with airy open gap between them
+        addBox(gateGrp, fenceW, 0.18, 0.05, midX, 0.62, 0, fencePlankMat, true, true);
+        addBox(gateGrp, fenceW, 0.18, 0.05, midX, 1.14, 0, fencePlankMat, true, true);
+      });
+
+      // --- 4) Tea-Garden Trees (雑木・モミジ風 & 常緑椿低木風) & Natural Boulders (景石) ---
+      const barkSlimMat = new THREE.MeshLambertMaterial({ color: 0x5c4b3c });
+      const mapleGreenMat = new THREE.MeshLambertMaterial({ color: 0x566c40 });
+      const mapleOliveMat = new THREE.MeshLambertMaterial({ color: 0x73633e });
+      const mapleAutumnMat = new THREE.MeshLambertMaterial({ color: 0x9f4c39 });
+      const camelliaDarkMat = new THREE.MeshLambertMaterial({ color: 0x2c4b32 });
+      const camelliaMidMat = new THREE.MeshLambertMaterial({ color: 0x3b5e3d });
+      const boulderMatA = new THREE.MeshStandardMaterial({ color: 0x6c7270, roughness: 0.92 });
+      const boulderMatB = new THREE.MeshStandardMaterial({ color: 0x5c6360, roughness: 0.94 });
+
+      // Slender branching deciduous Japanese maple / woodland tree (モミジ・雑木風)
+      function addTeaMapleTree(x, z, scale = 1.0, rotY = 0, autumnMix = true) {
+        const tg = new THREE.Group();
+        tg.position.set(x, gY, z);
+        tg.rotation.y = rotY;
+
+        // Multi-stem slender trunks with gentle lean
+        const t1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08 * scale, 0.13 * scale, 2.5 * scale, 6), barkSlimMat);
+        t1.position.set(0, 1.2 * scale, 0);
+        t1.rotation.z = 0.10;
+        t1.castShadow = true;
+        tg.add(t1);
+
+        const t2 = new THREE.Mesh(new THREE.CylinderGeometry(0.06 * scale, 0.095 * scale, 2.1 * scale, 6), barkSlimMat);
+        t2.position.set(-0.28 * scale, 1.0 * scale, 0.15 * scale);
+        t2.rotation.z = -0.22;
+        t2.rotation.x = 0.10;
+        t2.castShadow = true;
+        tg.add(t2);
+
+        const limb = new THREE.Mesh(new THREE.CylinderGeometry(0.045 * scale, 0.065 * scale, 1.45 * scale, 5), barkSlimMat);
+        limb.position.set(0.55 * scale, 2.25 * scale, -0.1 * scale);
+        limb.rotation.z = -0.62;
+        limb.castShadow = true;
+        tg.add(limb);
+
+        // Airy flattened foliage pads (layered woodland canopy + subtle autumn crimson accents)
+        const pads = [
+          [0.15, 2.95, 0.05, 1.45, 0.62, 1.32, mapleGreenMat],
+          [-0.78, 2.38, 0.25, 1.15, 0.54, 1.05, mapleOliveMat],
+          [0.95, 2.62, -0.18, 1.10, 0.50, 0.98, autumnMix ? mapleAutumnMat : mapleGreenMat],
+          [-0.15, 3.32, -0.25, 0.95, 0.44, 0.90, autumnMix ? mapleOliveMat : mapleGreenMat]
+        ];
+        pads.forEach(([px, py, pz, sx, sy, sz, mat]) => {
+          const pad = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 1), mat);
+          pad.scale.set(sx * scale, sy * scale, sz * scale);
+          pad.position.set(px * scale, py * scale, pz * scale);
+          pad.castShadow = true;
+          pad.receiveShadow = true;
+          tg.add(pad);
+        });
+        gardenGroup.add(tg);
+      }
+
+      // Dense low-to-medium evergreen camellia / tea-garden shrub (椿・常緑低木風)
+      function addCamelliaShrub(x, z, scale = 1.0, rotY = 0) {
+        const sg = new THREE.Group();
+        sg.position.set(x, gY, z);
+        sg.rotation.y = rotY;
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.055 * scale, 0.08 * scale, 0.95 * scale, 6), barkSlimMat);
+        stem.position.set(0, 0.45 * scale, 0);
+        stem.castShadow = true;
+        sg.add(stem);
+
+        [
+          [0, 1.15, 0, 0.95, 0.82, 0.92, camelliaDarkMat],
+          [0.52, 0.88, 0.24, 0.72, 0.64, 0.70, camelliaMidMat],
+          [-0.44, 0.76, -0.22, 0.66, 0.58, 0.64, camelliaDarkMat]
+        ].forEach(([px, py, pz, sx, sy, sz, mat]) => {
+          const m = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 1), mat);
+          m.scale.set(sx * scale, sy * scale, sz * scale);
+          m.position.set(px * scale, py * scale, pz * scale);
+          m.castShadow = true;
+          m.receiveShadow = true;
+          sg.add(m);
+        });
+        gardenGroup.add(sg);
+      }
+
+      // Natural garden boulders (景石)
+      function addGardenBoulder(x, z, sx, sy, sz, rotY, alt = false) {
+        const b = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55, 0), alt ? boulderMatB : boulderMatA);
+        b.scale.set(sx, sy, sz);
+        b.position.set(x, gY + sy * 0.24, z);
+        b.rotation.set(0.18, rotY, -0.12);
+        b.castShadow = true;
+        b.receiveShadow = true;
+        gardenGroup.add(b);
+      }
+
+      // 6 Balanced tea-garden trees/shrubs framing the gate & stepping stones without blocking front views
+      addTeaMapleTree(13.6, 35.8, 1.08, 0.5, true);    // Left-flank slender maple beside the gate
+      addTeaMapleTree(23.8, 36.6, 1.05, -0.8, true);   // Right-side autumn-tinged maple arching near approach
+      addTeaMapleTree(14.2, 29.8, 0.96, 1.9, false);   // Rear-left woodland tree framing dark-brown tile wall #2
+      addCamelliaShrub(20.1, 34.8, 1.08, 0.3);         // Rich evergreen camellia right beside the gate (photo 2)
+      addCamelliaShrub(24.6, 30.8, 1.12, 1.4);         // East corner evergreen shrub beside 本館 right block
+      addCamelliaShrub(13.8, 42.2, 0.92, -0.5);        // Low evergreen shrub bordering pond & lawn edge
+
+      // 4 Sculpted natural boulders (景石) beside the gate threshold & stepping-stone curves
+      addGardenBoulder(19.0, 35.6, 1.15, 0.72, 0.95, 0.4, false); // Right-front corner boulder by gate (photo 2)
+      addGardenBoulder(15.2, 36.2, 0.95, 0.58, 0.85, 1.2, true);  // Left-front accent rock
+      addGardenBoulder(21.4, 39.2, 1.05, 0.52, 0.80, -0.6, false);// Outer curve garden stone
+      addGardenBoulder(18.6, 30.2, 0.88, 0.62, 0.78, 2.1, true);  // Inner Roji boulder near 本館 right canopy
+    })();
 
     // =========================================================================
     // 7B. KYOKYO ROAD (京教ロード: Toggleable South Tree-Lined Approach Road, 1:1 meters)

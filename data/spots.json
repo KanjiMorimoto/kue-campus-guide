@@ -85,6 +85,21 @@
       "roomId": "ext-courtyard"
     },
     {
+      "id": "spot-jokoan",
+      "phase": "morning",
+      "icon": "campus",
+      "category": "日本庭園・茶庭",
+      "title": "常香庵（日本庭園）",
+      "summary": "本館正面の東側前庭に佇む茶庭（露地）と数寄屋造りの木造門「常香庵」。飛び石の小径をたどり門をくぐると、本館1階東端の和室前へと続きます。",
+      "pdfPage": 2,
+      "pdfCaption": "学校案内 P.2「キャンパスの自然と伝統空間」",
+      "photo": null,
+      "pos": [17.2, 3.6, 34.6],
+      "camTarget": [17.4, 1.5, 34.2],
+      "camPos": [23.8, 5.4, 46.8],
+      "roomId": "ext-garden"
+    },
+    {
       "id": "spot-ground",
       "phase": "afterschool",
       "icon": "sports",
