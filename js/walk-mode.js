@@ -55,12 +55,21 @@ export const LEGACY_UNIFORM_CONFIG = {
 // 後方互換エイリアス
 export const UNIFORM_CONFIG = NEW_UNIFORM_CONFIG;
 
-// 学校用上履きスリッパ3色（赤・黄・青）
+// 学校用上履きスリッパ3色（赤・黄・青）＆ 手動4択フットウェア定義（エリア自動切替なし）
 export const SLIPPER_COLORS = {
-  red:    { hex: 0xb8333a, label: '赤' },
-  yellow: { hex: 0xd9a426, label: '黄' },
-  blue:   { hex: 0x2563a8, label: '青' }
+  red:    { hex: 0xb8333a, shadeHex: 0x701c21, label: '赤' },
+  yellow: { hex: 0xd9a426, shadeHex: 0x876210, label: '黄' },
+  blue:   { hex: 0x2563a8, shadeHex: 0x153b6b, label: '青' }
 };
+
+export const FOOTWEAR_OPTIONS = {
+  loafer: { key: 'loafer', label: 'ローファー', isSlipper: false, hex: 0x221e1d, shadeHex: 0x121010 },
+  red:    { key: 'red',    label: '赤スリッパ', isSlipper: true,  hex: 0xb8333a, shadeHex: 0x701c21 },
+  yellow: { key: 'yellow', label: '黄スリッパ', isSlipper: true,  hex: 0xd9a426, shadeHex: 0x876210 },
+  blue:   { key: 'blue',   label: '青スリッパ', isSlipper: true,  hex: 0x2563a8, shadeHex: 0x153b6b }
+};
+
+const VRM_TARGET_HEIGHT = 1.70; // 廊下・手すり・ドアに対する自然な高校生身長（1.68〜1.72m）
 
 // 四季システム（SunCalc日付 ＋ 衣替え連動）
 export const WALK_SEASONS = {
@@ -1266,15 +1275,29 @@ class VrmHybridAvatarHost {
     this.fallback = createAnimeToonStudentAvatar();
     this.root.add(this.fallback.root);
 
-    this.vrmCache = new Map(); // url -> { vrm, wrapper }
+    this.vrmCache = new Map(); // url -> { vrm, wrapper, vrmDir, footwearCtrl, baseY }
+    this.vrmLoadingPromises = new Map();
+    this.activeEntry = null;
     this.activeVrm = null;
     this.activeVrmWrapper = null;
-    this.activeStyle = { era: 'new', bottoms: 'slacks', season: 'winter', slipperColor: 'red', footwear: 'loafer' };
+    // Default to 旧標準服 + スラックス so assets/student_legacy_slacks.vrm loads immediately when entering Walk Mode
+    this.activeStyle = {
+      era: 'legacy',
+      bottoms: 'slacks',
+      season: 'winter',
+      footwearChoice: 'loafer',
+      slipperColor: 'red',
+      footwear: 'loafer'
+    };
+    this.fallback.applyStyle(this.activeStyle);
+
     this.probeDone = false;
     this.availableUrls = { slacks: null, skirt: null, legacySlacks: null, legacySkirt: null, fallback: null };
     this.vrmWalkPhase = 0;
+    this.vrmIdlePhase = 0;
     this.vrmStride = 0;
     this.vrmLibPromise = null;
+    this._loadSeq = 0;
   }
 
   async _checkAssetExists(url) {
@@ -1308,10 +1331,10 @@ class VrmHybridAvatarHost {
     }
 
     const checks = [
-      ['slacks', VRM_ASSET_PATHS.slacks],
-      ['skirt', VRM_ASSET_PATHS.skirt],
       ['legacySlacks', VRM_ASSET_PATHS.legacySlacks],
       ['legacySkirt', VRM_ASSET_PATHS.legacySkirt],
+      ['slacks', VRM_ASSET_PATHS.slacks],
+      ['skirt', VRM_ASSET_PATHS.skirt],
       ['fallback', VRM_ASSET_PATHS.fallback]
     ];
     for (let i = 0; i < checks.length; i++) {
@@ -1336,73 +1359,359 @@ class VrmHybridAvatarHost {
     return this.vrmLibPromise;
   }
 
+  // Create a sleek, curved closed-toe school slipper / loafer shell fitted around VRM foot bones (used when VRM clothes are atlased)
+  _createVrmSlipperOverlay(matUpper, matSole, matTrim, vrmDir) {
+    const grp = new THREE.Group();
+    grp.name = 'VrmSchoolFootwear';
+    // Direction toward toes in raw foot bone local frame (-Z for VRM 0.0, +Z for VRM 1.0)
+    const fwd = -vrmDir;
+
+    // 1) Rounded elliptical sole tucked cleanly beneath the shoe (zero rectangular ski corners!)
+    const soleGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.020, 18);
+    const sole = new THREE.Mesh(soleGeo, matSole);
+    sole.scale.set(0.122, 1.0, 0.312);
+    sole.position.set(0, -0.118, fwd * 0.064);
+    sole.castShadow = true;
+    sole.receiveShadow = true;
+    grp.add(sole);
+
+    // 2) Main smooth curved forefoot & upper shell covering the base VRM shoe cleanly
+    const upperGeo = new THREE.SphereGeometry(0.5, 18, 12);
+    const upper = new THREE.Mesh(upperGeo, matUpper);
+    upper.scale.set(0.128, 0.092, 0.316);
+    upper.position.set(0, -0.078, fwd * 0.066);
+    upper.castShadow = true;
+    upper.receiveShadow = true;
+    grp.add(upper);
+
+    // 3) Rounded toe-box cap so base shoe toe never peeks through
+    const toeGeo = new THREE.SphereGeometry(0.5, 16, 10);
+    const toe = new THREE.Mesh(toeGeo, matUpper);
+    toe.scale.set(0.122, 0.074, 0.174);
+    toe.position.set(0, -0.086, fwd * 0.138);
+    toe.castShadow = true;
+    grp.add(toe);
+
+    // 4) Heel cup back-band
+    const heelGeo = new THREE.CylinderGeometry(0.054, 0.056, 0.064, 14);
+    const heel = new THREE.Mesh(heelGeo, matUpper);
+    heel.position.set(0, -0.080, -fwd * 0.036);
+    grp.add(heel);
+
+    // 5) Subtle collar piping trim (visible on indoor school slippers; hidden on dark leather loafers)
+    const trimGeo = new THREE.TorusGeometry(0.052, 0.007, 8, 18);
+    trimGeo.rotateX(Math.PI / 2);
+    const trim = new THREE.Mesh(trimGeo, matTrim);
+    trim.scale.set(1.04, 1.0, 1.34);
+    trim.position.set(0, -0.044, fwd * 0.006);
+    grp.add(trim);
+
+    grp.userData.trimMesh = trim;
+    grp.visible = true;
+    return grp;
+  }
+
+  // Detect dedicated shoe materials on VRM; if clothing/shoes are atlased into one material, attach sleek rounded footwear shells to foot bones
+  _prepareVrmFootwear(vrm, vrmDir) {
+    const shoeRegex = /(shoe|shoes|footwear|boot|loafer|slipper|uwabaki|sneaker)/i;
+    const excludeRegex = /(skin|face|eye|brow|mouth|hair|top|bottom|cloth|shirt|jacket|blazer|gakuran|pants|slacks|skirt|sock|body|tie|ribbon|vest)/i;
+    const shoeMaterials = [];
+    const seen = new Set();
+
+    vrm.scene.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      const meshIsShoe = shoeRegex.test(obj.name || '') && !excludeRegex.test(obj.name || '');
+      mats.forEach((mat) => {
+        if (!mat || seen.has(mat)) return;
+        const mName = mat.name || '';
+        const matIsShoe = shoeRegex.test(mName) && !excludeRegex.test(mName);
+        if (matIsShoe || (meshIsShoe && !excludeRegex.test(mName))) {
+          seen.add(mat);
+          const rec = {
+            mat,
+            origColor: mat.color ? mat.color.clone() : null,
+            origShade: mat.shadeColorFactor ? mat.shadeColorFactor.clone() : null,
+            origUniformLit: (mat.uniforms && mat.uniforms.litFactor && mat.uniforms.litFactor.value)
+              ? mat.uniforms.litFactor.value.clone() : null,
+            origUniformShade: (mat.uniforms && mat.uniforms.shadeColorFactor && mat.uniforms.shadeColorFactor.value)
+              ? mat.uniforms.shadeColorFactor.value.clone() : null
+          };
+          shoeMaterials.push(rec);
+        }
+      });
+    });
+
+    if (shoeMaterials.length > 0) {
+      return { mode: 'material', shoeMaterials, overlays: [] };
+    }
+
+    // Fallback for atlased VRoid VRMs (e.g. merged N00_007_01_Tops_01_CLOTH):
+    // Attach sleek rounded footwear shells directly to Left/Right Foot bones (supports dark loafer + 3 slipper colors!)
+    const overlays = [];
+    const matUpper = new THREE.MeshStandardMaterial({ color: 0x221e1d, roughness: 0.48, metalness: 0.06 });
+    const matSole = new THREE.MeshStandardMaterial({ color: 0x1a1818, roughness: 0.82 });
+    const matTrim = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.65 });
+
+    const h = vrm.humanoid;
+    const lFootRaw = h && (typeof h.getRawBoneNode === 'function' ? h.getRawBoneNode('leftFoot') : null);
+    const rFootRaw = h && (typeof h.getRawBoneNode === 'function' ? h.getRawBoneNode('rightFoot') : null);
+    if (lFootRaw) {
+      const ovL = this._createVrmSlipperOverlay(matUpper, matSole, matTrim, vrmDir);
+      lFootRaw.add(ovL);
+      overlays.push(ovL);
+    }
+    if (rFootRaw) {
+      const ovR = this._createVrmSlipperOverlay(matUpper, matSole, matTrim, vrmDir);
+      rFootRaw.add(ovR);
+      overlays.push(ovR);
+    }
+    return { mode: 'overlay', shoeMaterials: [], overlays, matUpper, matSole };
+  }
+
+  _applyFootwearToVrmEntry(entry, footwearKey) {
+    if (!entry || !entry.footwearCtrl) return;
+    const opt = FOOTWEAR_OPTIONS[footwearKey] || FOOTWEAR_OPTIONS.loafer;
+    const ctrl = entry.footwearCtrl;
+
+    if (ctrl.mode === 'material') {
+      ctrl.shoeMaterials.forEach((rec) => {
+        const m = rec.mat;
+        if (!opt.isSlipper) {
+          if (m.color && rec.origColor) m.color.copy(rec.origColor);
+          if (m.shadeColorFactor && rec.origShade) m.shadeColorFactor.copy(rec.origShade);
+          if (m.uniforms && m.uniforms.litFactor && rec.origUniformLit) m.uniforms.litFactor.value.copy(rec.origUniformLit);
+          if (m.uniforms && m.uniforms.shadeColorFactor && rec.origUniformShade) m.uniforms.shadeColorFactor.value.copy(rec.origUniformShade);
+        } else {
+          if (m.color) m.color.setHex(opt.hex);
+          if (m.shadeColorFactor) m.shadeColorFactor.setHex(opt.shadeHex);
+          if (m.uniforms && m.uniforms.litFactor && m.uniforms.litFactor.value) m.uniforms.litFactor.value.setHex(opt.hex);
+          if (m.uniforms && m.uniforms.shadeColorFactor && m.uniforms.shadeColorFactor.value) m.uniforms.shadeColorFactor.value.setHex(opt.shadeHex);
+        }
+        m.needsUpdate = true;
+      });
+    } else if (ctrl.mode === 'overlay') {
+      if (ctrl.matUpper) {
+        ctrl.matUpper.color.setHex(opt.hex);
+        ctrl.matUpper.roughness = opt.isSlipper ? 0.56 : 0.36;
+      }
+      if (ctrl.matSole) {
+        ctrl.matSole.color.setHex(opt.isSlipper ? 0xd8dce3 : 0x181616);
+      }
+      for (let i = 0; i < ctrl.overlays.length; i++) {
+        ctrl.overlays[i].visible = true;
+        if (ctrl.overlays[i].userData && ctrl.overlays[i].userData.trimMesh) {
+          ctrl.overlays[i].userData.trimMesh.visible = !!opt.isSlipper;
+        }
+      }
+    }
+  }
+
+  _applyVrmPose(entry, dt, speedRatio) {
+    if (!entry || !entry.vrm || !entry.vrm.humanoid) return;
+    const vrm = entry.vrm;
+    const vrmDir = entry.vrmDir; // +1 for VRM 0.0 (-Z forward, -X left), -1 for VRM 1.0 (+Z forward, +X left)
+
+    const targetStride = Math.min(1, Math.max(0, speedRatio));
+    this.vrmStride += (targetStride - this.vrmStride) * Math.min(1, dt * 11.5);
+    this.vrmIdlePhase += dt * 1.95;
+    if (this.vrmStride > 0.01) {
+      this.vrmWalkPhase += dt * (5.4 + 3.6 * this.vrmStride);
+    } else {
+      this.vrmStride = 0;
+    }
+
+    const stride = this.vrmStride;
+    const wp = this.vrmWalkPhase;
+    const breath = Math.sin(this.vrmIdlePhase);
+    const h = vrm.humanoid;
+    const getBone = (name) => (typeof h.getNormalizedBoneNode === 'function' ? h.getNormalizedBoneNode(name) : null);
+
+    const hips = getBone('hips');
+    const spine = getBone('spine');
+    const chest = getBone('chest');
+    const upperChest = getBone('upperChest');
+    const neck = getBone('neck');
+    const head = getBone('head');
+    const lShoulder = getBone('leftShoulder');
+    const rShoulder = getBone('rightShoulder');
+    const lUpArm = getBone('leftUpperArm');
+    const rUpArm = getBone('rightUpperArm');
+    const lLoArm = getBone('leftLowerArm');
+    const rLoArm = getBone('rightLowerArm');
+    const lHand = getBone('leftHand');
+    const rHand = getBone('rightHand');
+    const lUpLeg = getBone('leftUpperLeg');
+    const rUpLeg = getBone('rightUpperLeg');
+    const lLoLeg = getBone('leftLowerLeg');
+    const rLoLeg = getBone('rightLowerLeg');
+    const lFoot = getBone('leftFoot');
+    const rFoot = getBone('rightFoot');
+
+    // 1) Legs: Refined high-school walking stride (clean backward knee bend + gentle ankle flex, no gakuran hem clipping)
+    const legSwing = Math.sin(wp) * 0.42 * stride;
+    const lKneeBend = (Math.max(0, -Math.cos(wp)) * 0.56 + Math.max(0, -Math.sin(wp)) * 0.20) * stride;
+    const rKneeBend = (Math.max(0, Math.cos(wp)) * 0.56 + Math.max(0, Math.sin(wp)) * 0.20) * stride;
+    const lAnkle = Math.cos(wp) * 0.14 * stride;
+    const rAnkle = -Math.cos(wp) * 0.14 * stride;
+
+    if (lUpLeg) lUpLeg.rotation.set(vrmDir * legSwing, 0, vrmDir * 0.02);
+    if (rUpLeg) rUpLeg.rotation.set(-vrmDir * legSwing, 0, -vrmDir * 0.02);
+    if (lLoLeg) lLoLeg.rotation.set(-vrmDir * lKneeBend, 0, 0);
+    if (rLoLeg) rLoLeg.rotation.set(-vrmDir * rKneeBend, 0, 0);
+    if (lFoot) lFoot.rotation.set(vrmDir * lAnkle, 0, 0);
+    if (rFoot) rFoot.rotation.set(vrmDir * rAnkle, 0, 0);
+
+    // 2) Arms: Completely eliminate T-pose — relaxed natural drop close to torso (~1.38 rad) + gentle breathing & opposite walk swing
+    const armSwing = Math.sin(wp) * 0.34 * stride;
+    const idleArmDrop = 1.38 + breath * 0.015 * (1 - stride);
+    if (lShoulder) lShoulder.rotation.set(0, 0, vrmDir * (0.055 - breath * 0.012));
+    if (rShoulder) rShoulder.rotation.set(0, 0, -vrmDir * (0.055 - breath * 0.012));
+    if (lUpArm) lUpArm.rotation.set(vrmDir * (0.04 - armSwing), 0, vrmDir * idleArmDrop);
+    if (rUpArm) rUpArm.rotation.set(vrmDir * (0.04 + armSwing), 0, -vrmDir * idleArmDrop);
+
+    // Forearms hinge forward around Y in T-pose local space (relaxed subtle bend in idle, deeper bend on forward swing)
+    const lElbowBend = 0.20 + Math.max(0, -armSwing) * 0.44 + 0.04 * stride;
+    const rElbowBend = 0.20 + Math.max(0, armSwing) * 0.44 + 0.04 * stride;
+    if (lLoArm) lLoArm.rotation.set(0, -lElbowBend, 0);
+    if (rLoArm) rLoArm.rotation.set(0, rElbowBend, 0);
+    if (lHand) lHand.rotation.set(0, 0, -vrmDir * 0.06);
+    if (rHand) rHand.rotation.set(0, 0, vrmDir * 0.06);
+
+    // 3) Torso, Breathing Idle & Subtle Walking Forward Lean + Counter-Twist
+    const idleBreathPitch = breath * 0.014 * (1 - stride * 0.7);
+    if (hips) hips.rotation.set(0, -Math.sin(wp) * 0.045 * stride, Math.sin(wp) * 0.016 * stride);
+    if (spine) spine.rotation.set(-vrmDir * (0.042 * stride - idleBreathPitch), Math.sin(wp) * 0.045 * stride, 0);
+    if (chest) chest.rotation.set(vrmDir * (idleBreathPitch * 1.1), Math.sin(wp) * 0.035 * stride, 0);
+    if (upperChest) upperChest.rotation.set(vrmDir * (idleBreathPitch * 0.7), 0, 0);
+    if (neck) neck.rotation.set(vrmDir * (0.015 * stride - idleBreathPitch * 0.5), 0, 0);
+    if (head) head.rotation.set(0, -Math.sin(wp) * 0.025 * stride, Math.sin(this.vrmIdlePhase * 0.5) * 0.01 * (1 - stride));
+
+    // Subtle vertical stride bounce anchored precisely on ground level
+    if (entry.wrapper) {
+      const bounce = Math.abs(Math.sin(wp)) * 0.022 * stride;
+      entry.wrapper.position.y = bounce;
+    }
+
+    // Advance SpringBone physics (hair & uniform hem) and sync humanoid normalized -> raw bones
+    if (typeof vrm.update === 'function') {
+      vrm.update(dt);
+    }
+  }
+
   async ensureVrmForCurrentStyle(onLoaded) {
+    const seq = ++this._loadSeq;
     await this._probeVrmAssetsOnce();
+    if (seq !== this._loadSeq) return;
+
     const isLegacy = this.activeStyle.era === 'legacy';
     const isSkirt = this.activeStyle.bottoms === 'skirt';
-    // When Legacy Uniform is active, prefer dedicated legacy VRM; if absent, fall back cleanly to procedural legacy avatar!
+    // Select exact VRM for active era & bottoms; missing combinations fall back smoothly to procedural anime avatar
     const targetUrl = isLegacy
       ? (isSkirt ? this.availableUrls.legacySkirt : this.availableUrls.legacySlacks)
       : (this.availableUrls[this.activeStyle.bottoms] || this.availableUrls.fallback);
+
     if (!targetUrl) {
       this._activateVrm(null);
       return;
     }
     if (this.vrmCache.has(targetUrl)) {
-      this._activateVrm(this.vrmCache.get(targetUrl));
+      const cached = this.vrmCache.get(targetUrl);
+      this._applyFootwearToVrmEntry(cached, this.activeStyle.footwearChoice);
+      this._activateVrm(cached);
       if (onLoaded) onLoaded();
       return;
     }
 
     try {
-      const { GLTFLoader, VRMLoaderPlugin, VRMUtils } = await this._loadVrmLibraries();
-      const loader = new GLTFLoader();
-      loader.register((parser) => new VRMLoaderPlugin(parser));
-      const gltf = await loader.loadAsync(targetUrl);
-      const vrm = gltf.userData.vrm;
-      if (!vrm) return;
+      let loadPromise = this.vrmLoadingPromises.get(targetUrl);
+      if (!loadPromise) {
+        loadPromise = (async () => {
+          const { GLTFLoader, VRMLoaderPlugin, VRMUtils } = await this._loadVrmLibraries();
+          const loader = new GLTFLoader();
+          loader.register((parser) => new VRMLoaderPlugin(parser));
+          const gltf = await loader.loadAsync(targetUrl);
+          const vrm = gltf.userData.vrm;
+          if (!vrm) return null;
 
-      if (VRMUtils && typeof VRMUtils.removeUnnecessaryVertices === 'function') {
-        VRMUtils.removeUnnecessaryVertices(gltf.scene);
+          if (VRMUtils) {
+            if (typeof VRMUtils.removeUnnecessaryVertices === 'function') {
+              VRMUtils.removeUnnecessaryVertices(gltf.scene);
+            }
+            if (typeof VRMUtils.combineSkeletons === 'function') {
+              VRMUtils.combineSkeletons(gltf.scene);
+            }
+            if (typeof VRMUtils.rotateVRM0 === 'function') {
+              VRMUtils.rotateVRM0(vrm);
+            }
+          }
+
+          const isVrm1 = !!(vrm.meta && vrm.meta.metaVersion === '1');
+          const vrmDir = isVrm1 ? -1 : 1;
+
+          const wrapper = new THREE.Group();
+          wrapper.visible = false;
+          wrapper.add(vrm.scene);
+
+          // Normalize VRM height to ~1.70m (natural high-school student proportion) and plant soles flush at Y = 0
+          vrm.scene.updateMatrixWorld(true);
+          const box = new THREE.Box3().setFromObject(vrm.scene);
+          const rawH = Math.max(0.5, box.max.y - box.min.y);
+          const normScale = VRM_TARGET_HEIGHT / rawH;
+          vrm.scene.scale.setScalar(normScale);
+          vrm.scene.position.y = -box.min.y * normScale;
+
+          vrm.scene.traverse((obj) => {
+            if (obj.isMesh) {
+              obj.castShadow = true;
+              obj.receiveShadow = true;
+              obj.frustumCulled = false; // Prevent skinned-mesh disappearing when camera orbits close
+            }
+          });
+
+          const footwearCtrl = this._prepareVrmFootwear(vrm, vrmDir);
+          const entry = { vrm, wrapper, vrmDir, footwearCtrl };
+          this._applyFootwearToVrmEntry(entry, this.activeStyle.footwearChoice);
+          // Apply natural relaxed Idle pose BEFORE first visible frame so T-pose is never seen!
+          this._applyVrmPose(entry, 0, 0);
+
+          this.vrmCache.set(targetUrl, entry);
+          this.root.add(wrapper);
+          return entry;
+        })();
+        this.vrmLoadingPromises.set(targetUrl, loadPromise);
       }
-      if (VRMUtils && typeof VRMUtils.rotateVRM0 === 'function') {
-        VRMUtils.rotateVRM0(vrm);
+
+      const entry = await loadPromise;
+      this.vrmLoadingPromises.delete(targetUrl);
+      if (seq !== this._loadSeq) return;
+
+      if (entry) {
+        this._applyFootwearToVrmEntry(entry, this.activeStyle.footwearChoice);
+        this._applyVrmPose(entry, 0, 0);
+        this._activateVrm(entry);
+        if (onLoaded) onLoaded();
+      } else {
+        this._activateVrm(null);
       }
-
-      const wrapper = new THREE.Group();
-      wrapper.add(vrm.scene);
-      // Normalize VRM height to ~1.62m and enable shadows
-      const box = new THREE.Box3().setFromObject(vrm.scene);
-      const rawH = Math.max(0.5, box.max.y - box.min.y);
-      const normScale = NEW_UNIFORM_CONFIG.height / rawH;
-      vrm.scene.scale.setScalar(normScale);
-      vrm.scene.position.y = -box.min.y * normScale;
-      vrm.scene.traverse((obj) => {
-        if (obj.isMesh) {
-          obj.castShadow = true;
-          obj.receiveShadow = true;
-        }
-      });
-
-      const entry = { vrm, wrapper };
-      this.vrmCache.set(targetUrl, entry);
-      this.root.add(wrapper);
-      this._activateVrm(entry);
-      if (onLoaded) onLoaded();
     } catch {
-      // Silent fallback to procedural anime toon avatar
-      this._activateVrm(null);
+      this.vrmLoadingPromises.delete(targetUrl);
+      if (seq === this._loadSeq) {
+        this._activateVrm(null);
+      }
     }
   }
 
   _activateVrm(entry) {
     if (this.activeVrmWrapper) this.activeVrmWrapper.visible = false;
     if (entry && entry.vrm) {
+      this.activeEntry = entry;
       this.activeVrm = entry.vrm;
       this.activeVrmWrapper = entry.wrapper;
       this.activeVrmWrapper.visible = true;
       this.fallback.root.visible = false;
     } else {
+      this.activeEntry = null;
       this.activeVrm = null;
       this.activeVrmWrapper = null;
       this.fallback.root.visible = true;
@@ -1410,13 +1719,32 @@ class VrmHybridAvatarHost {
   }
 
   applyStyle(stylePatch = {}, onLoaded) {
-    if (stylePatch.era) this.activeStyle.era = stylePatch.era;
-    if (stylePatch.bottoms) this.activeStyle.bottoms = stylePatch.bottoms;
+    let modelChanged = false;
+    if (stylePatch.era && stylePatch.era !== this.activeStyle.era) {
+      this.activeStyle.era = stylePatch.era;
+      modelChanged = true;
+    }
+    if (stylePatch.bottoms && stylePatch.bottoms !== this.activeStyle.bottoms) {
+      this.activeStyle.bottoms = stylePatch.bottoms;
+      modelChanged = true;
+    }
     if (stylePatch.season) this.activeStyle.season = stylePatch.season;
-    if (stylePatch.slipperColor) this.activeStyle.slipperColor = stylePatch.slipperColor;
-    if (stylePatch.footwear) this.activeStyle.footwear = stylePatch.footwear;
+    if (stylePatch.footwearChoice && FOOTWEAR_OPTIONS[stylePatch.footwearChoice]) {
+      const opt = FOOTWEAR_OPTIONS[stylePatch.footwearChoice];
+      this.activeStyle.footwearChoice = opt.key;
+      this.activeStyle.footwear = opt.isSlipper ? 'slipper' : 'loafer';
+      if (opt.isSlipper) this.activeStyle.slipperColor = opt.key;
+    } else {
+      if (stylePatch.slipperColor) this.activeStyle.slipperColor = stylePatch.slipperColor;
+      if (stylePatch.footwear) this.activeStyle.footwear = stylePatch.footwear;
+    }
+
+    // Apply immediately to both procedural fallback & active VRM model
     this.fallback.applyStyle(this.activeStyle);
-    if (this.probeDone) {
+    if (this.activeEntry) {
+      this._applyFootwearToVrmEntry(this.activeEntry, this.activeStyle.footwearChoice);
+    }
+    if (this.probeDone && modelChanged) {
       this.ensureVrmForCurrentStyle(onLoaded);
     }
   }
@@ -1426,54 +1754,8 @@ class VrmHybridAvatarHost {
   }
 
   updatePose(dt, speedRatio) {
-    if (this.activeVrm && this.activeVrm.humanoid) {
-      const targetStride = Math.min(1, Math.max(0, speedRatio));
-      this.vrmStride += (targetStride - this.vrmStride) * Math.min(1, dt * 11.0);
-      if (this.vrmStride > 0.01) {
-        this.vrmWalkPhase += dt * (5.2 + 3.4 * this.vrmStride);
-      } else {
-        this.vrmStride = 0;
-      }
-
-      const h = this.activeVrm.humanoid;
-      const getBone = (name) => h.getNormalizedBoneNode ? h.getNormalizedBoneNode(name) : null;
-      const legSwing = Math.sin(this.vrmWalkPhase) * 0.48 * this.vrmStride;
-      const armSwing = Math.sin(this.vrmWalkPhase) * 0.36 * this.vrmStride;
-
-      const lUpLeg = getBone('leftUpperLeg');
-      const rUpLeg = getBone('rightUpperLeg');
-      const lLoLeg = getBone('leftLowerLeg');
-      const rLoLeg = getBone('rightLowerLeg');
-      const lUpArm = getBone('leftUpperArm');
-      const rUpArm = getBone('rightUpperArm');
-      const lLoArm = getBone('leftLowerArm');
-      const rLoArm = getBone('rightLowerArm');
-      const spine = getBone('spine');
-
-      if (lUpLeg) lUpLeg.rotation.x = legSwing;
-      if (rUpLeg) rUpLeg.rotation.x = -legSwing;
-      if (lLoLeg) lLoLeg.rotation.x = -Math.max(0, -legSwing) * 0.65;
-      if (rLoLeg) rLoLeg.rotation.x = -Math.max(0, legSwing) * 0.65;
-
-      // Natural relaxed downward arms (~1.25 rad down from T-pose) + opposite walking swing
-      if (lUpArm) {
-        lUpArm.rotation.z = 1.24;
-        lUpArm.rotation.x = -armSwing;
-      }
-      if (rUpArm) {
-        rUpArm.rotation.z = -1.24;
-        rUpArm.rotation.x = armSwing;
-      }
-      if (lLoArm) lLoArm.rotation.x = -0.14 - Math.max(0, armSwing) * 0.35;
-      if (rLoArm) rLoArm.rotation.x = -0.14 - Math.max(0, -armSwing) * 0.35;
-      if (spine) spine.rotation.y = Math.sin(this.vrmWalkPhase) * 0.05 * this.vrmStride;
-
-      if (this.activeVrmWrapper) {
-        this.activeVrmWrapper.position.y = Math.abs(Math.sin(this.vrmWalkPhase)) * 0.025 * this.vrmStride;
-      }
-      if (typeof this.activeVrm.update === 'function') {
-        this.activeVrm.update(dt);
-      }
+    if (this.activeEntry && this.activeVrm && this.activeVrm.humanoid) {
+      this._applyVrmPose(this.activeEntry, dt, speedRatio);
     } else {
       this.fallback.updatePose(dt, speedRatio);
     }
@@ -1718,20 +2000,6 @@ export class CampusWalkController {
     return this.pos.z < -24.0 ? 'gymway' : 'courtyard';
   }
 
-  _syncFootwearForFloor() {
-    const nextFootwear = this.floor >= 2 ? 'slipper' : 'loafer';
-    const cur = this.avatar.getStyle();
-    if (cur.footwear !== nextFootwear) {
-      this.avatar.applyStyle({ footwear: nextFootwear }, () => this.markShadowDirty());
-    }
-    if (this.elFootwearStatus) {
-      const colorLabel = (SLIPPER_COLORS[cur.slipperColor] || SLIPPER_COLORS.red).label;
-      this.elFootwearStatus.textContent = nextFootwear === 'slipper'
-        ? `校内・上履き（${colorLabel}）`
-        : '屋外・ローファー';
-    }
-  }
-
   setCalendarSeason(seasonKey, { silentCallback = false } = {}) {
     const cfg = WALK_SEASONS[seasonKey] || WALK_SEASONS.spring;
     this.calendarSeason = cfg.key;
@@ -1755,14 +2023,16 @@ export class CampusWalkController {
     if (!this.elPopover) return;
     const locKey = this._inferLocationKey();
     this.activeLocationKey = locKey;
+    const fwKey = st.footwearChoice || 'loafer';
+    const fwOpt = FOOTWEAR_OPTIONS[fwKey] || FOOTWEAR_OPTIONS.loafer;
     this.elPopover.querySelectorAll('[data-walk-era]').forEach((b) => {
       b.classList.toggle('active', b.dataset.walkEra === st.era);
     });
     this.elPopover.querySelectorAll('[data-walk-bottoms]').forEach((b) => {
       b.classList.toggle('active', b.dataset.walkBottoms === st.bottoms);
     });
-    this.elPopover.querySelectorAll('[data-walk-slipper]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.walkSlipper === st.slipperColor);
+    this.elPopover.querySelectorAll('[data-walk-footwear]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.walkFootwear === fwKey);
     });
     this.elPopover.querySelectorAll('[data-walk-calendar]').forEach((b) => {
       b.classList.toggle('active', b.dataset.walkCalendar === this.calendarSeason);
@@ -1771,10 +2041,7 @@ export class CampusWalkController {
       b.classList.toggle('active', b.dataset.walkLoc === locKey);
     });
     if (this.elFootwearStatus) {
-      const colorLabel = (SLIPPER_COLORS[st.slipperColor] || SLIPPER_COLORS.red).label;
-      this.elFootwearStatus.textContent = st.footwear === 'slipper'
-        ? `校内・上履き（${colorLabel}）`
-        : '屋外・ローファー';
+      this.elFootwearStatus.textContent = fwOpt.label;
     }
   }
 
@@ -1835,9 +2102,9 @@ export class CampusWalkController {
         });
       });
 
-      this.elPopover.querySelectorAll('[data-walk-slipper]').forEach((btn) => {
+      this.elPopover.querySelectorAll('[data-walk-footwear]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          this.avatar.applyStyle({ slipperColor: btn.dataset.walkSlipper }, () => this.markShadowDirty());
+          this.avatar.applyStyle({ footwearChoice: btn.dataset.walkFootwear }, () => this.markShadowDirty());
           this._syncPopoverState();
           this.markShadowDirty();
         });
@@ -2138,7 +2405,6 @@ export class CampusWalkController {
     this._portalCooldownUntil = performance.now() + 500;
     this.avatar.root.position.copy(this.pos);
     this.avatar.root.rotation.y = this.avatarYaw + Math.PI;
-    this._syncFootwearForFloor();
     this._syncPopoverState();
     if (typeof this.campus.updateWalkShadowFocus === 'function') {
       this.campus.updateWalkShadowFocus(this.pos.x, this.pos.y, this.pos.z, true);
@@ -2165,7 +2431,6 @@ export class CampusWalkController {
     this.camYaw = exitYaw;
     this.avatar.root.position.copy(this.pos);
     this.avatar.root.rotation.y = this.avatarYaw + Math.PI;
-    this._syncFootwearForFloor();
     this._syncPopoverState();
     if (this.elPortalBtn) this.elPortalBtn.classList.remove('is-visible');
     this._nearestPortal = null;
