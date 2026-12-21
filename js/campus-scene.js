@@ -30,7 +30,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       corridorWall: 0xd6a870,   // 外廊下奥の教室外壁（実物写真準拠の温かみのあるオーカー・ベージュ）
       corridorSlab: 0xe6dfd2,   // 外廊下の張り出し床スラブ・庇（ライトベージュ〜オフホワイト）
       corridorRail: 0xf0f3f6,   // 外廊下の白い縦格子手すり
-      connectorWall: 0xdfd8cc,  // 連絡棟 外壁（オフホワイト系）
+      connectorWall: 0xc2986b,  // 連絡棟 外壁（実物写真準拠のオーカー・ベージュ系）
       mediaWall: 0xa67b66,      // メディアセンター 外壁（茶色系タイル）
       mediaAccent: 0x8f6653,    // メディアセンター 階段塔・濃茶アクセント
       mediaAtrium: 0xe4e2dc,    // メディアセンター 吹き抜け縁・パラペット
@@ -53,8 +53,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       groundDirt: 0xcbb57d,     // 運動場 土グラウンド（日向の砂色）
       courtyardBlue: 0x2f63b8,  // 中庭 青コート（ロイヤルブルー）
       westRedCourt: 0xa84c56,   // 中庭西奥 赤系舗装エリア
-      westApron: 0xbec2bd,      // 西側コンクリート舗装ヤード
-      shedWall: 0xe1e3e0,       // 部室・倉庫ブロック
+      westApron: 0x434a52,      // 西側・連絡棟東側 濃グレーアスファルト舗装ヤード
+      shedWall: 0xd2d8df,       // 部室・物置（ライトグレー鋼板）
       grass: 0x6f965d,          // 芝生・植栽帯
       grassLight: 0x82a86e,     // 明るい芝
       asphalt: 0x8c939b,        // 舗装道路
@@ -781,6 +781,240 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       return tex;
     }
 
+    // Photo-accurate 4-bay 連絡棟（生徒昇降口） facade textures (West = Courtyard side, East = Main Entrance side)
+    function createConnectorFacadeTexture(side, floorNum) {
+      const W = 1024, H = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+
+      const emCanvas = document.createElement('canvas');
+      emCanvas.width = 512;
+      emCanvas.height = 128;
+      const ectx = emCanvas.getContext('2d');
+      ectx.fillStyle = '#000000';
+      ectx.fillRect(0, 0, 512, 128);
+
+      // Warm ochre-tan concrete wall base
+      const wallCol = toHexStr(COLORS.connectorWall);
+      ctx.fillStyle = wallCol;
+      ctx.fillRect(0, 0, W, H);
+      // Top beam shadow strip & bottom plinth trim
+      ctx.fillStyle = 'rgba(70,48,28,0.16)';
+      ctx.fillRect(0, 0, W, 16);
+      ctx.fillStyle = 'rgba(60,42,24,0.12)';
+      ctx.fillRect(0, H - 14, W, 14);
+
+      const drawHorizontalWindow = (x, y, w, h, panes = 4, isEntrance = false, lit = true) => {
+        // Outer aluminum recess frame
+        ctx.fillStyle = '#5c636a';
+        ctx.fillRect(x - 3, y - 3, w + 6, h + 6);
+        const grad = ctx.createLinearGradient(x, y, x, y + h);
+        if (isEntrance) {
+          grad.addColorStop(0, '#4f5d6b');
+          grad.addColorStop(0.5, '#2b3947');
+          grad.addColorStop(1, '#394c5e');
+        } else {
+          grad.addColorStop(0, '#728ca4');
+          grad.addColorStop(0.52, '#9ebbd4');
+          grad.addColorStop(1, '#5d7790');
+        }
+        ctx.fillStyle = grad;
+        ctx.fillRect(x, y, w, h);
+
+        // If main pass-through entrance, show subtle interior reflection & floor band
+        if (isEntrance) {
+          ctx.fillStyle = 'rgba(130, 175, 220, 0.25)';
+          ctx.fillRect(x + 8, y + h * 0.62, w - 16, h * 0.26);
+        }
+
+        // Crisp silver aluminum mullions & transom bar
+        ctx.fillStyle = '#cfd6dc';
+        const step = w / panes;
+        for (let i = 1; i < panes; i++) {
+          ctx.fillRect(x + i * step - 2, y, 4, h);
+        }
+        ctx.fillRect(x, y + (isEntrance ? h * 0.22 : h * 0.24), w, 3.5);
+        // Sill
+        ctx.fillStyle = '#9ea6ae';
+        ctx.fillRect(x - 4, y + h + 2, w + 8, 5);
+
+        if (lit) {
+          ectx.fillStyle = isEntrance ? '#ffe8aa' : '#ffd884';
+          ectx.fillRect(x * 0.5 + 1, y * 0.5 + 1, w * 0.5 - 2, h * 0.5 - 2);
+        }
+      };
+
+      const bayW = W / 4; // 256 px per bay
+      if (side === 'west') {
+        // Courtyard-facing West facade (Left=North/Special Bldg, Right=South/Main Bldg)
+        if (floorNum === 2) {
+          drawHorizontalWindow(bayW * 0 + 18, 42, bayW - 36, 124, 4, false, true);  // Bay 1: wide 2F window
+          drawHorizontalWindow(bayW * 1 + 18, 42, bayW - 36, 124, 4, false, true);  // Bay 2: wide 2F window above entrance
+          drawHorizontalWindow(bayW * 2 + 96, 66, 64, 96, 2, false, false);         // Bay 3: single small square window
+          drawHorizontalWindow(bayW * 3 + 18, 42, bayW - 36, 124, 4, false, true);  // Bay 4: wide 2F window
+        } else {
+          // Bay 1: small window on right side (left half sits behind galvanized enclosure)
+          drawHorizontalWindow(bayW * 0 + 150, 62, 54, 102, 2, false, false);
+          // Bay 2: wide glass double-door student entrance (生徒昇降口 中庭側)
+          drawHorizontalWindow(bayW * 1 + 16, 46, bayW - 32, 206, 4, true, true);
+          // Bay 3: single small square window centered
+          drawHorizontalWindow(bayW * 2 + 96, 72, 64, 96, 2, false, false);
+          // Bay 4: wide 4-pane horizontal window
+          drawHorizontalWindow(bayW * 3 + 18, 48, bayW - 36, 126, 4, false, true);
+        }
+      } else {
+        // East facade facing Media Center (Left=South/Main Bldg, Right=North/Special Bldg)
+        if (floorNum === 2) {
+          for (let b = 0; b < 4; b++) {
+            drawHorizontalWindow(bayW * b + 16, 40, bayW - 32, 128, 4, false, true);
+          }
+        } else {
+          // Bay A (Far Left / South): wide glass entrance + shoe locker window
+          drawHorizontalWindow(bayW * 0 + 16, 52, bayW - 32, 198, 4, true, true);
+          // Bay B (Center-Left): wide shoe-locker window + open doorway with white lockers inside
+          drawHorizontalWindow(bayW * 1 + 16, 52, bayW - 32, 198, 4, true, true);
+          ctx.fillStyle = 'rgba(232, 236, 240, 0.72)';
+          ctx.fillRect(bayW * 1 + 98, 120, 48, 124);
+          // Bay C (Center-Right, directly opposite Courtyard entrance): full-height glass double-door pass-through
+          drawHorizontalWindow(bayW * 2 + 14, 44, bayW - 28, 208, 4, true, true);
+          // Subtle blue courtyard reflection visible through pass-through doors
+          ctx.fillStyle = 'rgba(56, 118, 205, 0.55)';
+          ctx.fillRect(bayW * 2 + 34, 184, bayW - 68, 56);
+          // Bay D (Far Right / North): horizontal window + terracotta-orange service door & gray end door
+          drawHorizontalWindow(bayW * 3 + 16, 56, 152, 118, 4, false, true);
+          ctx.fillStyle = '#c86f54'; // Terracotta-orange vertical door
+          ctx.fillRect(bayW * 3 + 184, 78, 30, 174);
+          ctx.strokeStyle = '#6b4738';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(bayW * 3 + 184, 78, 30, 174);
+          // Far-right gray aluminum service door
+          ctx.fillStyle = '#8b939c';
+          ctx.fillRect(bayW * 3 + 220, 82, 30, 170);
+          ctx.fillStyle = '#5c7288';
+          ctx.fillRect(bayW * 3 + 224, 90, 22, 62);
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.ClampToEdgeWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+
+      const emTex = new THREE.CanvasTexture(emCanvas);
+      emTex.wrapS = THREE.ClampToEdgeWrapping;
+      emTex.wrapT = THREE.ClampToEdgeWrapping;
+      emTex.colorSpace = THREE.SRGBColorSpace;
+      tex.userData.emissiveMap = emTex;
+      return tex;
+    }
+
+    // Media Center 1F South Glass Entrance Facade (matches photo: dark-bronze double glass doors + bright atrium view)
+    function createMediaEntranceTexture() {
+      const W = 512, H = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+
+      const emCanvas = document.createElement('canvas');
+      emCanvas.width = 256;
+      emCanvas.height = 128;
+      const ectx = emCanvas.getContext('2d');
+      ectx.fillStyle = '#000000';
+      ectx.fillRect(0, 0, 256, 128);
+
+      // Bright stone-tiled lobby & sunlit courtyard atrium backdrop seen through the glass wall
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+      bgGrad.addColorStop(0, '#c6d3dc');
+      bgGrad.addColorStop(0.45, '#9fb3c2');
+      bgGrad.addColorStop(0.62, '#c8c4b8');
+      bgGrad.addColorStop(1, '#9c9b94');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Subtle interior courtyard colonnade & warm wood kiosk on right side
+      ctx.fillStyle = '#d6d4cc';
+      ctx.fillRect(108, 72, 260, 76);
+      ctx.fillStyle = 'rgba(130, 108, 92, 0.35)';
+      ctx.fillRect(128, 92, 220, 52);
+      ctx.fillStyle = '#9c7848'; // Warm wood accent panel on right
+      ctx.fillRect(422, 62, 82, 190);
+      ctx.fillStyle = 'rgba(55, 58, 62, 0.45)'; // Lobby dark floor mat
+      ctx.fillRect(160, 198, 192, 26);
+
+      // Soft diagonal glass reflection sheen
+      ctx.fillStyle = 'rgba(235, 245, 255, 0.16)';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(190, 0);
+      ctx.lineTo(95, H);
+      ctx.lineTo(0, H);
+      ctx.closePath();
+      ctx.fill();
+
+      // Dark bronze architectural aluminum curtain-wall frames & tall double entrance doors
+      ctx.fillStyle = '#362c29';
+      ctx.fillRect(0, 0, W, 10);            // Top header
+      ctx.fillRect(0, H - 10, W, 10);       // Bottom sill
+      ctx.fillRect(0, 0, 10, H);            // Left jamb
+      ctx.fillRect(W - 10, 0, 10, H);       // Right jamb
+      ctx.fillRect(0, 56, W, 10);           // High transom bar
+      // Vertical mullions framing side lights & centered double glass doors
+      [88, 148, 252, 364, 420].forEach((mx) => {
+        ctx.fillRect(mx - 4, 0, 8, H);
+      });
+      // Vertical steel pull handles on double doors
+      ctx.fillStyle = '#9ca3af';
+      ctx.fillRect(236, 136, 5, 52);
+      ctx.fillRect(263, 136, 5, 52);
+
+      // Warm twilight lobby glow through glass curtain wall
+      ectx.fillStyle = '#ffe2a4';
+      ectx.fillRect(8, 32, 200, 90);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.ClampToEdgeWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+
+      const emTex = new THREE.CanvasTexture(emCanvas);
+      emTex.wrapS = THREE.ClampToEdgeWrapping;
+      emTex.wrapT = THREE.ClampToEdgeWrapping;
+      emTex.colorSpace = THREE.SRGBColorSpace;
+      tex.userData.emissiveMap = emTex;
+      return tex;
+    }
+
+    // Corrugated light-gray galvanized steel texture for storage sheds & utility enclosures
+    function createCorrugatedShedTexture(baseHex = '#cfd6de', repeatX = 4) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, 128, 128);
+      for (let x = 0; x < 128; x += 8) {
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.fillRect(x, 0, 2, 128);
+        ctx.fillStyle = 'rgba(40,52,66,0.14)';
+        ctx.fillRect(x + 4, 0, 2, 128);
+      }
+      // Top & bottom metal trim
+      ctx.fillStyle = 'rgba(55,65,78,0.22)';
+      ctx.fillRect(0, 0, 128, 7);
+      ctx.fillRect(0, 122, 128, 6);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.repeat.set(repeatX, 1);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
     // =========================================================================
     // 5. GROUND, CAMPUS TERRAIN, COURTS, TREES & EXTERIOR LANDSCAPE
     // =========================================================================
@@ -834,10 +1068,9 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     sportsGround.receiveShadow = true;
     staticGroup.add(sportsGround);
 
-    // Green embankment bordering the sports ground (Layer 4: top Y = +0.12, split cleanly outside Z:-15..14.5 so ZERO overlap with red/gray west yard!)
+    // Green embankment bordering the sports ground (Layer 4: top Y = +0.12, split cleanly outside west yard Z:-26..14.5)
     const grassMat = makeGroundMat({ color: COLORS.grass }, 2);
     const grassLightMat = makeGroundMat({ color: COLORS.grassLight }, 2);
-    addBox(staticGroup, 3.4, 0.24, 11.0, -65.3, 0.00, -20.5, grassMat, false, true);    // North of west yard (Z:-26..-15)
     addBox(staticGroup, 3.4, 0.24, 66.5, -65.3, 0.00, 47.75, grassMat, false, true);    // South of red court (Z:14.5..81)
     addBox(staticGroup, 138.0, 0.24, 3.2, -134.0, 0.00, -27.6, grassMat, false, true);  // North edge of sports ground
 
@@ -918,16 +1151,75 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     courtyardCrestMesh.receiveShadow = true;
     staticGroup.add(courtyardCrestMesh);
 
-    // West Courtyard Rear Area (strictly non-overlapping footprints & tiered heights: apron top=+0.05, red court top=+0.09)
-    addBox(staticGroup, 29.7, 0.12, 15.1, -52.05, -0.01, -7.45, makeGroundMat({ color: COLORS.westApron }, 1), false, true);    // X:-66.9..-37.2, Z:-15.0..0.1
-    addBox(staticGroup, 29.7, 0.14, 14.3, -52.05, 0.02, 7.30, makeGroundMat({ color: COLORS.westRedCourt }, 2), false, true);   // X:-66.9..-37.2, Z:0.15..14.45
-    const shedMat = new THREE.MeshStandardMaterial({ color: COLORS.shedWall, roughness: 0.78 });
-    const shedRoofMat = new THREE.MeshStandardMaterial({ color: COLORS.roofGray, roughness: 0.82 });
-    // Two neat rows of low equipment/club storage blocks along north & west edges of the concrete yard
-    addBox(staticGroup, 14.5, 2.3, 3.0, -51.5, 1.20, -13.2, shedMat);
-    addBox(staticGroup, 14.9, 0.22, 3.3, -51.5, 2.46, -13.2, shedRoofMat);
-    addBox(staticGroup, 3.2, 2.3, 12.0, -64.0, 1.20, -6.5, shedMat);
-    addBox(staticGroup, 3.5, 0.22, 12.4, -64.0, 2.46, -6.5, shedRoofMat);
+    // West Courtyard Rear Area & Storage Yard (matches photo: dark charcoal asphalt, 6 left corrugated sheds, right double-row lockers, north fence & tall net poles)
+    const darkAsphaltMat = makeGroundMat({ color: COLORS.westApron }, 1);
+    addBox(staticGroup, 29.7, 0.12, 26.6, -52.05, -0.01, -13.2, darkAsphaltMat, false, true);           // X:-66.9..-37.2, Z:-26.5..0.1 (top=+0.05)
+    addBox(staticGroup, 29.7, 0.14, 14.3, -52.05, 0.02, 7.30, makeGroundMat({ color: COLORS.westRedCourt }, 2), false, true); // X:-66.9..-37.2, Z:0.15..14.45 (top=+0.09)
+    // Dark charcoal asphalt plaza on East side of 連絡棟（生徒昇降口正面）
+    addBox(staticGroup, 13.4, 0.14, 29.5, 26.7, -0.01, -0.25, darkAsphaltMat, false, true);             // X:20.0..33.4, Z:-15.0..14.5 (top=+0.06)
+
+    {
+      const shedTex = createCorrugatedShedTexture('#d5dce3', 3);
+      const shedMat = new THREE.MeshStandardMaterial({ map: shedTex, roughness: 0.62, metalness: 0.18 });
+      const shedRoofMat = new THREE.MeshStandardMaterial({ color: 0xe3e8ee, roughness: 0.55, metalness: 0.22 });
+      const shedBaseMat = new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.85 });
+      const tarpMat = new THREE.MeshStandardMaterial({ color: 0x2e7d5b, roughness: 0.82 });
+
+      // Left (West) row: 6 individual corrugated steel storage sheds lined north-to-south along west edge
+      const leftShedZs = [-23.4, -19.8, -16.2, -12.6, -9.0, -5.4];
+      leftShedZs.forEach((sz) => {
+        addBox(staticGroup, 3.05, 0.18, 2.75, -61.8, 0.14, sz, shedBaseMat, false, true);
+        addBox(staticGroup, 3.10, 2.25, 2.82, -61.8, 1.34, sz, shedMat);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(3.32, 0.16, 3.04), shedRoofMat);
+        roof.position.set(-61.8, 2.54, sz);
+        roof.rotation.z = -0.04;
+        roof.castShadow = true;
+        roof.receiveShadow = true;
+        staticGroup.add(roof);
+      });
+      // Two green-tarped sports equipment stacks at front-left corner
+      addBox(staticGroup, 1.8, 0.95, 1.4, -65.2, 0.52, -2.0, tarpMat);
+      addBox(staticGroup, 1.5, 0.85, 1.3, -63.4, 0.47, -2.5, tarpMat);
+
+      // Right (East) double row: two tight back-to-back north-south rows of slim metal lockers (leaving open center yard & east aisle)
+      const doubleRowLen = 23.6;
+      const doubleRowZ = -12.8; // Z: -24.6 .. -1.0
+      [-44.2, -42.45].forEach((rx, idx) => {
+        addBox(staticGroup, 1.58, 0.16, doubleRowLen, rx, 0.13, doubleRowZ, shedBaseMat, false, true);
+        addBox(staticGroup, 1.60, 2.22, doubleRowLen, rx, 1.30, doubleRowZ, shedMat);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.14, doubleRowLen + 0.18), shedRoofMat);
+        cap.position.set(rx, 2.48, doubleRowZ);
+        cap.rotation.z = idx === 0 ? 0.06 : -0.06;
+        cap.castShadow = true;
+        cap.receiveShadow = true;
+        staticGroup.add(cap);
+      });
+      // Crisp locker bay divider ribs along the paired double row
+      const ribMat = new THREE.MeshStandardMaterial({ color: 0x9aa4b0, roughness: 0.6 });
+      for (let rz = -24.0; rz <= -1.2; rz += 2.2) {
+        addBox(staticGroup, 3.42, 2.26, 0.08, -43.32, 1.32, rz, ribMat, false, false);
+      }
+
+      // North concrete panel perimeter fence & 5 tall galvanized ball-stop net poles (Z = -26.5)
+      const fenceWallMat = new THREE.MeshStandardMaterial({ color: 0xc2c8ce, roughness: 0.85 });
+      const poleMat = new THREE.MeshStandardMaterial({ color: 0x8b95a1, roughness: 0.45, metalness: 0.45 });
+      addBox(staticGroup, 29.0, 2.05, 0.22, -52.4, 1.06, -26.5, fenceWallMat);
+      const netPoleXs = [-65.6, -58.6, -51.6, -44.6, -38.8];
+      netPoleXs.forEach((px) => {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 11.8, 6), poleMat);
+        pole.position.set(px, 5.95, -26.15);
+        pole.castShadow = true;
+        staticGroup.add(pole);
+      });
+      // Top horizontal steel tension bar & subtle netting plane
+      addBox(staticGroup, 26.8, 0.10, 0.10, -52.2, 11.75, -26.15, poleMat, false, false);
+      const netMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(26.8, 9.6, 16, 6),
+        new THREE.MeshBasicMaterial({ color: 0x475569, wireframe: true, transparent: true, opacity: 0.16, side: THREE.DoubleSide })
+      );
+      netMesh.position.set(-52.2, 6.95, -26.15);
+      staticGroup.add(netMesh);
+    }
 
     // Paved Asphalt Roads, Asymmetric Rotary, Parking & Shaped Gardens (unified non-overlapping polygons & strict Y tiers)
     const asphaltMat = makeGroundMat({ color: COLORS.asphalt }, 1);
@@ -1241,8 +1533,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       // East perimeter trees
       [69.5, 36, 1.15, 0], [69.5, 22, 1.1, 1], [69.5, -14, 1.15, 0],
       [69.5, -26, 1.15, 1], [69.5, -42, 1.2, 2], [63.5, -82, 1.25, 0], [63.5, -98, 1.2, 2],
-      // North-west special building rear trees & sports ground border
-      [-36.0, -30.0, 1.35, 2], [-41.5, -28.5, 1.25, 0], [-46.5, -26.0, 1.15, 1],
+      // North-west special building rear trees (aligned behind the north fence of west storage yard) & sports ground border
+      [-40.5, -28.2, 1.35, 2], [-49.5, -28.2, 1.25, 0], [-55.5, -28.2, 1.20, 1],
       [-10, -78, 1.15, 0], [-10, -96, 1.25, 2], [-64.5, 28, 1.05, 2], [-64.5, 62, 1.1, 1]
     ];
     treeCoords.forEach(([x, z, s, t]) => addTree(x, z, s, t, staticGroup));
@@ -1701,34 +1993,142 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     });
 
     // 3) 連絡棟 / 生徒昇降口棟 (East Connecting Wing, 1F-2F: 8.0m x 29.5m, X:12.0..20.0, Z:-15.0..14.5)
-    for (let f = 1; f <= 2; f++) {
-      addShellM(f, CX, CZ, 10.8, 15.6, -8, 10, COLORS.connectorWall, specialWinTex, 'x');
-      addSlabM(f, CX, CZ, 10.8, 15.6, -8, 10, COLORS.connectorWall);
+    // Photo-accurate flat warm ochre-tan facades (NO 1F courtyard bulge), 4-bay pilasters, clocks, entrances, canopy & benches
+    {
+      const cx1 = CX(10.8), cx2 = CX(15.6), cCx = (cx1 + cx2) / 2, cW = cx2 - cx1;
+      const cz1 = CZ(-8), cz2 = CZ(10), cCz = (cz1 + cz2) / 2, cL = cz2 - cz1;
+      const connSolidMat = new THREE.MeshStandardMaterial({ color: COLORS.connectorWall, roughness: 0.74 });
+      const connPilasterMat = new THREE.MeshStandardMaterial({ color: 0xb68d62, roughness: 0.72 });
+      const connBeltMat = new THREE.MeshStandardMaterial({ color: 0xcaa378, roughness: 0.74 });
+      const stepTileMat = new THREE.MeshStandardMaterial({ color: 0xa48978, roughness: 0.84 });
+      const canopyMetalMat = new THREE.MeshStandardMaterial({ color: 0xb5bcc4, roughness: 0.42, metalness: 0.35 });
+      const canopyRodMat = new THREE.MeshStandardMaterial({ color: 0xd0d6dc, roughness: 0.38, metalness: 0.45 });
+      const clockRimMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.4 });
+      const clockFaceMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 });
+      const galvMat = new THREE.MeshStandardMaterial({ map: createCorrugatedShedTexture('#b2bac2', 3), roughness: 0.58, metalness: 0.25 });
+      const benchWoodMat = new THREE.MeshStandardMaterial({ color: 0x6e4e35, roughness: 0.78 });
+      const benchLegMat = new THREE.MeshStandardMaterial({ color: 0x2f4f3e, roughness: 0.65 });
+
+      const makeConnFaceMat = (tex) => {
+        const opts = { map: tex, roughness: 0.62 };
+        if (tex.userData && tex.userData.emissiveMap) {
+          opts.emissive = 0xffffff;
+          opts.emissiveMap = tex.userData.emissiveMap;
+          opts.emissiveIntensity = 0.0;
+        }
+        return new THREE.MeshStandardMaterial(opts);
+      };
+
+      const pilasterZs = [cz1 + 0.35, cz1 + cL * 0.25, cz1 + cL * 0.50, cz1 + cL * 0.75, cz2 - 0.35];
+
+      for (let f = 1; f <= 2; f++) {
+        const y0 = (f - 1) * FLOOR_H;
+        const yMid = y0 + FLOOR_H / 2;
+        const eastMat = makeConnFaceMat(createConnectorFacadeTexture('east', f));
+        const westMat = makeConnFaceMat(createConnectorFacadeTexture('west', f));
+        // BoxGeometry material order: [+X (East), -X (West), +Y, -Y, +Z, -Z]
+        const shellMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(cW, FLOOR_H, cL),
+          [eastMat, westMat, connSolidMat, connSolidMat, connSolidMat, connSolidMat]
+        );
+        shellMesh.position.set(cCx, yMid, cCz);
+        shellMesh.castShadow = true;
+        shellMesh.receiveShadow = true;
+        floorLayers[f].shell.add(shellMesh);
+        addSlabM(f, CX, CZ, 10.8, 15.6, -8, 10, COLORS.connectorWall);
+
+        // 3D projecting vertical pilasters on both West (courtyard) & East (main entrance) facades
+        pilasterZs.forEach((pz) => {
+          addBox(floorLayers[f].shell, 0.34, FLOOR_H, 0.42, cx1 - 0.14, yMid, pz, connPilasterMat);
+          addBox(floorLayers[f].shell, 0.38, FLOOR_H, 0.46, cx2 + 0.16, yMid, pz, connPilasterMat);
+        });
+        // Horizontal concrete belt course between 1F & 2F on West courtyard facade
+        if (f === 1) {
+          addBox(floorLayers[1].shell, 0.24, 0.42, cL + 0.1, cx1 - 0.10, FLOOR_H - 0.12, cCz, connBeltMat);
+        }
+      }
+
+      // West (Courtyard-side) 1F architectural details (matches photo 2):
+      // 1) 3-step terracotta brick entrance steps at Bay 2 (Z: -7.1..-0.75)
+      const entZ = cz1 + cL * 0.375;
+      addBox(floorLayers[1].shell, 1.18, 0.16, 6.4, cx1 - 0.59, 0.12, entZ, stepTileMat, false, true);
+      addBox(floorLayers[1].shell, 0.82, 0.16, 5.8, cx1 - 0.41, 0.28, entZ, stepTileMat, false, true);
+      addBox(floorLayers[1].shell, 0.48, 0.14, 5.2, cx1 - 0.24, 0.43, entZ, stepTileMat, false, true);
+      // 2) Two low galvanized steel utility enclosures at north & south corners
+      addBox(floorLayers[1].shell, 1.25, 1.52, 4.6, cx1 - 0.66, 0.82, cz1 + 2.8, galvMat);
+      addBox(floorLayers[1].shell, 1.25, 1.52, 4.4, cx1 - 0.66, 0.82, cz2 - 2.6, galvMat);
+      // 3) Round white wall clock mounted right below Bay 2 2F window
+      const clockW = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.10, 16), clockFaceMat);
+      clockW.rotation.z = Math.PI / 2;
+      clockW.position.set(cx1 - 0.24, FLOOR_H + 0.08, entZ);
+      floorLayers[2].shell.add(clockW);
+      const clockWRim = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.41, 0.06, 16), clockRimMat);
+      clockWRim.rotation.z = Math.PI / 2;
+      clockWRim.position.set(cx1 - 0.21, FLOOR_H + 0.08, entZ);
+      floorLayers[2].shell.add(clockWRim);
+
+      // East (Main Student Entrance-side) 1F architectural details (matches photo 4):
+      // 1) Full-length 2-step brownish-terracotta tiled entrance terrace
+      addBox(floorLayers[1].shell, 1.75, 0.16, cL, cx2 + 0.875, 0.12, cCz, stepTileMat, false, true);
+      addBox(floorLayers[1].shell, 1.20, 0.16, cL, cx2 + 0.60, 0.28, cCz, stepTileMat, false, true);
+      // 2) Full-length slim projecting metallic rain canopy (ひさし) with diagonal tie-rods
+      const canopyY = FLOOR_H - 0.14;
+      addBox(floorLayers[1].shell, 1.62, 0.14, cL + 0.4, cx2 + 0.81, canopyY, cCz, canopyMetalMat);
+      // Diagonal tie-rods anchored from outer canopy edge up to 2F pilasters
+      pilasterZs.slice(1, 4).forEach((pz) => {
+        [-0.36, 0.36].forEach((dz) => {
+          const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.45, 6), canopyRodMat);
+          rod.position.set(cx2 + 0.72, canopyY + 0.46, pz + dz);
+          rod.rotation.z = 0.84;
+          floorLayers[2].shell.add(rod);
+        });
+      });
+      // 3) Round white wall clock mounted on center pilaster next to pass-through entrance
+      const clockE = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.30, 0.08, 16), clockFaceMat);
+      clockE.rotation.z = Math.PI / 2;
+      clockE.position.set(cx2 + 0.38, 3.10, cz1 + cL * 0.50);
+      floorLayers[1].shell.add(clockE);
+      // 4) Two outdoor benches + pale-gray utility box on the North-East terrace (Bay D)
+      [cz1 + 3.8, cz1 + 6.0].forEach((bz) => {
+        addBox(floorLayers[1].shell, 0.48, 0.10, 1.75, cx2 + 0.62, 0.74, bz, benchWoodMat);
+        addBox(floorLayers[1].shell, 0.40, 0.38, 0.08, cx2 + 0.62, 0.52, bz - 0.66, benchLegMat, false, false);
+        addBox(floorLayers[1].shell, 0.40, 0.38, 0.08, cx2 + 0.62, 0.52, bz + 0.66, benchLegMat, false, false);
+      });
+      addBox(floorLayers[1].shell, 0.42, 0.85, 0.52, cx2 + 0.48, 0.78, cz1 + 2.3, galvMat);
     }
-    // 1F 玄関ホール bulge into courtyard
-    addShellM(1, CX, CZ, 8.4, 10.8, -1.2, 4.2, COLORS.connectorWall, null);
-    addMappedBox(roofLayers[1], CX, CZ, 8.2, 10.9, FLOOR_H, FLOOR_H + 0.32, -1.3, 4.3, roofMat);
 
     // 2F Roof = 3F 屋上の渡り廊下（本館3F ↔ 特別教室棟3F を結ぶ屋外屋上渡り廊下）
+    // Upgraded with overhanging gray concrete fascia slab & crisp silver vertical-picket guardrails (photos 2 & 4)
     {
       const wy = 2 * FLOOR_H;
+      const fasciaMat = new THREE.MeshStandardMaterial({ color: 0x8a8f96, roughness: 0.78 });
       const walkMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.88 });
       const centerMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.88 });
-      const curbMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.82 });
-      const railMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.45, metalness: 0.35 });
       const wx1 = CX(10.8), wx2 = CX(15.6), wCx = (wx1 + wx2) / 2, wW = wx2 - wx1;
       const wz1 = CZ(-8), wz2 = CZ(10), wCz = (wz1 + wz2) / 2, wL = wz2 - wz1;
-      addBox(roofLayers[2], wW + 0.4, 0.21, wL, wCx, wy + 0.105, wCz, roofMat);
-      addBox(roofLayers[2], wW - 1.2, 0.02, wL, wCx, wy + 0.22, wCz, walkMat, false, true);
-      addBox(roofLayers[2], wW - 3.2, 0.01, wL, wCx, wy + 0.235, wCz, centerMat, false, true);
-      addBox(roofLayers[2], 0.55, 0.31, wL, wx1 + 0.28, wy + 0.365, wCz, curbMat);
-      addBox(roofLayers[2], 0.55, 0.31, wL, wx2 - 0.28, wy + 0.365, wCz, curbMat);
-      [wx1 + 0.25, wx2 - 0.25].forEach((rx) => {
-        addBox(roofLayers[2], 0.14, 0.10, wL, rx, wy + 1.43, wCz, railMat);
-        addBox(roofLayers[2], 0.11, 0.08, wL, rx, wy + 0.94, wCz, railMat);
-        for (let rz = wz1 + 0.6; rz <= wz2 - 0.5; rz += 2.6) {
-          addBox(roofLayers[2], 0.13, 0.94, 0.13, rx, wy + 0.99, rz, railMat);
-        }
+      // Overhanging gray concrete roof fascia slab
+      addBox(roofLayers[2], wW + 0.92, 0.48, wL + 0.2, wCx, wy + 0.24, wCz, fasciaMat);
+      addBox(roofLayers[2], wW - 0.8, 0.02, wL, wCx, wy + 0.49, wCz, walkMat, false, true);
+      addBox(roofLayers[2], wW - 2.8, 0.01, wL, wCx, wy + 0.505, wCz, centerMat, false, true);
+
+      // Lightweight vertical-picket silver/off-white metal railings along both West & East edges
+      const railH = 1.18;
+      const roofRailTex = createRailingTexture(Math.max(4, Math.round(wL / 2.2)));
+      const roofRailMat = new THREE.MeshStandardMaterial({
+        map: roofRailTex,
+        alphaTest: 0.45,
+        side: THREE.DoubleSide,
+        roughness: 0.42,
+        metalness: 0.22
+      });
+      const roofRailBarMat = new THREE.MeshStandardMaterial({ color: 0xdce2e8, roughness: 0.38, metalness: 0.32 });
+      [wx1 - 0.28, wx2 + 0.28].forEach((rx) => {
+        const railPlane = new THREE.Mesh(new THREE.PlaneGeometry(wL, railH), roofRailMat);
+        railPlane.rotation.y = Math.PI / 2;
+        railPlane.position.set(rx, wy + 0.48 + railH * 0.5, wCz);
+        railPlane.castShadow = true;
+        roofLayers[2].add(railPlane);
+        addBox(roofLayers[2], 0.11, 0.09, wL, rx, wy + 0.48 + railH, wCz, roofRailBarMat, false, false);
       });
       addBox(roofLayers[2], wW - 0.8, 0.32, 0.40, wCx, wy + 2.50, wz1 + 0.2, parapetMat);
       addBox(roofLayers[2], wW - 0.8, 0.32, 0.40, wCx, wy + 2.50, wz2 - 0.2, parapetMat);
@@ -1801,8 +2201,64 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     addSlabM(1, MCX, MCZ, 35.5, 44.0, 4.5, 13.5, COLORS.mediaWall);
     addShellM(1, MCX, MCZ, 25.0, 44.0, 13.5, 18.5, COLORS.mediaWall, mediaWinTex, 'z');
     addSlabM(1, MCX, MCZ, 25.0, 44.0, 13.5, 18.5, COLORS.mediaWall);
-    addShellM(1, MCX, MCZ, 30.5, 34.8, 18.5, 22.2, COLORS.mediaWall, null);
-    addSlabM(1, MCX, MCZ, 30.5, 34.8, 18.5, 22.2, COLORS.mediaWall);
+    // メディアセンター 1F 南玄関 (matches photo 6: pale exposed concrete left column & lintel, tall dark-bronze glass double doors, projecting dark canopy + 2 slim posts)
+    {
+      const ex1 = MCX(30.5), ex2 = MCX(34.8), eW = ex2 - ex1;
+      const ez1 = MCZ(18.5), ez2 = MCZ(22.2);
+      const concreteColMat = new THREE.MeshStandardMaterial({ color: 0xcfd4d8, roughness: 0.72 });
+      const concreteLintelMat = new THREE.MeshStandardMaterial({ color: 0xc1c6cb, roughness: 0.76 });
+      const bronzeCanopyMat = new THREE.MeshStandardMaterial({ color: 0x2c2624, roughness: 0.42, metalness: 0.38 });
+      const porchTileMat = new THREE.MeshStandardMaterial({ color: 0xc8cdd2, roughness: 0.85 });
+      const matDarkMat = new THREE.MeshStandardMaterial({ color: 0x3a4046, roughness: 0.92 });
+      const lobbyWallMat = new THREE.MeshStandardMaterial({ color: 0x565c64, roughness: 0.82 });
+
+      // Interior slab preserved for 1F cutaway mode
+      addSlabM(1, MCX, MCZ, 30.5, 34.8, 18.5, 22.2, COLORS.mediaWall);
+
+      // Left pale exposed architectural concrete column (打ち放しコンクリート柱)
+      const colW = 0.88;
+      addBox(floorLayers[1].shell, colW, FLOOR_H, 1.15, ex1 + colW * 0.5, FLOOR_H / 2, ez2 - 0.58, concreteColMat);
+
+      // Recessed glass entrance vestibule backing & full-height dark-bronze glass curtain wall + double doors
+      const glassW = eW - colW - 0.04;
+      const glassCx = ex1 + colW + glassW * 0.5;
+      const glassZ = ez2 - 1.32; // Recessed behind the concrete column & under the lintel
+      addBox(floorLayers[1].shell, eW - 0.06, FLOOR_H - 0.04, glassZ - ez1, (ex1 + ex2) * 0.5, FLOOR_H / 2, (ez1 + glassZ) * 0.5, lobbyWallMat);
+
+      const mcEntTex = createMediaEntranceTexture();
+      const mcEntMat = new THREE.MeshStandardMaterial({
+        map: mcEntTex,
+        emissive: 0xffffff,
+        emissiveMap: mcEntTex.userData.emissiveMap,
+        emissiveIntensity: 0.0,
+        roughness: 0.28,
+        metalness: 0.15
+      });
+      const glassPlane = new THREE.Mesh(new THREE.PlaneGeometry(glassW, FLOOR_H - 0.08), mcEntMat);
+      glassPlane.position.set(glassCx, FLOOR_H * 0.5, glassZ + 0.03);
+      glassPlane.receiveShadow = true;
+      floorLayers[1].shell.add(glassPlane);
+
+      // Projecting flat dark-bronze/charcoal steel entrance canopy (黒い庇) & 2 slim front support columns
+      const canopyW = glassW * 0.84;
+      const canopyH = 0.24;
+      const canopyD = 2.35;
+      const canopyY = 3.04;
+      const canopyZ = glassZ + canopyD * 0.5 - 0.04;
+      addBox(floorLayers[1].shell, canopyW, canopyH, canopyD, glassCx, canopyY, canopyZ, bronzeCanopyMat);
+      addBox(floorLayers[1].shell, canopyW + 0.14, 0.10, canopyD + 0.12, glassCx, canopyY + 0.09, canopyZ, bronzeCanopyMat);
+      const postHalfX = canopyW * 0.42;
+      const postZ = glassZ + canopyD - 0.34;
+      addBox(floorLayers[1].shell, 0.16, canopyY, 0.16, glassCx - postHalfX, canopyY * 0.5, postZ, bronzeCanopyMat);
+      addBox(floorLayers[1].shell, 0.16, canopyY, 0.16, glassCx + postHalfX, canopyY * 0.5, postZ, bronzeCanopyMat);
+
+      // Light-gray stone-tiled entrance porch & dark entrance mat
+      addBox(floorLayers[1].shell, eW + 0.2, 0.10, 2.95, (ex1 + ex2) * 0.5, 0.05, glassZ + 1.42, porchTileMat, false, true);
+      addBox(floorLayers[1].shell, 2.35, 0.03, 1.05, glassCx, 0.11, postZ - 0.05, matDarkMat, false, true);
+
+      // Exposed pale concrete top lintel overhang (replaces plain brown roof over entrance)
+      addBox(roofLayers[1], eW + 0.26, 0.40, ez2 - ez1 + 0.35, (ex1 + ex2) * 0.5, FLOOR_H + 0.20, (ez1 + ez2) * 0.5 + 0.08, concreteLintelMat);
+    }
     addShellM(1, MCX, MCZ, 34.8, 38.2, 18.5, 22.4, COLORS.mediaAccent, null);
     addSlabM(1, MCX, MCZ, 34.8, 38.2, 18.5, 22.4, COLORS.mediaAccent);
     addShellM(1, MCX, MCZ, 38.2, 43.2, 18.5, 22.0, COLORS.mediaAccent, null);
@@ -1812,8 +2268,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     addBox(floorLayers[1].shell, 0.6, FLOOR_H, 0.6, MCX(25.35), FLOOR_H / 2, MCZ(-0.65), mcColMat);
     addBox(floorLayers[1].shell, 0.6, FLOOR_H, 0.6, MCX(30.05), FLOOR_H / 2, MCZ(-0.65), mcColMat);
 
-    // 1F Roofs (玄関・倉庫・湯茶室) + 2F開放テラス
-    addMappedBox(roofLayers[1], MCX, MCZ, 30.3, 34.9, FLOOR_H, FLOOR_H + 0.30, 18.4, 22.4, roofMat);
+    // 1F Roofs (倉庫・湯茶室) + 2F開放テラス
     addMappedBox(roofLayers[1], MCX, MCZ, 23.0, 25.1, FLOOR_H, FLOOR_H + 0.26, 1.5, 4.7, roofMat);
     addMappedBox(roofLayers[1], MCX, MCZ, 23.0, 25.1, FLOOR_H, FLOOR_H + 0.26, 13.4, 17.0, roofMat);
     const terraceMat = new THREE.MeshStandardMaterial({ color: 0xdbe2e8, roughness: 0.85 });
