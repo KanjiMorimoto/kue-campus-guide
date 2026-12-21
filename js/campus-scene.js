@@ -6598,7 +6598,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         const dx = px - lastWalkShadowFocus.x;
         const dy = py - lastWalkShadowFocus.y;
         const dz = pz - lastWalkShadowFocus.z;
-        if (dx * dx + dy * dy + dz * dz < 0.2025) return; // < 0.45m moved -> skip shadow pass
+        // Avatar uses a lightweight ground contact shadow (castShadow = false), so static building shadow frustum only needs recentering every ~14m
+        if (dx * dx + dy * dy + dz * dz < 196.0) return;
       }
       lastWalkShadowFocus.set(px, py, pz);
       sunLight.target.position.set(px, py, pz);

@@ -1,91 +1,25 @@
 /**
  * Kyoto Univ. of Education Senior High School — Independent "Campus Walk" Mode (?mode=walk)
- * - Open-world anime atmosphere (Pokémon-style sunlit cel lighting, clouds, breeze motes — strictly Walk Mode only)
- * - VRM Hybrid Loader (@pixiv/three-vrm CDN): auto-loads ./assets/student_slacks.vrm, ./assets/student_skirt.vrm,
- *   or ./assets/student.vrm when present, with zero-error silent fallback to the 6.2-head Anime Toon Student Avatar
- * - 6.2-head stylized anime toon avatar (MeshToonMaterial 3-tone cel ramp + normal-extruded BackSide outline + Fresnel rim)
+ * - Open-world anime atmosphere (Nishiyama magic-hour sunset, clouds, breeze motes — strictly Walk Mode only)
+ * - Single dedicated VRM 0.0 avatar (./assets/student_legacy_slacks.vrm) with SpringBone disabled & shadow-free blob contact shadow for 60fps
  * - Dedicated 360° TPS chase camera with corridor wall/ceiling collision pullback
- * - Full walkable campus network: 1F Courtyard ⇄ Piloti ⇄ Covered Walkway to Gym ⇄ Front Garden / Joko-an, plus 2F-4F open corridors & skybridges
+ * - Full walkable campus network: Kyokyo Road ⇄ Front Garden / Joko-an ⇄ 1F Piloti ⇄ Courtyard ⇄ Gym Walkway, plus 2F-4F corridors & skybridges
  * - Open-world RPG diamond discovery plates (◆ 化学室, ◆ 常香庵, ◆ 校章の中庭コート, ◆ 体育館, etc.)
  */
 import * as THREE from 'three';
 
 // ============================================================================
-// 1. 制服＆スリッパ＆四季コンフィグ（編集しやすい定数オブジェクト）
-//    - NEW_UNIFORM_CONFIG: 2027年春「NEW 京教スタイル」新制服
-//    - LEGACY_UNIFORM_CONFIG: 旧標準服（男子：濃紺詰襟・金ボタン5個／女子：濃紺ブレザー＋Vネックベスト＋銀バッジ）
+// 1. VRM 固定モデル ＆ 四季コンフィグ
 // ============================================================================
-export const NEW_UNIFORM_CONFIG = {
-  height: 1.62,                 // アバター身長（約6.2頭身スタイリッシュアニメデフォルメ）
-  jacket: 0x8e959f,             // 冬服ブレザー：パンフレット準拠の上品で明るいミドルグレー
-  jacketLapel: 0x7d8490,        // テーラード折り返し襟（ラペル）の陰影トーン
-  jacketPocket: 0x808792,       // フラップポケットの陰影トーン
-  shirt: 0xf8fafc,              // 清潔感のある明るい白シャツ
-  bottoms: 0x1b263b,            // 深いネイビーのテーパードスラックス／プリーツスカート
-  tieMain: 0xd2c9a6,            // ネクタイ上部のシャンパンベージュ
-  tieStripe: 0x2c3e5e,          // ネクタイの繊細な斜めアクセントライン
-  tieNavy: 0x1b263b,            // ネクタイ下部のディープネイビー
-  ribbonMain: 0x1b263b,         // リボン本体（ディープネイビー）
-  ribbonAccent: 0xd2c9a6,       // リボンのシャンパンゴールドアクセント
-  buttonMetal: 0xe2e7ee,        // 校章入り風シルバーシャンパンボタン
-  emblemBg: 0x232a34,           // 左胸オリジナルエンブレム（盾型ベース）
-  emblemGold: 0xdfd1a7,         // エンブレムのゴールド刺繍ライン
-  socks: 0x1b263b,              // ネイビーソックス
-  shoes: 0x221c19,              // ダークブラウン／ブラックのローファー
-  skin: 0xf7dac3,               // アニメ調の明るく温かみのある肌色
-  hair: 0x262226,               // 柔らかなダークトーンのアニメヘアカラー
-  outline: 0x222838             // 極細セルルック輪郭線カラー（濃紺チャコール）
-};
-
-export const LEGACY_UNIFORM_CONFIG = {
-  gakuran: 0x15253c,            // 旧標準服（スラックス）：濃紺詰襟・学ラン本体
-  gakuranPocket: 0x111f33,      // 詰襟ポケット陰影トーン
-  gakuranCollarTrim: 0xf5f8fc,  // 立ち襟首元の細い白パイピング（カラー）
-  gakuranButtonGold: 0xd4af37,  // フロント中央縦一列の金色ボタン（5個）
-  blazer: 0x15253b,             // 旧標準服（スカート）：濃紺テーラードブレザー
-  blazerLapel: 0x101d30,        // 濃紺ブレザーの折り返し襟
-  blazerPocket: 0x111e32,       // 濃紺ブレザーのポケット陰影
-  vest: 0x111e33,               // インナー濃紺Vネックベスト
-  badgeSilver: 0xdce4ee,        // 左ラペルの小さな丸型シルバー校章バッジ
-  bottoms: 0x142238,            // 同色ダークネイビースラックス／膝丈プリーツスカート
-  socks: 0x141926,              // 黒〜濃紺のハイソックス
-  buttonDark: 0x1c2c44          // 濃紺ブレザー用ボタン
-};
-
-// 後方互換エイリアス
-export const UNIFORM_CONFIG = NEW_UNIFORM_CONFIG;
-
-// 学校用上履きスリッパ3色（赤・黄・青）＆ 手動4択フットウェア定義（エリア自動切替なし）
-export const SLIPPER_COLORS = {
-  red:    { hex: 0xb8333a, shadeHex: 0x701c21, label: '赤' },
-  yellow: { hex: 0xd9a426, shadeHex: 0x876210, label: '黄' },
-  blue:   { hex: 0x2563a8, shadeHex: 0x153b6b, label: '青' }
-};
-
-export const FOOTWEAR_OPTIONS = {
-  loafer: { key: 'loafer', label: 'ローファー', isSlipper: false, hex: 0x221e1d, shadeHex: 0x121010 },
-  red:    { key: 'red',    label: '赤スリッパ', isSlipper: true,  hex: 0xb8333a, shadeHex: 0x701c21 },
-  yellow: { key: 'yellow', label: '黄スリッパ', isSlipper: true,  hex: 0xd9a426, shadeHex: 0x876210 },
-  blue:   { key: 'blue',   label: '青スリッパ', isSlipper: true,  hex: 0x2563a8, shadeHex: 0x153b6b }
-};
-
+export const VRM_MODEL_PATH = './assets/student_legacy_slacks.vrm';
 const VRM_TARGET_HEIGHT = 1.70; // 廊下・手すり・ドアに対する自然な高校生身長（1.68〜1.72m）
 
-// 四季システム（SunCalc日付 ＋ 衣替え連動）
+// 四季システム（SunCalc 太陽軌道・季節の植生・空気感のみ連動。衣装は通年固定）
 export const WALK_SEASONS = {
-  spring: { key: 'spring', label: '春', month: 4,  day: 10, dress: 'winter', meta: '4/10 ・ 冬服' },
-  summer: { key: 'summer', label: '夏', month: 7,  day: 20, dress: 'summer', meta: '7/20 ・ 夏服' },
-  autumn: { key: 'autumn', label: '秋', month: 11, day: 12, dress: 'winter', meta: '11/12 ・ 冬服' },
-  winter: { key: 'winter', label: '冬', month: 1,  day: 15, dress: 'winter', meta: '1/15 ・ 冬服' }
-};
-
-// VRMファイル候補パス（配置すると自動で読み込み、未配置時はトゥーンキャラへ静かにフォールバック）
-export const VRM_ASSET_PATHS = {
-  slacks: './assets/student_slacks.vrm',
-  skirt: './assets/student_skirt.vrm',
-  legacySlacks: './assets/student_legacy_slacks.vrm',
-  legacySkirt: './assets/student_legacy_skirt.vrm',
-  fallback: './assets/student.vrm'
+  spring: { key: 'spring', label: '春', month: 4,  day: 10, meta: '4/10' },
+  summer: { key: 'summer', label: '夏', month: 7,  day: 20, meta: '7/20' },
+  autumn: { key: 'autumn', label: '秋', month: 11, day: 12, meta: '11/12' },
+  winter: { key: 'winter', label: '冬', month: 1,  day: 15, meta: '1/15' }
 };
 
 // ============================================================================
@@ -352,1413 +286,273 @@ const CAT_ACCENTS = {
 };
 
 // ============================================================================
-// 5. スカルプト用ロフトジオメトリ＆セルルック用トゥーンマテリアル／極細輪郭線
+// 5. 単一 VRM 生徒アバター（./assets/student_legacy_slacks.vrm 固定・60fps 最適化）
+//    - SpringBone（髪・服の物理揺れ）無効化
+//    - VRM全メッシュ castShadow/receiveShadow=false ＋ 足元の軽量丸影メッシュ1枚のみ
+//    - ロード時1回だけ VRMUtils 最適化・ボーン参照キャッシュを実施
+//    - 毎フレーム safeDelta クランプ → 正規化ボーン回転設定 → humanoid.update() を1回のみ実行
 // ============================================================================
-function createEllipticalLoft(rings, radialSegs = 24, { capBottom = true, capTop = true } = {}) {
-  const positions = [];
-  const indices = [];
-  const stride = radialSegs + 1;
-
-  for (let r = 0; r < rings.length; r++) {
-    const ring = rings[r];
-    const rx = ring.rx;
-    const rz = ring.rz;
-    const zOff = ring.zOff || 0;
-    const sq = ring.squircle || 0;
-    const pAmp = ring.pleatAmp || 0;
-    const pCnt = ring.pleatCount || 16;
-    const slit = ring.frontSlit || 0;
-
-    for (let s = 0; s <= radialSegs; s++) {
-      const a = (s / radialSegs) * Math.PI * 2;
-      const ca = Math.cos(a);
-      const sa = Math.sin(a);
-      const sqMult = sq > 0 ? (1 + sq * Math.pow(Math.sin(2 * a), 2)) : 1;
-      const pleatMult = pAmp > 0 ? (1 + pAmp * Math.cos(a * pCnt)) : 1;
-
-      const x = sa * rx * sqMult * pleatMult;
-      const z = ca * rz * sqMult * pleatMult + zOff;
-      let y = ring.y;
-
-      if (slit > 0 && ca > 0.72) {
-        const f = (ca - 0.72) / 0.28;
-        y += slit * f * f;
-      }
-
-      positions.push(x, y, z);
-    }
-  }
-
-  for (let r = 0; r < rings.length - 1; r++) {
-    for (let s = 0; s < radialSegs; s++) {
-      const a = r * stride + s;
-      const b = (r + 1) * stride + s;
-      const c = (r + 1) * stride + (s + 1);
-      const d = r * stride + (s + 1);
-      indices.push(a, d, b, b, d, c);
-    }
-  }
-
-  if (capBottom && rings.length > 0) {
-    const bot = rings[0];
-    const centerIdx = positions.length / 3;
-    positions.push(0, bot.y, bot.zOff || 0);
-    for (let s = 0; s < radialSegs; s++) {
-      indices.push(centerIdx, s, s + 1);
-    }
-  }
-
-  if (capTop && rings.length > 0) {
-    const top = rings[rings.length - 1];
-    const base = (rings.length - 1) * stride;
-    const centerIdx = positions.length / 3;
-    positions.push(0, top.y, top.zOff || 0);
-    for (let s = 0; s < radialSegs; s++) {
-      indices.push(centerIdx, base + s + 1, base + s);
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-}
-
-// 3-tone crisp cel-shading gradient map for MeshToonMaterial
-function createToonGradientMap() {
-  const data = new Uint8Array([
-    122, 122, 122, 255, // Luminous anime shadow band
-    208, 208, 208, 255, // Clean sunlit midtone
-    255, 255, 255, 255  // Bright highlight band
-  ]);
-  const tex = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
-  tex.minFilter = THREE.NearestFilter;
-  tex.magFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-// Lightweight MeshToonMaterial with subtle sunlit Fresnel backlight rim highlight
-function createAnimeToonMat(colorHex, gradientMap, { rimStrength = 0.20, rimColor = 0xeef7ff, map = null, transparent = false } = {}) {
-  const opts = {
-    color: colorHex,
-    gradientMap
-  };
-  if (map) opts.map = map;
-  if (transparent) opts.transparent = true;
-  const mat = new THREE.MeshToonMaterial(opts);
-
-  if (rimStrength > 0) {
-    const rc = new THREE.Color(rimColor);
-    mat.onBeforeCompile = (shader) => {
-      shader.uniforms.uRimColor = { value: rc };
-      shader.uniforms.uRimStrength = { value: rimStrength };
-      shader.fragmentShader = `
-        uniform vec3 uRimColor;
-        uniform float uRimStrength;
-      ` + shader.fragmentShader;
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <dithering_fragment>',
-        `
-        vec3 rimN = normalize(vNormal);
-        vec3 rimV = normalize(vViewPosition);
-        float rimF = pow(1.0 - max(dot(rimN, rimV), 0.0), 3.0);
-        gl_FragColor.rgb += uRimColor * rimF * uRimStrength;
-        #include <dithering_fragment>
-        `
-      );
-    };
-  }
-  return mat;
-}
-
-// Uniform-thickness BackSide normal-extruded outline material (zero uneven scale artifacts!)
-function createOutlineMaterial(colorHex = UNIFORM_CONFIG.outline, width = 0.0068) {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      uColor: { value: new THREE.Color(colorHex) },
-      uWidth: { value: width }
-    },
-    vertexShader: `
-      uniform float uWidth;
-      void main() {
-        vec3 extruded = position + normalize(normal) * uWidth;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(extruded, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform vec3 uColor;
-      void main() {
-        gl_FragColor = vec4(uColor, 1.0);
-      }
-    `,
-    side: THREE.BackSide
-  });
-}
-
-// ============================================================================
-// 6. 新制服オリジナルエンブレム（左胸の盾型ワッペン・高精細128×128）
-// ============================================================================
-function createEmblemTexture() {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const ctx = c.getContext('2d');
-  ctx.clearRect(0, 0, 128, 128);
-
-  ctx.fillStyle = '#212832';
-  ctx.beginPath();
-  ctx.moveTo(64, 10);
-  ctx.bezierCurveTo(104, 10, 114, 34, 112, 72);
-  ctx.bezierCurveTo(118, 92, 116, 106, 98, 112);
-  ctx.quadraticCurveTo(64, 122, 30, 112);
-  ctx.bezierCurveTo(12, 106, 10, 92, 16, 72);
-  ctx.bezierCurveTo(14, 34, 24, 10, 64, 10);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.strokeStyle = 'rgba(223, 209, 167, 0.55)';
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
-
-  ctx.fillStyle = '#2d3644';
-  ctx.beginPath();
-  ctx.moveTo(42, 34);
-  ctx.lineTo(86, 34);
-  ctx.lineTo(86, 62);
-  ctx.quadraticCurveTo(86, 82, 64, 92);
-  ctx.quadraticCurveTo(42, 82, 42, 62);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = '#ece2c0';
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
-
-  ctx.fillStyle = '#d4c9a2';
-  ctx.fillRect(44, 36, 20, 22);
-  ctx.fillRect(64, 58, 20, 20);
-
-  ctx.strokeStyle = '#efe7cb';
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.arc(64, 62, 31, Math.PI * 0.72, Math.PI * 1.18);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(64, 62, 31, -Math.PI * 0.18, Math.PI * 0.28);
-  ctx.stroke();
-
-  ctx.fillStyle = '#efe7cb';
-  ctx.beginPath();
-  ctx.moveTo(56, 28);
-  ctx.lineTo(58, 20);
-  ctx.lineTo(64, 25);
-  ctx.lineTo(70, 20);
-  ctx.lineTo(72, 28);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.strokeStyle = '#e8ddb9';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(32, 98);
-  ctx.quadraticCurveTo(64, 110, 96, 98);
-  ctx.stroke();
-
+function createContactShadowTexture() {
+  const c = document.createElement("canvas");
+  c.width = 64;
+  c.height = 64;
+  const g = c.getContext("2d");
+  const grad = g.createRadialGradient(32, 32, 4, 32, 32, 30);
+  grad.addColorStop(0.0, "rgba(12, 18, 34, 0.56)");
+  grad.addColorStop(0.55, "rgba(16, 24, 44, 0.28)");
+  grad.addColorStop(1.0, "rgba(16, 24, 44, 0.0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
-// ============================================================================
-// 7. 6.2頭身スタイリッシュアニメ調トゥーン生徒アバター（VRM未配置時フォールバック）
-//    - MeshToonMaterial (3階調セルシェーディング + 逆光リムライト)
-//    - 極細背面法線押し出しアウトライン
-//    - 曲線ロフトAラインブレザー（BoxGeometry不使用）
-// ============================================================================
-function createAnimeToonStudentAvatar() {
-  const root = new THREE.Group();
-  root.name = 'AnimeToonStudentAvatar';
-
-  const bodyRig = new THREE.Group();
-  root.add(bodyRig);
-
-  const U = NEW_UNIFORM_CONFIG;
-  const L = LEGACY_UNIFORM_CONFIG;
-  const gradMap = createToonGradientMap();
-  const outlineMat = createOutlineMaterial(U.outline, 0.0068);
-  const outlineFineMat = createOutlineMaterial(U.outline, 0.0046);
-
-  const matJacket = createAnimeToonMat(U.jacket, gradMap, { rimStrength: 0.22, rimColor: 0xf4f9ff });
-  const matLapel = createAnimeToonMat(U.jacketLapel, gradMap, { rimStrength: 0.14 });
-  const matPocket = createAnimeToonMat(U.jacketPocket, gradMap, { rimStrength: 0.10 });
-  const matShirt = createAnimeToonMat(U.shirt, gradMap, { rimStrength: 0.18 });
-  const matBottom = createAnimeToonMat(U.bottoms, gradMap, { rimStrength: 0.18, rimColor: 0xbcd4ff });
-  const matTieMain = createAnimeToonMat(U.tieMain, gradMap, { rimStrength: 0.12 });
-  const matTieStripe = createAnimeToonMat(U.tieStripe, gradMap, { rimStrength: 0.10 });
-  const matTieNavy = createAnimeToonMat(U.tieNavy, gradMap, { rimStrength: 0.12 });
-  const matButton = createAnimeToonMat(U.buttonMetal, gradMap, { rimStrength: 0.28 });
-  const matGoldBtn = createAnimeToonMat(L.gakuranButtonGold, gradMap, { rimStrength: 0.36, rimColor: 0xfff3c4 });
-  const matSilverBadge = createAnimeToonMat(L.badgeSilver, gradMap, { rimStrength: 0.35, rimColor: 0xffffff });
-  const matVest = createAnimeToonMat(L.vest, gradMap, { rimStrength: 0.16, rimColor: 0x9ec0ff });
-  const matEmblem = new THREE.MeshBasicMaterial({ map: createEmblemTexture(), transparent: true });
-  const matSocks = createAnimeToonMat(U.socks, gradMap, { rimStrength: 0.14 });
-  const matShoes = createAnimeToonMat(U.shoes, gradMap, { rimStrength: 0.16 });
-  const matSlipper = createAnimeToonMat(SLIPPER_COLORS.red.hex, gradMap, { rimStrength: 0.20, rimColor: 0xffffff });
-  const matSlipperSole = createAnimeToonMat(0xd6d9df, gradMap, { rimStrength: 0.08 });
-  const matSkin = createAnimeToonMat(U.skin, gradMap, { rimStrength: 0.16, rimColor: 0xfff3e6 });
-  const matHair = createAnimeToonMat(U.hair, gradMap, { rimStrength: 0.26, rimColor: 0xa8c6ff });
-
-  const makeMesh = (geo, mat, px = 0, py = 0, pz = 0, parent = bodyRig, outlineMode = 'none') => {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(px, py, pz);
-    m.castShadow = true;
-    m.receiveShadow = true;
-    parent.add(m);
-    if (outlineMode !== 'none') {
-      const oMat = outlineMode === 'fine' ? outlineFineMat : outlineMat;
-      const om = new THREE.Mesh(geo, oMat);
-      om.castShadow = false;
-      om.receiveShadow = false;
-      m.add(om);
-    }
-    return m;
-  };
-
-  // --- 6.2-head anime proportions: HIP_Y = 0.80, neck base = 1.31, head crown = 1.62 (~0.26m head = 6.23 heads) ---
-  const HIP_Y = 0.80;
-  const upperGroup = new THREE.Group();
-  upperGroup.position.set(0, HIP_Y, 0);
-  bodyRig.add(upperGroup);
-
-  // =========================================================================
-  // [WINTER BLAZER] Tailored A-Line Blazer (Shared by 2027 New Uniform & Legacy Skirt Blazer)
-  // =========================================================================
-  const winterTorso = new THREE.Group();
-  upperGroup.add(winterTorso);
-
-  const blazerGeo = createEllipticalLoft([
-    { y: -0.145, rx: 0.172, rz: 0.104, squircle: 0.14, frontSlit: 0.068 }, // Graceful A-line hem flare + cutaway slit
-    { y: -0.050, rx: 0.158, rz: 0.096, squircle: 0.14 },
-    { y:  0.045, rx: 0.142, rz: 0.088, squircle: 0.13 },
-    { y:  0.145, rx: 0.130, rz: 0.083, squircle: 0.12 }, // Crisp waist shape
-    { y:  0.255, rx: 0.148, rz: 0.094, squircle: 0.14 },
-    { y:  0.355, rx: 0.168, rz: 0.100, squircle: 0.16 },
-    { y:  0.425, rx: 0.176, rz: 0.092, squircle: 0.14 }, // Smooth sloping tailored shoulders
-    { y:  0.468, rx: 0.138, rz: 0.080, squircle: 0.08 },
-    { y:  0.496, rx: 0.082, rz: 0.066, squircle: 0.03 },
-    { y:  0.510, rx: 0.062, rz: 0.056, squircle: 0.0 }
-  ], 28);
-  makeMesh(blazerGeo, matJacket, 0, 0, 0, winterTorso, 'normal');
-
-  const blazerCollarGeo = createEllipticalLoft([
-    { y: 0.488, rx: 0.070, rz: 0.064, zOff: -0.006 },
-    { y: 0.522, rx: 0.064, rz: 0.058, zOff: -0.008 }
-  ], 20, { capBottom: false, capTop: true });
-  makeMesh(blazerCollarGeo, matLapel, 0, 0, 0, winterTorso, 'fine');
-
-  // Crisp White Shirt V-Zone Insert
-  const vZoneShape = new THREE.Shape();
-  vZoneShape.moveTo(0, 0.232);
-  vZoneShape.lineTo(0.066, 0.482);
-  vZoneShape.lineTo(0.046, 0.510);
-  vZoneShape.lineTo(-0.046, 0.510);
-  vZoneShape.lineTo(-0.066, 0.482);
-  vZoneShape.closePath();
-  const vZoneMesh = makeMesh(new THREE.ExtrudeGeometry(vZoneShape, { depth: 0.014, bevelEnabled: false }), matShirt, 0, 0, 0.095, winterTorso);
-  vZoneMesh.rotation.x = -0.052;
-
-  // [LEGACY SKIRT] Dark Navy V-Neck Vest Insert layered cleanly inside Blazer V-Zone (leaving white shirt collar open at top!)
-  const vestVShape = new THREE.Shape();
-  vestVShape.moveTo(0, 0.225);
-  vestVShape.lineTo(0.064, 0.452);
-  vestVShape.lineTo(0.042, 0.456);
-  vestVShape.lineTo(0, 0.362);
-  vestVShape.lineTo(-0.042, 0.456);
-  vestVShape.lineTo(-0.064, 0.452);
-  vestVShape.closePath();
-  const legacyVestMesh = makeMesh(new THREE.ExtrudeGeometry(vestVShape, { depth: 0.014, bevelEnabled: false }), matVest, 0, 0, 0.098, winterTorso);
-  legacyVestMesh.rotation.x = -0.052;
-  legacyVestMesh.visible = false;
-
-  // Sculpted 3D Notched Lapels
-  function createNotchedLapel(side) {
-    const sh = new THREE.Shape();
-    sh.moveTo(side * 0.005, 0.230);
-    sh.lineTo(side * 0.066, 0.484);
-    sh.lineTo(side * 0.095, 0.470);
-    sh.lineTo(side * 0.078, 0.424);
-    sh.lineTo(side * 0.092, 0.412);
-    sh.lineTo(side * 0.052, 0.298);
-    sh.lineTo(side * 0.014, 0.228);
-    sh.closePath();
-    const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.0025, bevelSize: 0.0025, bevelSegments: 2 });
-    const m = makeMesh(geo, matLapel, 0, 0, 0.100, winterTorso);
-    m.rotation.x = -0.052;
-    return m;
-  }
-  createNotchedLapel(1);
-  createNotchedLapel(-1);
-
-  // 2 Metallic School-Crest Buttons
-  const btnGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.009, 14);
-  btnGeo.rotateX(Math.PI / 2);
-  makeMesh(btnGeo, matButton, 0.010, 0.220, 0.098, winterTorso);
-  makeMesh(btnGeo, matButton, 0.010, 0.120, 0.092, winterTorso);
-
-  // [NEW UNIFORM] Left-Chest Shield Emblem
-  const emblemPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.048, 0.054), matEmblem);
-  emblemPlane.position.set(0.086, 0.326, 0.103);
-  emblemPlane.rotation.y = 0.22;
-  emblemPlane.rotation.x = -0.06;
-  winterTorso.add(emblemPlane);
-
-  // [LEGACY SKIRT] Small Round Silver School Badge on Left Lapel (matches official photo)
-  const badgeGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.006, 14);
-  badgeGeo.rotateX(Math.PI / 2);
-  const legacyBadgeMesh = makeMesh(badgeGeo, matSilverBadge, 0.066, 0.378, 0.112, winterTorso);
-  legacyBadgeMesh.rotation.y = 0.16;
-  legacyBadgeMesh.visible = false;
-
-  // Slim Tailored Flap Pockets
-  const pocketShape = new THREE.Shape();
-  pocketShape.moveTo(-0.040, 0);
-  pocketShape.lineTo(0.040, 0);
-  pocketShape.lineTo(0.036, -0.021);
-  pocketShape.lineTo(-0.036, -0.021);
-  pocketShape.closePath();
-  const pocketGeo = new THREE.ExtrudeGeometry(pocketShape, { depth: 0.008, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.002, bevelSegments: 1 });
-  const pockL = makeMesh(pocketGeo, matPocket, 0.085, 0.042, 0.094, winterTorso);
-  pockL.rotation.y = 0.26;
-  const pockR = makeMesh(pocketGeo, matPocket, -0.085, 0.042, 0.094, winterTorso);
-  pockR.rotation.y = -0.26;
-
-  // =========================================================================
-  // [LEGACY GAKURAN] Deep Dark-Navy Stand-Collar Gakuran (詰襟・白パイピング・金ボタン5個)
-  // =========================================================================
-  const gakuranTorso = new THREE.Group();
-  gakuranTorso.visible = false;
-  upperGroup.add(gakuranTorso);
-
-  const gakuranBodyGeo = createEllipticalLoft([
-    { y: -0.140, rx: 0.164, rz: 0.098, squircle: 0.16 }, // Crisp straight tailored gakuran hem
-    { y: -0.045, rx: 0.155, rz: 0.094, squircle: 0.16 },
-    { y:  0.055, rx: 0.144, rz: 0.089, squircle: 0.15 },
-    { y:  0.155, rx: 0.138, rz: 0.086, squircle: 0.14 },
-    { y:  0.265, rx: 0.154, rz: 0.095, squircle: 0.16 },
-    { y:  0.365, rx: 0.172, rz: 0.100, squircle: 0.17 },
-    { y:  0.430, rx: 0.178, rz: 0.093, squircle: 0.15 }, // Structured shoulders
-    { y:  0.472, rx: 0.140, rz: 0.080, squircle: 0.08 },
-    { y:  0.498, rx: 0.072, rz: 0.064, squircle: 0.02 },
-    { y:  0.512, rx: 0.062, rz: 0.058, squircle: 0.0 }
-  ], 28);
-  makeMesh(gakuranBodyGeo, matJacket, 0, 0, 0, gakuranTorso, 'normal');
-
-  // Stand-up Gakuran Collar (詰襟立ち襟) + Crisp White Inner Collar Piping (白カラー)
-  const standCollarGeo = createEllipticalLoft([
-    { y: 0.496, rx: 0.064, rz: 0.060, zOff: 0.002 },
-    { y: 0.542, rx: 0.058, rz: 0.056, zOff: 0.002 }
-  ], 22, { capBottom: false, capTop: true });
-  makeMesh(standCollarGeo, matJacket, 0, 0, 0, gakuranTorso, 'fine');
-
-  const whiteCollarTrimGeo = createEllipticalLoft([
-    { y: 0.538, rx: 0.056, rz: 0.054, zOff: 0.002 },
-    { y: 0.550, rx: 0.055, rz: 0.053, zOff: 0.002 }
-  ], 22, { capBottom: false, capTop: true });
-  makeMesh(whiteCollarTrimGeo, matShirt, 0, 0, 0, gakuranTorso);
-
-  // 5 Crisp Gold Metallic Buttons vertically aligned down center front (official photo faithful)
-  const goldBtnGeo = new THREE.CylinderGeometry(0.0115, 0.0115, 0.009, 14);
-  goldBtnGeo.rotateX(Math.PI / 2);
-  [
-    [0.448, 0.094],
-    [0.362, 0.100],
-    [0.274, 0.097],
-    [0.184, 0.090],
-    [0.094, 0.091]
-  ].forEach(([by, bz]) => {
-    makeMesh(goldBtnGeo, matGoldBtn, 0, by, bz, gakuranTorso);
-  });
-
-  // Subtle chest pocket welt on gakuran left chest
-  const gPocket = makeMesh(pocketGeo, matPocket, 0.082, 0.342, 0.100, gakuranTorso);
-  gPocket.scale.set(0.85, 0.65, 0.8);
-  gPocket.rotation.y = 0.24;
-
-  // =========================================================================
-  // [SUMMER] Crisp Tailored White Short-Sleeve Dress Shirt (+ Optional Legacy Dark-Navy Vest)
-  // =========================================================================
-  const summerTorso = new THREE.Group();
-  summerTorso.visible = false;
-  upperGroup.add(summerTorso);
-
-  const shirtGeo = createEllipticalLoft([
-    { y:  0.018, rx: 0.130, rz: 0.083, squircle: 0.12 },
-    { y:  0.135, rx: 0.126, rz: 0.080, squircle: 0.12 },
-    { y:  0.255, rx: 0.142, rz: 0.090, squircle: 0.14 },
-    { y:  0.360, rx: 0.160, rz: 0.095, squircle: 0.15 },
-    { y:  0.428, rx: 0.166, rz: 0.086, squircle: 0.12 },
-    { y:  0.470, rx: 0.128, rz: 0.074, squircle: 0.07 },
-    { y:  0.502, rx: 0.064, rz: 0.058, squircle: 0.02 }
-  ], 26);
-  makeMesh(shirtGeo, matShirt, 0, 0, 0, summerTorso, 'normal');
-
-  // Optional Summer Dark-Navy V-Neck Vest (for Legacy Skirt Summer style)
-  const summerVestGeo = createEllipticalLoft([
-    { y:  0.022, rx: 0.134, rz: 0.087, squircle: 0.12 },
-    { y:  0.135, rx: 0.130, rz: 0.084, squircle: 0.12 },
-    { y:  0.255, rx: 0.146, rz: 0.094, squircle: 0.14 },
-    { y:  0.355, rx: 0.156, rz: 0.096, squircle: 0.14 },
-    { y:  0.422, rx: 0.148, rz: 0.086, squircle: 0.10 }
-  ], 26);
-  const summerVestMesh = makeMesh(summerVestGeo, matVest, 0, 0, 0, summerTorso, 'fine');
-  summerVestMesh.visible = false;
-
-  const beltGeo = createEllipticalLoft([
-    { y: -0.015, rx: 0.138, rz: 0.087, squircle: 0.13 },
-    { y:  0.030, rx: 0.134, rz: 0.085, squircle: 0.13 }
-  ], 24);
-  makeMesh(beltGeo, matBottom, 0, 0, 0, summerTorso);
-
-  // Crisp White Shirt Collar (shared; hidden when wearing stand-collar Gakuran)
-  const collarRingGeo = createEllipticalLoft([
-    { y: 0.492, rx: 0.062, rz: 0.058 },
-    { y: 0.528, rx: 0.055, rz: 0.052 }
-  ], 18, { capBottom: false, capTop: true });
-  const shirtCollarMesh = makeMesh(collarRingGeo, matShirt, 0, 0, 0.002, upperGroup, 'fine');
-
-  // =========================================================================
-  // Smart Neckwear: Champagne+Navy Tie (Slacks) OR Layered Ribbon (Skirt)
-  // =========================================================================
-  const tieGroup = new THREE.Group();
-  tieGroup.position.set(0, 0.484, 0.101);
-  upperGroup.add(tieGroup);
-
-  const knotGeo = new THREE.CylinderGeometry(0.015, 0.012, 0.026, 10);
-  knotGeo.scale(1.1, 1.0, 0.65);
-  makeMesh(knotGeo, matTieMain, 0, -0.005, 0.006, tieGroup);
-
-  const tieUpperSh = new THREE.Shape();
-  tieUpperSh.moveTo(-0.011, -0.016);
-  tieUpperSh.lineTo( 0.011, -0.016);
-  tieUpperSh.lineTo( 0.020, -0.110);
-  tieUpperSh.lineTo(-0.019, -0.138);
-  tieUpperSh.closePath();
-  const tieUpperMesh = makeMesh(new THREE.ExtrudeGeometry(tieUpperSh, { depth: 0.007, bevelEnabled: false }), matTieMain, 0, 0, 0.003, tieGroup);
-  tieUpperMesh.rotation.x = -0.048;
-
-  const tieStripeSh = new THREE.Shape();
-  tieStripeSh.moveTo( 0.020, -0.110);
-  tieStripeSh.lineTo( 0.021, -0.124);
-  tieStripeSh.lineTo(-0.020, -0.152);
-  tieStripeSh.lineTo(-0.019, -0.138);
-  tieStripeSh.closePath();
-  const tieStripeMesh = makeMesh(new THREE.ExtrudeGeometry(tieStripeSh, { depth: 0.008, bevelEnabled: false }), matTieStripe, 0, 0, 0.0035, tieGroup);
-  tieStripeMesh.rotation.x = -0.048;
-
-  const tieLowerSh = new THREE.Shape();
-  tieLowerSh.moveTo( 0.021, -0.124);
-  tieLowerSh.lineTo( 0.023, -0.200);
-  tieLowerSh.lineTo( 0.000, -0.234);
-  tieLowerSh.lineTo(-0.022, -0.200);
-  tieLowerSh.lineTo(-0.020, -0.152);
-  tieLowerSh.closePath();
-  const tieLowerMesh = makeMesh(new THREE.ExtrudeGeometry(tieLowerSh, { depth: 0.007, bevelEnabled: false }), matTieNavy, 0, 0, 0.003, tieGroup);
-  tieLowerMesh.rotation.x = -0.048;
-
-  // Ribbon Tie (Skirt)
-  const ribbonGroup = new THREE.Group();
-  ribbonGroup.position.set(0, 0.468, 0.106);
-  ribbonGroup.visible = false;
-  upperGroup.add(ribbonGroup);
-  const rKnot = makeMesh(new THREE.SphereGeometry(0.015, 10, 8), matTieNavy, 0, 0, 0.006, ribbonGroup);
-  rKnot.scale.set(1.05, 0.9, 0.65);
-
-  function createBowWing(side) {
-    const sh = new THREE.Shape();
-    sh.moveTo(0, 0.004);
-    sh.quadraticCurveTo(side * 0.038, 0.028, side * 0.056, 0.016);
-    sh.quadraticCurveTo(side * 0.062, -0.006, side * 0.048, -0.022);
-    sh.quadraticCurveTo(side * 0.024, -0.020, 0, -0.006);
-    sh.closePath();
-    return makeMesh(new THREE.ExtrudeGeometry(sh, { depth: 0.009, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.002, bevelSegments: 1 }), matTieNavy, 0, 0, 0.001, ribbonGroup);
-  }
-  createBowWing(1);
-  createBowWing(-1);
-
-  const rTailLSh = new THREE.Shape();
-  rTailLSh.moveTo(0.003, -0.006);
-  rTailLSh.lineTo(0.036, -0.056);
-  rTailLSh.lineTo(0.014, -0.066);
-  rTailLSh.lineTo(-0.004, -0.012);
-  rTailLSh.closePath();
-  makeMesh(new THREE.ExtrudeGeometry(rTailLSh, { depth: 0.006, bevelEnabled: false }), matTieMain, 0, 0, 0.0, ribbonGroup);
-
-  const rTailRSh = new THREE.Shape();
-  rTailRSh.moveTo(-0.003, -0.006);
-  rTailRSh.lineTo(-0.036, -0.056);
-  rTailRSh.lineTo(-0.014, -0.066);
-  rTailRSh.lineTo(0.004, -0.012);
-  rTailRSh.closePath();
-  makeMesh(new THREE.ExtrudeGeometry(rTailRSh, { depth: 0.006, bevelEnabled: false }), matTieNavy, 0, 0, 0.0, ribbonGroup);
-
-  // =========================================================================
-  // 6.2-Head Stylized Anime Head, Neck & Layered Hair (Smooth + Crisp Outline)
-  // =========================================================================
-  const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.514, 0);
-  upperGroup.add(headGroup);
-
-  const neckGeo = createEllipticalLoft([
-    { y: -0.012, rx: 0.050, rz: 0.046 },
-    { y:  0.046, rx: 0.043, rz: 0.042 },
-    { y:  0.092, rx: 0.046, rz: 0.046 }
-  ], 16);
-  makeMesh(neckGeo, matSkin, 0, 0, 0, headGroup, 'fine');
-
-  // Expressive 6.2-head stylized anime head (~0.255m tall: y=0.060..0.312 => total ~1.625m)
-  const headGeo = createEllipticalLoft([
-    { y: 0.060, rx: 0.034, rz: 0.036, zOff: 0.018 }, // Soft anime chin
-    { y: 0.102, rx: 0.078, rz: 0.084, zOff: 0.012 }, // Jaw
-    { y: 0.165, rx: 0.104, rz: 0.112, zOff: 0.005 }, // Cheeks
-    { y: 0.232, rx: 0.108, rz: 0.118, zOff: -0.002 }, // Brow / temples
-    { y: 0.285, rx: 0.088, rz: 0.098, zOff: -0.006 }, // Crown
-    { y: 0.310, rx: 0.040, rz: 0.046, zOff: -0.008 }  // Apex
-  ], 24);
-  makeMesh(headGeo, matSkin, 0, 0, 0, headGroup, 'fine');
-
-  // Helper for smooth anime hair tufts with fine outline
-  const hairSphereGeo = new THREE.SphereGeometry(1, 14, 10);
-  const addHairLock = (parent, rx, ry, rz, px, py, pz, rotX = 0, rotY = 0, rotZ = 0, withOutline = false) => {
-    const m = new THREE.Mesh(hairSphereGeo, matHair);
-    m.scale.set(rx, ry, rz);
-    m.position.set(px, py, pz);
-    m.rotation.set(rotX, rotY, rotZ);
-    m.castShadow = true;
-    m.receiveShadow = true;
-    parent.add(m);
-    if (withOutline) {
-      const om = new THREE.Mesh(hairSphereGeo, outlineFineMat);
-      m.add(om);
-    }
-    return m;
-  };
-
-  // --- Hair Style A: Fresh Anime Layered Short Mash (Slacks) ---
-  const hairShort = new THREE.Group();
-  headGroup.add(hairShort);
-  addHairLock(hairShort, 0.116, 0.098, 0.128, 0, 0.244, -0.012, -0.10, 0, 0, true);
-  // Dynamic airy anime swept bangs (3 soft overlapping tufts)
-  addHairLock(hairShort, 0.064, 0.040, 0.048,  0.040, 0.232, 0.090, 0.24, -0.26, -0.20, false);
-  addHairLock(hairShort, 0.060, 0.038, 0.046, -0.042, 0.236, 0.088, 0.24,  0.26,  0.18, false);
-  addHairLock(hairShort, 0.050, 0.034, 0.040,  0.004, 0.246, 0.096, 0.18,  0.04,  0.05, false);
-  // Layered side locks & tapered anime back volume
-  addHairLock(hairShort, 0.040, 0.082, 0.068,  0.092, 0.192, -0.012, 0.08,  0.12, -0.14, true);
-  addHairLock(hairShort, 0.040, 0.082, 0.068, -0.092, 0.192, -0.012, 0.08, -0.12,  0.14, true);
-  addHairLock(hairShort, 0.098, 0.084, 0.074,  0.000, 0.182, -0.074, 0.16,  0.0,   0.0,  true);
-  addHairLock(hairShort, 0.068, 0.058, 0.046,  0.000, 0.122, -0.068, 0.26,  0.0,   0.0,  false);
-
-  // --- Hair Style B: Fresh Anime Layered Bob / Semi-Long (Skirt) ---
-  const hairBob = new THREE.Group();
-  hairBob.visible = false;
-  headGroup.add(hairBob);
-  addHairLock(hairBob, 0.118, 0.100, 0.130, 0, 0.244, -0.012, -0.08, 0, 0, true);
-  addHairLock(hairBob, 0.064, 0.036, 0.044,  0.038, 0.234, 0.092, 0.24, -0.22, -0.14, false);
-  addHairLock(hairBob, 0.064, 0.036, 0.044, -0.038, 0.234, 0.092, 0.24,  0.22,  0.14, false);
-  addHairLock(hairBob, 0.042, 0.114, 0.074,  0.096, 0.156, -0.006, 0.06,  0.10, -0.10, true);
-  addHairLock(hairBob, 0.042, 0.114, 0.074, -0.096, 0.156, -0.006, 0.06, -0.10,  0.10, true);
-  const bobBackGeo = createEllipticalLoft([
-    { y: 0.032, rx: 0.108, rz: 0.054, zOff: -0.074 },
-    { y: 0.095, rx: 0.124, rz: 0.066, zOff: -0.076 },
-    { y: 0.172, rx: 0.118, rz: 0.076, zOff: -0.066 },
-    { y: 0.242, rx: 0.102, rz: 0.074, zOff: -0.048 }
-  ], 20);
-  makeMesh(bobBackGeo, matHair, 0, 0, 0, hairBob, 'fine');
-
-  // =========================================================================
-  // Seamless 2-Segment Relaxed Arms (Tucked cleanly inside sloped shoulder)
-  // =========================================================================
-  function buildArm(side) {
-    const shoulderPivot = new THREE.Group();
-    shoulderPivot.position.set(side * 0.154, 0.408, -0.004);
-    shoulderPivot.rotation.z = side * 0.09; // ~5° relaxed natural drape
-    upperGroup.add(shoulderPivot);
-
-    const elbowPivot = new THREE.Group();
-    elbowPivot.position.set(0, -0.232, 0);
-    elbowPivot.rotation.x = -0.14;
-    shoulderPivot.add(elbowPivot);
-
-    // [WINTER] Smooth tapered blazer sleeve + crisp white cuff
-    const winterUpperGeo = createEllipticalLoft([
-      { y: -0.240, rx: 0.040, rz: 0.040 },
-      { y: -0.118, rx: 0.043, rz: 0.045 },
-      { y: -0.020, rx: 0.045, rz: 0.048 },
-      { y:  0.006, rx: 0.028, rz: 0.034 }
-    ], 14);
-    const winterUpper = makeMesh(winterUpperGeo, matJacket, 0, 0, 0, shoulderPivot, 'fine');
-
-    const winterLower = new THREE.Group();
-    elbowPivot.add(winterLower);
-    const winterForeGeo = createEllipticalLoft([
-      { y: -0.228, rx: 0.033, rz: 0.034 },
-      { y: -0.115, rx: 0.037, rz: 0.038 },
-      { y:  0.012, rx: 0.040, rz: 0.040 }
-    ], 14);
-    makeMesh(winterForeGeo, matJacket, 0, 0, 0, winterLower, 'fine');
-    const cuffGeo = createEllipticalLoft([
-      { y: -0.244, rx: 0.030, rz: 0.031 },
-      { y: -0.224, rx: 0.032, rz: 0.033 }
-    ], 12);
-    makeMesh(cuffGeo, matShirt, 0, 0, 0, winterLower);
-
-    // [SUMMER] Crisp white short sleeve + slender bare forearm
-    const summerUpper = new THREE.Group();
-    summerUpper.visible = false;
-    shoulderPivot.add(summerUpper);
-    const shortSlvGeo = createEllipticalLoft([
-      { y: -0.170, rx: 0.042, rz: 0.043 },
-      { y: -0.080, rx: 0.044, rz: 0.047 },
-      { y: -0.018, rx: 0.044, rz: 0.047 },
-      { y:  0.006, rx: 0.028, rz: 0.034 }
-    ], 14);
-    makeMesh(shortSlvGeo, matShirt, 0, 0, 0, summerUpper, 'fine');
-    const bareUpperGeo = createEllipticalLoft([
-      { y: -0.238, rx: 0.030, rz: 0.031 },
-      { y: -0.162, rx: 0.034, rz: 0.035 }
-    ], 12);
-    makeMesh(bareUpperGeo, matSkin, 0, 0, 0, summerUpper);
-
-    const summerLower = new THREE.Group();
-    summerLower.visible = false;
-    elbowPivot.add(summerLower);
-    const bareForeGeo = createEllipticalLoft([
-      { y: -0.232, rx: 0.024, rz: 0.025 },
-      { y: -0.112, rx: 0.028, rz: 0.029 },
-      { y:  0.010, rx: 0.030, rz: 0.031 }
-    ], 12);
-    makeMesh(bareForeGeo, matSkin, 0, 0, 0, summerLower, 'fine');
-
-    const hand = makeMesh(new THREE.SphereGeometry(0.029, 10, 8), matSkin, 0, -0.262, 0.006, elbowPivot, 'fine');
-    hand.scale.set(0.82, 1.28, 0.72);
-
-    return { shoulderPivot, elbowPivot, winterUpper, winterLower, summerUpper, summerLower };
-  }
-  const leftArm = buildArm(1);
-  const rightArm = buildArm(-1);
-
-  // =========================================================================
-  // Sculpted 16-Pleat Knee-Length Skirt (Tucked cleanly inside blazer hem)
-  // =========================================================================
-  const skirtGroup = new THREE.Group();
-  skirtGroup.position.set(0, HIP_Y, 0);
-  skirtGroup.visible = false;
-  bodyRig.add(skirtGroup);
-
-  const skirtGeo = createEllipticalLoft([
-    { y: -0.370, rx: 0.232, rz: 0.172, squircle: 0.08, pleatAmp: 0.055, pleatCount: 16 },
-    { y: -0.245, rx: 0.196, rz: 0.134, squircle: 0.10, pleatAmp: 0.044, pleatCount: 16 },
-    { y: -0.155, rx: 0.150, rz: 0.088, squircle: 0.12, pleatAmp: 0.020, pleatCount: 16 },
-    { y: -0.065, rx: 0.134, rz: 0.080, squircle: 0.12, pleatAmp: 0.010, pleatCount: 16 },
-    { y:  0.018, rx: 0.128, rz: 0.078, squircle: 0.12, pleatAmp: 0.005, pleatCount: 16 }
-  ], 48, { capBottom: true, capTop: true });
-  makeMesh(skirtGeo, matBottom, 0, 0, 0, skirtGroup, 'normal');
-
-  // =========================================================================
-  // Slim Tailored Tapered Legs & Sculpted Loafers (y = 0.00 .. 0.80)
-  // =========================================================================
-  function buildLeg(side) {
-    const pivot = new THREE.Group();
-    pivot.position.set(side * 0.079, HIP_Y, 0);
-    bodyRig.add(pivot);
-
-    const slacksGeo = createEllipticalLoft([
-      { y: -0.735, rx: 0.046, rz: 0.051 },
-      { y: -0.420, rx: 0.054, rz: 0.059 },
-      { y: -0.165, rx: 0.066, rz: 0.072 },
-      { y:  0.028, rx: 0.072, rz: 0.078 }
-    ], 16);
-    const slacksLeg = makeMesh(slacksGeo, matBottom, 0, 0, 0, pivot, 'fine');
-
-    const skirtLeg = new THREE.Group();
-    skirtLeg.visible = false;
-    pivot.add(skirtLeg);
-    const thighKneeGeo = createEllipticalLoft([
-      { y: -0.445, rx: 0.039, rz: 0.041 },
-      { y: -0.325, rx: 0.044, rz: 0.047 },
-      { y: -0.115, rx: 0.056, rz: 0.060 },
-      { y:  0.018, rx: 0.062, rz: 0.066 }
-    ], 14);
-    makeMesh(thighKneeGeo, matSkin, 0, 0, 0, skirtLeg);
-
-    const sockGeo = createEllipticalLoft([
-      { y: -0.740, rx: 0.032, rz: 0.035 },
-      { y: -0.580, rx: 0.040, rz: 0.043 },
-      { y: -0.435, rx: 0.040, rz: 0.042 }
-    ], 14);
-    makeMesh(sockGeo, matSocks, 0, 0, 0, skirtLeg, 'fine');
-
-    const shoeGroup = new THREE.Group();
-    shoeGroup.position.set(0, -HIP_Y, 0);
-    pivot.add(shoeGroup);
-
-    // Outdoor Loafer (外履き：1F 京教ロード・常香庵・中庭・体育館道)
-    const loaferGeo = createEllipticalLoft([
-      { y: 0.000, rx: 0.041, rz: 0.096, zOff: 0.028, squircle: 0.14 },
-      { y: 0.024, rx: 0.043, rz: 0.098, zOff: 0.028, squircle: 0.12 },
-      { y: 0.055, rx: 0.038, rz: 0.070, zOff: 0.014, squircle: 0.06 },
-      { y: 0.070, rx: 0.034, rz: 0.045, zOff: 0.002, squircle: 0.02 }
-    ], 16);
-    const loaferMesh = makeMesh(loaferGeo, matShoes, 0, 0, 0, shoeGroup, 'fine');
-
-    // Indoor Japanese School Slipper (上履きスリッパ：赤・黄・青 / 丸いつま先＋甲カバー＋ソックスの踵見え)
-    const slipperGroup = new THREE.Group();
-    slipperGroup.visible = false;
-    shoeGroup.add(slipperGroup);
-
-    const slipperSoleGeo = createEllipticalLoft([
-      { y: 0.000, rx: 0.044, rz: 0.104, zOff: 0.028, squircle: 0.16 },
-      { y: 0.016, rx: 0.045, rz: 0.105, zOff: 0.028, squircle: 0.16 }
-    ], 16);
-    makeMesh(slipperSoleGeo, matSlipperSole, 0, 0, 0, slipperGroup, 'fine');
-
-    // Rounded closed-toe & vamp upper (tinted red / yellow / blue)
-    const slipperUpperGeo = createEllipticalLoft([
-      { y: 0.015, rx: 0.043, rz: 0.074, zOff: 0.058, squircle: 0.14 },
-      { y: 0.038, rx: 0.042, rz: 0.068, zOff: 0.054, squircle: 0.12 },
-      { y: 0.054, rx: 0.034, rz: 0.048, zOff: 0.042, squircle: 0.08 }
-    ], 16);
-    makeMesh(slipperUpperGeo, matSlipper, 0, 0, 0, slipperGroup, 'fine');
-
-    // Exposed sock heel resting cleanly on the rear of the slipper footbed
-    const sockHeelGeo = createEllipticalLoft([
-      { y: 0.016, rx: 0.034, rz: 0.040, zOff: -0.014 },
-      { y: 0.048, rx: 0.033, rz: 0.038, zOff: -0.010 },
-      { y: 0.074, rx: 0.032, rz: 0.035, zOff: -0.004 }
-    ], 14);
-    makeMesh(sockHeelGeo, matSocks, 0, 0, 0, slipperGroup);
-
-    return { pivot, slacksLeg, skirtLeg, loaferMesh, slipperGroup };
-  }
-  const leftLeg = buildLeg(1);
-  const rightLeg = buildLeg(-1);
-
-  const styleState = {
-    era: 'new',            // 'new' (2027 新制服) | 'legacy' (旧標準服)
-    bottoms: 'slacks',     // 'slacks' | 'skirt'
-    season: 'winter',      // 'winter' | 'summer' (auto-synced from calendar season)
-    slipperColor: 'red',   // 'red' | 'yellow' | 'blue'
-    footwear: 'loafer'     // 'loafer' (1F outdoor) | 'slipper' (2F+ indoor)
-  };
-  function applyStyle({ era, bottoms, season, slipperColor, footwear } = {}) {
-    if (era) styleState.era = era;
-    if (bottoms) styleState.bottoms = bottoms;
-    if (season) styleState.season = season;
-    if (slipperColor && SLIPPER_COLORS[slipperColor]) styleState.slipperColor = slipperColor;
-    if (footwear) styleState.footwear = footwear;
-
-    const isLegacy = styleState.era === 'legacy';
-    const isSkirt = styleState.bottoms === 'skirt';
-    const isWinter = styleState.season === 'winter';
-    const isGakuran = isLegacy && !isSkirt && isWinter;
-    const isLegacyBlazer = isLegacy && isSkirt && isWinter;
-    const isSlipper = styleState.footwear === 'slipper';
-
-    // 1) Dynamic palette swap between 2027 New Uniform & Legacy Standard Uniform
-    if (isLegacy) {
-      matJacket.color.setHex(isSkirt ? L.blazer : L.gakuran);
-      matLapel.color.setHex(L.blazerLapel);
-      matPocket.color.setHex(isSkirt ? L.blazerPocket : L.gakuranPocket);
-      matButton.color.setHex(L.buttonDark);
-      matBottom.color.setHex(L.bottoms);
-      matSocks.color.setHex(L.socks);
-    } else {
-      matJacket.color.setHex(U.jacket);
-      matLapel.color.setHex(U.jacketLapel);
-      matPocket.color.setHex(U.jacketPocket);
-      matButton.color.setHex(U.buttonMetal);
-      matBottom.color.setHex(U.bottoms);
-      matSocks.color.setHex(U.socks);
-    }
-
-    // 2) Torso & Collar & Vest & Emblem/Badge visibility
-    winterTorso.visible = isWinter && !isGakuran;
-    gakuranTorso.visible = isGakuran;
-    summerTorso.visible = !isWinter;
-    shirtCollarMesh.visible = !isGakuran;
-
-    emblemPlane.visible = !isLegacy;
-    legacyVestMesh.visible = isLegacyBlazer;
-    legacyBadgeMesh.visible = isLegacyBlazer;
-    summerVestMesh.visible = !isWinter && isLegacy && isSkirt;
-
-    // 3) Sleeves (winter jacket/gakuran sleeves vs summer short-sleeve white shirt)
-    leftArm.winterUpper.visible = isWinter;
-    leftArm.winterLower.visible = isWinter;
-    leftArm.summerUpper.visible = !isWinter;
-    leftArm.summerLower.visible = !isWinter;
-    rightArm.winterUpper.visible = isWinter;
-    rightArm.winterLower.visible = isWinter;
-    rightArm.summerUpper.visible = !isWinter;
-    rightArm.summerLower.visible = !isWinter;
-
-    // 4) Neckwear: 2027 New Uniform wears tie/ribbon; Legacy Uniform wears NO tie/ribbon (matches official photo!)
-    tieGroup.visible = !isLegacy && !isSkirt;
-    ribbonGroup.visible = !isLegacy && isSkirt;
-    tieGroup.position.z = isWinter ? 0.101 : 0.085;
-    ribbonGroup.position.z = isWinter ? 0.106 : 0.090;
-
-    // 5) Bottoms & Hair silhouette
-    skirtGroup.visible = isSkirt;
-    leftLeg.slacksLeg.visible = !isSkirt;
-    rightLeg.slacksLeg.visible = !isSkirt;
-    leftLeg.skirtLeg.visible = isSkirt;
-    rightLeg.skirtLeg.visible = isSkirt;
-    hairShort.visible = !isSkirt;
-    hairBob.visible = isSkirt;
-
-    // 6) Automatic Footwear Swap (Outdoor Loafer vs Indoor 3-Color School Slipper)
-    matSlipper.color.setHex(SLIPPER_COLORS[styleState.slipperColor].hex);
-    leftLeg.loaferMesh.visible = !isSlipper;
-    rightLeg.loaferMesh.visible = !isSlipper;
-    leftLeg.slipperGroup.visible = isSlipper;
-    rightLeg.slipperGroup.visible = isSlipper;
-  }
-
-  let walkPhase = 0;
-  let currentStride = 0;
-  function updatePose(dt, speedRatio) {
-    const targetStride = Math.min(1, Math.max(0, speedRatio));
-    currentStride += (targetStride - currentStride) * Math.min(1, dt * 11.0);
-    if (currentStride > 0.01) {
-      walkPhase += dt * (5.2 + 3.4 * currentStride);
-    } else {
-      currentStride = 0;
-    }
-    const legSwing = Math.sin(walkPhase) * 0.52 * currentStride;
-    const armSwing = Math.sin(walkPhase) * 0.42 * currentStride;
-    const bob = Math.abs(Math.sin(walkPhase)) * 0.026 * currentStride;
-
-    leftLeg.pivot.rotation.x = legSwing;
-    rightLeg.pivot.rotation.x = -legSwing;
-    leftArm.shoulderPivot.rotation.x = -armSwing;
-    rightArm.shoulderPivot.rotation.x = armSwing;
-    leftArm.elbowPivot.rotation.x = -0.14 - Math.max(0, armSwing) * 0.45;
-    rightArm.elbowPivot.rotation.x = -0.14 - Math.max(0, -armSwing) * 0.45;
-
-    bodyRig.position.y = bob;
-    upperGroup.rotation.y = Math.sin(walkPhase) * 0.055 * currentStride;
-  }
-
-  applyStyle(styleState);
-
-  return {
-    root,
-    applyStyle,
-    getStyle: () => ({ ...styleState }),
-    updatePose
-  };
-}
-
-// ============================================================================
-// 8. VRM ハイブリッドローダー（@pixiv/three-vrm CDN + ボーン歩行アニメ対応）
-//    - 新制服: ./assets/student_slacks.vrm / ./assets/student_skirt.vrm / ./assets/student.vrm
-//    - 旧標準服: ./assets/student_legacy_slacks.vrm / ./assets/student_legacy_skirt.vrm
-//    - 未配置時はコンソールエラーを出さず即座にトゥーンアバターへフォールバック
-// ============================================================================
-class VrmHybridAvatarHost {
+class SingleVrmStudentAvatar {
   constructor() {
     this.root = new THREE.Group();
-    this.root.name = 'CampusWalkAvatarHost';
+    this.root.name = "SingleVrmStudentAvatar";
 
-    this.fallback = createAnimeToonStudentAvatar();
-    this.root.add(this.fallback.root);
-
-    this.vrmCache = new Map(); // url -> { vrm, wrapper, vrmDir, footwearCtrl, baseY }
-    this.vrmLoadingPromises = new Map();
-    this.activeEntry = null;
-    this.activeVrm = null;
-    this.activeVrmWrapper = null;
-    // Default to 旧標準服 + スラックス so assets/student_legacy_slacks.vrm loads immediately when entering Walk Mode
-    this.activeStyle = {
-      era: 'legacy',
-      bottoms: 'slacks',
-      season: 'winter',
-      footwearChoice: 'loafer',
-      slipperColor: 'red',
-      footwear: 'loafer'
-    };
-    this.fallback.applyStyle(this.activeStyle);
-
-    this.probeDone = false;
-    this.availableUrls = { slacks: null, skirt: null, legacySlacks: null, legacySkirt: null, fallback: null };
-    this.vrmWalkPhase = 0;
-    this.vrmIdlePhase = 0;
-    this.vrmStride = 0;
-    this.vrmLibPromise = null;
-    this._loadSeq = 0;
-  }
-
-  async _checkAssetExists(url) {
-    try {
-      const res = await fetch(url, { method: 'HEAD', cache: 'no-cache' });
-      return !!(res && res.ok);
-    } catch {
-      return false;
-    }
-  }
-
-  async _probeVrmAssetsOnce() {
-    if (this.probeDone) return;
-    this.probeDone = true;
-    // Check optional lightweight manifest first (if present) to avoid unnecessary 404 probes
-    try {
-      const mRes = await fetch('./assets/avatars.json', { cache: 'no-cache' });
-      if (mRes && mRes.ok) {
-        const cfg = await mRes.json();
-        if (cfg && typeof cfg === 'object') {
-          if (cfg.slacks && await this._checkAssetExists(cfg.slacks)) this.availableUrls.slacks = cfg.slacks;
-          if (cfg.skirt && await this._checkAssetExists(cfg.skirt)) this.availableUrls.skirt = cfg.skirt;
-          if (cfg.legacySlacks && await this._checkAssetExists(cfg.legacySlacks)) this.availableUrls.legacySlacks = cfg.legacySlacks;
-          if (cfg.legacySkirt && await this._checkAssetExists(cfg.legacySkirt)) this.availableUrls.legacySkirt = cfg.legacySkirt;
-          if (cfg.default && await this._checkAssetExists(cfg.default)) this.availableUrls.fallback = cfg.default;
-          if (cfg.autoProbe === false) return;
-        }
-      }
-    } catch {
-      // Manifest absent — proceed silently to standard VRM file check
-    }
-
-    const checks = [
-      ['legacySlacks', VRM_ASSET_PATHS.legacySlacks],
-      ['legacySkirt', VRM_ASSET_PATHS.legacySkirt],
-      ['slacks', VRM_ASSET_PATHS.slacks],
-      ['skirt', VRM_ASSET_PATHS.skirt],
-      ['fallback', VRM_ASSET_PATHS.fallback]
-    ];
-    for (let i = 0; i < checks.length; i++) {
-      const [key, url] = checks[i];
-      if (!this.availableUrls[key] && await this._checkAssetExists(url)) {
-        this.availableUrls[key] = url;
-      }
-    }
-  }
-
-  async _loadVrmLibraries() {
-    if (!this.vrmLibPromise) {
-      this.vrmLibPromise = Promise.all([
-        import('three/addons/loaders/GLTFLoader.js'),
-        import('@pixiv/three-vrm')
-      ]).then(([gltfMod, vrmMod]) => ({
-        GLTFLoader: gltfMod.GLTFLoader,
-        VRMLoaderPlugin: vrmMod.VRMLoaderPlugin,
-        VRMUtils: vrmMod.VRMUtils
-      }));
-    }
-    return this.vrmLibPromise;
-  }
-
-  // Create a sleek, curved closed-toe school slipper / loafer shell fitted around VRM foot bones (used when VRM clothes are atlased)
-  _createVrmSlipperOverlay(matUpper, matSole, matTrim, vrmDir) {
-    const grp = new THREE.Group();
-    grp.name = 'VrmSchoolFootwear';
-    // Direction toward toes in raw foot bone local frame (-Z for VRM 0.0, +Z for VRM 1.0)
-    const fwd = -vrmDir;
-
-    // 1) Rounded elliptical sole tucked cleanly beneath the shoe (zero rectangular ski corners!)
-    const soleGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.020, 18);
-    const sole = new THREE.Mesh(soleGeo, matSole);
-    sole.scale.set(0.122, 1.0, 0.312);
-    sole.position.set(0, -0.118, fwd * 0.064);
-    sole.castShadow = true;
-    sole.receiveShadow = true;
-    grp.add(sole);
-
-    // 2) Main smooth curved forefoot & upper shell covering the base VRM shoe cleanly
-    const upperGeo = new THREE.SphereGeometry(0.5, 18, 12);
-    const upper = new THREE.Mesh(upperGeo, matUpper);
-    upper.scale.set(0.128, 0.092, 0.316);
-    upper.position.set(0, -0.078, fwd * 0.066);
-    upper.castShadow = true;
-    upper.receiveShadow = true;
-    grp.add(upper);
-
-    // 3) Rounded toe-box cap so base shoe toe never peeks through
-    const toeGeo = new THREE.SphereGeometry(0.5, 16, 10);
-    const toe = new THREE.Mesh(toeGeo, matUpper);
-    toe.scale.set(0.122, 0.074, 0.174);
-    toe.position.set(0, -0.086, fwd * 0.138);
-    toe.castShadow = true;
-    grp.add(toe);
-
-    // 4) Heel cup back-band
-    const heelGeo = new THREE.CylinderGeometry(0.054, 0.056, 0.064, 14);
-    const heel = new THREE.Mesh(heelGeo, matUpper);
-    heel.position.set(0, -0.080, -fwd * 0.036);
-    grp.add(heel);
-
-    // 5) Subtle collar piping trim (visible on indoor school slippers; hidden on dark leather loafers)
-    const trimGeo = new THREE.TorusGeometry(0.052, 0.007, 8, 18);
-    trimGeo.rotateX(Math.PI / 2);
-    const trim = new THREE.Mesh(trimGeo, matTrim);
-    trim.scale.set(1.04, 1.0, 1.34);
-    trim.position.set(0, -0.044, fwd * 0.006);
-    grp.add(trim);
-
-    grp.userData.trimMesh = trim;
-    grp.visible = true;
-    return grp;
-  }
-
-  // Detect dedicated shoe materials on VRM; if clothing/shoes are atlased into one material, attach sleek rounded footwear shells to foot bones
-  _prepareVrmFootwear(vrm, vrmDir) {
-    const shoeRegex = /(shoe|shoes|footwear|boot|loafer|slipper|uwabaki|sneaker)/i;
-    const excludeRegex = /(skin|face|eye|brow|mouth|hair|top|bottom|cloth|shirt|jacket|blazer|gakuran|pants|slacks|skirt|sock|body|tie|ribbon|vest)/i;
-    const shoeMaterials = [];
-    const seen = new Set();
-
-    vrm.scene.traverse((obj) => {
-      if (!obj.isMesh || !obj.material) return;
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      const meshIsShoe = shoeRegex.test(obj.name || '') && !excludeRegex.test(obj.name || '');
-      mats.forEach((mat) => {
-        if (!mat || seen.has(mat)) return;
-        const mName = mat.name || '';
-        const matIsShoe = shoeRegex.test(mName) && !excludeRegex.test(mName);
-        if (matIsShoe || (meshIsShoe && !excludeRegex.test(mName))) {
-          seen.add(mat);
-          const rec = {
-            mat,
-            origColor: mat.color ? mat.color.clone() : null,
-            origShade: mat.shadeColorFactor ? mat.shadeColorFactor.clone() : null,
-            origUniformLit: (mat.uniforms && mat.uniforms.litFactor && mat.uniforms.litFactor.value)
-              ? mat.uniforms.litFactor.value.clone() : null,
-            origUniformShade: (mat.uniforms && mat.uniforms.shadeColorFactor && mat.uniforms.shadeColorFactor.value)
-              ? mat.uniforms.shadeColorFactor.value.clone() : null
-          };
-          shoeMaterials.push(rec);
-        }
-      });
+    // Lightweight single circular contact shadow disc anchored directly under feet (zero dynamic shadow-map cost)
+    const shadowGeo = new THREE.CircleGeometry(0.38, 20);
+    shadowGeo.rotateX(-Math.PI / 2);
+    const shadowMat = new THREE.MeshBasicMaterial({
+      map: createContactShadowTexture(),
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
     });
+    this.contactShadow = new THREE.Mesh(shadowGeo, shadowMat);
+    this.contactShadow.position.set(0, 0.018, 0);
+    this.contactShadow.castShadow = false;
+    this.contactShadow.receiveShadow = false;
+    this.contactShadow.renderOrder = 1;
+    this.root.add(this.contactShadow);
 
-    if (shoeMaterials.length > 0) {
-      return { mode: 'material', shoeMaterials, overlays: [] };
-    }
-
-    // Fallback for atlased VRoid VRMs (e.g. merged N00_007_01_Tops_01_CLOTH):
-    // Attach sleek rounded footwear shells directly to Left/Right Foot bones (supports dark loafer + 3 slipper colors!)
-    const overlays = [];
-    const matUpper = new THREE.MeshStandardMaterial({ color: 0x221e1d, roughness: 0.48, metalness: 0.06 });
-    const matSole = new THREE.MeshStandardMaterial({ color: 0x1a1818, roughness: 0.82 });
-    const matTrim = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.65 });
-
-    const h = vrm.humanoid;
-    const lFootRaw = h && (typeof h.getRawBoneNode === 'function' ? h.getRawBoneNode('leftFoot') : null);
-    const rFootRaw = h && (typeof h.getRawBoneNode === 'function' ? h.getRawBoneNode('rightFoot') : null);
-    if (lFootRaw) {
-      const ovL = this._createVrmSlipperOverlay(matUpper, matSole, matTrim, vrmDir);
-      lFootRaw.add(ovL);
-      overlays.push(ovL);
-    }
-    if (rFootRaw) {
-      const ovR = this._createVrmSlipperOverlay(matUpper, matSole, matTrim, vrmDir);
-      rFootRaw.add(ovR);
-      overlays.push(ovR);
-    }
-    return { mode: 'overlay', shoeMaterials: [], overlays, matUpper, matSole };
+    this.vrm = null;
+    this.wrapper = null;
+    this.vrmDir = 1; // +1 for VRM 0.0 (-Z forward, -X left), -1 for VRM 1.0 (+Z forward, +X left)
+    this.bones = null;
+    this.loadPromise = null;
+    this.walkPhase = 0;
+    this.idlePhase = 0;
+    this.stride = 0;
   }
 
-  _applyFootwearToVrmEntry(entry, footwearKey) {
-    if (!entry || !entry.footwearCtrl) return;
-    const opt = FOOTWEAR_OPTIONS[footwearKey] || FOOTWEAR_OPTIONS.loafer;
-    const ctrl = entry.footwearCtrl;
-
-    if (ctrl.mode === 'material') {
-      ctrl.shoeMaterials.forEach((rec) => {
-        const m = rec.mat;
-        if (!opt.isSlipper) {
-          if (m.color && rec.origColor) m.color.copy(rec.origColor);
-          if (m.shadeColorFactor && rec.origShade) m.shadeColorFactor.copy(rec.origShade);
-          if (m.uniforms && m.uniforms.litFactor && rec.origUniformLit) m.uniforms.litFactor.value.copy(rec.origUniformLit);
-          if (m.uniforms && m.uniforms.shadeColorFactor && rec.origUniformShade) m.uniforms.shadeColorFactor.value.copy(rec.origUniformShade);
-        } else {
-          if (m.color) m.color.setHex(opt.hex);
-          if (m.shadeColorFactor) m.shadeColorFactor.setHex(opt.shadeHex);
-          if (m.uniforms && m.uniforms.litFactor && m.uniforms.litFactor.value) m.uniforms.litFactor.value.setHex(opt.hex);
-          if (m.uniforms && m.uniforms.shadeColorFactor && m.uniforms.shadeColorFactor.value) m.uniforms.shadeColorFactor.value.setHex(opt.shadeHex);
-        }
-        m.needsUpdate = true;
-      });
-    } else if (ctrl.mode === 'overlay') {
-      if (ctrl.matUpper) {
-        ctrl.matUpper.color.setHex(opt.hex);
-        ctrl.matUpper.roughness = opt.isSlipper ? 0.56 : 0.36;
-      }
-      if (ctrl.matSole) {
-        ctrl.matSole.color.setHex(opt.isSlipper ? 0xd8dce3 : 0x181616);
-      }
-      for (let i = 0; i < ctrl.overlays.length; i++) {
-        ctrl.overlays[i].visible = true;
-        if (ctrl.overlays[i].userData && ctrl.overlays[i].userData.trimMesh) {
-          ctrl.overlays[i].userData.trimMesh.visible = !!opt.isSlipper;
-        }
-      }
-    }
+  _cacheHumanoidBones(humanoid) {
+    const get = (name) => (typeof humanoid.getNormalizedBoneNode === "function" ? humanoid.getNormalizedBoneNode(name) : null);
+    return {
+      hips: get("hips"),
+      spine: get("spine"),
+      chest: get("chest"),
+      upperChest: get("upperChest"),
+      neck: get("neck"),
+      head: get("head"),
+      lShoulder: get("leftShoulder"),
+      rShoulder: get("rightShoulder"),
+      lUpArm: get("leftUpperArm"),
+      rUpArm: get("rightUpperArm"),
+      lLoArm: get("leftLowerArm"),
+      rLoArm: get("rightLowerArm"),
+      lHand: get("leftHand"),
+      rHand: get("rightHand"),
+      lUpLeg: get("leftUpperLeg"),
+      rUpLeg: get("rightUpperLeg"),
+      lLoLeg: get("leftLowerLeg"),
+      rLoLeg: get("rightLowerLeg"),
+      lFoot: get("leftFoot"),
+      rFoot: get("rightFoot"),
+      // Relaxed natural finger joints (applied once on load so palms/fingers never splay stiffly)
+      lFingers: [
+        get("leftIndexProximal"), get("leftIndexIntermediate"),
+        get("leftMiddleProximal"), get("leftMiddleIntermediate"),
+        get("leftRingProximal"), get("leftRingIntermediate"),
+        get("leftLittleProximal"), get("leftLittleIntermediate")
+      ].filter(Boolean),
+      rFingers: [
+        get("rightIndexProximal"), get("rightIndexIntermediate"),
+        get("rightMiddleProximal"), get("rightMiddleIntermediate"),
+        get("rightRingProximal"), get("rightRingIntermediate"),
+        get("rightLittleProximal"), get("rightLittleIntermediate")
+      ].filter(Boolean),
+      lThumb: [get("leftThumbProximal"), get("leftThumbIntermediate")].filter(Boolean),
+      rThumb: [get("rightThumbProximal"), get("rightThumbIntermediate")].filter(Boolean)
+    };
   }
 
-  _applyVrmPose(entry, dt, speedRatio) {
-    if (!entry || !entry.vrm || !entry.vrm.humanoid) return;
-    const vrm = entry.vrm;
-    const vrmDir = entry.vrmDir; // +1 for VRM 0.0 (-Z forward, -X left), -1 for VRM 1.0 (+Z forward, +X left)
-
-    const targetStride = Math.min(1, Math.max(0, speedRatio));
-    this.vrmStride += (targetStride - this.vrmStride) * Math.min(1, dt * 11.5);
-    this.vrmIdlePhase += dt * 1.95;
-    if (this.vrmStride > 0.01) {
-      this.vrmWalkPhase += dt * (5.4 + 3.6 * this.vrmStride);
-    } else {
-      this.vrmStride = 0;
+  _applyRelaxedFingers() {
+    if (!this.bones) return;
+    const d = this.vrmDir;
+    // Gentle natural resting finger curve inward toward palm (zero stiff mannequin splay)
+    for (let i = 0; i < this.bones.lFingers.length; i++) {
+      this.bones.lFingers[i].rotation.set(0, 0, d * 0.28);
     }
-
-    const stride = this.vrmStride;
-    const wp = this.vrmWalkPhase;
-    const breath = Math.sin(this.vrmIdlePhase);
-    const h = vrm.humanoid;
-    const getBone = (name) => (typeof h.getNormalizedBoneNode === 'function' ? h.getNormalizedBoneNode(name) : null);
-
-    const hips = getBone('hips');
-    const spine = getBone('spine');
-    const chest = getBone('chest');
-    const upperChest = getBone('upperChest');
-    const neck = getBone('neck');
-    const head = getBone('head');
-    const lShoulder = getBone('leftShoulder');
-    const rShoulder = getBone('rightShoulder');
-    const lUpArm = getBone('leftUpperArm');
-    const rUpArm = getBone('rightUpperArm');
-    const lLoArm = getBone('leftLowerArm');
-    const rLoArm = getBone('rightLowerArm');
-    const lHand = getBone('leftHand');
-    const rHand = getBone('rightHand');
-    const lUpLeg = getBone('leftUpperLeg');
-    const rUpLeg = getBone('rightUpperLeg');
-    const lLoLeg = getBone('leftLowerLeg');
-    const rLoLeg = getBone('rightLowerLeg');
-    const lFoot = getBone('leftFoot');
-    const rFoot = getBone('rightFoot');
-
-    // 1) Legs: Refined high-school walking stride (clean backward knee bend + gentle ankle flex, no gakuran hem clipping)
-    const legSwing = Math.sin(wp) * 0.42 * stride;
-    const lKneeBend = (Math.max(0, -Math.cos(wp)) * 0.56 + Math.max(0, -Math.sin(wp)) * 0.20) * stride;
-    const rKneeBend = (Math.max(0, Math.cos(wp)) * 0.56 + Math.max(0, Math.sin(wp)) * 0.20) * stride;
-    const lAnkle = Math.cos(wp) * 0.14 * stride;
-    const rAnkle = -Math.cos(wp) * 0.14 * stride;
-
-    if (lUpLeg) lUpLeg.rotation.set(vrmDir * legSwing, 0, vrmDir * 0.02);
-    if (rUpLeg) rUpLeg.rotation.set(-vrmDir * legSwing, 0, -vrmDir * 0.02);
-    if (lLoLeg) lLoLeg.rotation.set(-vrmDir * lKneeBend, 0, 0);
-    if (rLoLeg) rLoLeg.rotation.set(-vrmDir * rKneeBend, 0, 0);
-    if (lFoot) lFoot.rotation.set(vrmDir * lAnkle, 0, 0);
-    if (rFoot) rFoot.rotation.set(vrmDir * rAnkle, 0, 0);
-
-    // 2) Arms: Completely eliminate T-pose — relaxed natural drop close to torso (~1.38 rad) + gentle breathing & opposite walk swing
-    const armSwing = Math.sin(wp) * 0.34 * stride;
-    const idleArmDrop = 1.38 + breath * 0.015 * (1 - stride);
-    if (lShoulder) lShoulder.rotation.set(0, 0, vrmDir * (0.055 - breath * 0.012));
-    if (rShoulder) rShoulder.rotation.set(0, 0, -vrmDir * (0.055 - breath * 0.012));
-    if (lUpArm) lUpArm.rotation.set(vrmDir * (0.04 - armSwing), 0, vrmDir * idleArmDrop);
-    if (rUpArm) rUpArm.rotation.set(vrmDir * (0.04 + armSwing), 0, -vrmDir * idleArmDrop);
-
-    // Forearms hinge forward around Y in T-pose local space (relaxed subtle bend in idle, deeper bend on forward swing)
-    const lElbowBend = 0.20 + Math.max(0, -armSwing) * 0.44 + 0.04 * stride;
-    const rElbowBend = 0.20 + Math.max(0, armSwing) * 0.44 + 0.04 * stride;
-    if (lLoArm) lLoArm.rotation.set(0, -lElbowBend, 0);
-    if (rLoArm) rLoArm.rotation.set(0, rElbowBend, 0);
-    if (lHand) lHand.rotation.set(0, 0, -vrmDir * 0.06);
-    if (rHand) rHand.rotation.set(0, 0, vrmDir * 0.06);
-
-    // 3) Torso, Breathing Idle & Subtle Walking Forward Lean + Counter-Twist
-    const idleBreathPitch = breath * 0.014 * (1 - stride * 0.7);
-    if (hips) hips.rotation.set(0, -Math.sin(wp) * 0.045 * stride, Math.sin(wp) * 0.016 * stride);
-    if (spine) spine.rotation.set(-vrmDir * (0.042 * stride - idleBreathPitch), Math.sin(wp) * 0.045 * stride, 0);
-    if (chest) chest.rotation.set(vrmDir * (idleBreathPitch * 1.1), Math.sin(wp) * 0.035 * stride, 0);
-    if (upperChest) upperChest.rotation.set(vrmDir * (idleBreathPitch * 0.7), 0, 0);
-    if (neck) neck.rotation.set(vrmDir * (0.015 * stride - idleBreathPitch * 0.5), 0, 0);
-    if (head) head.rotation.set(0, -Math.sin(wp) * 0.025 * stride, Math.sin(this.vrmIdlePhase * 0.5) * 0.01 * (1 - stride));
-
-    // Subtle vertical stride bounce anchored precisely on ground level
-    if (entry.wrapper) {
-      const bounce = Math.abs(Math.sin(wp)) * 0.022 * stride;
-      entry.wrapper.position.y = bounce;
+    for (let i = 0; i < this.bones.rFingers.length; i++) {
+      this.bones.rFingers[i].rotation.set(0, 0, -d * 0.28);
     }
-
-    // Advance SpringBone physics (hair & uniform hem) and sync humanoid normalized -> raw bones
-    if (typeof vrm.update === 'function') {
-      vrm.update(dt);
-    }
+    if (this.bones.lThumb[0]) this.bones.lThumb[0].rotation.set(0, -0.20, d * 0.16);
+    if (this.bones.lThumb[1]) this.bones.lThumb[1].rotation.set(0, -0.14, d * 0.12);
+    if (this.bones.rThumb[0]) this.bones.rThumb[0].rotation.set(0, 0.20, -d * 0.16);
+    if (this.bones.rThumb[1]) this.bones.rThumb[1].rotation.set(0, 0.14, -d * 0.12);
   }
 
-  async ensureVrmForCurrentStyle(onLoaded) {
-    const seq = ++this._loadSeq;
-    await this._probeVrmAssetsOnce();
-    if (seq !== this._loadSeq) return;
+  async load() {
+    if (this.vrm) return this.vrm;
+    if (this.loadPromise) return this.loadPromise;
 
-    const isLegacy = this.activeStyle.era === 'legacy';
-    const isSkirt = this.activeStyle.bottoms === 'skirt';
-    // Select exact VRM for active era & bottoms; missing combinations fall back smoothly to procedural anime avatar
-    const targetUrl = isLegacy
-      ? (isSkirt ? this.availableUrls.legacySkirt : this.availableUrls.legacySlacks)
-      : (this.availableUrls[this.activeStyle.bottoms] || this.availableUrls.fallback);
+    this.loadPromise = (async () => {
+      try {
+        const [gltfMod, vrmMod] = await Promise.all([
+          import("three/addons/loaders/GLTFLoader.js"),
+          import("@pixiv/three-vrm")
+        ]);
+        const { GLTFLoader } = gltfMod;
+        const { VRMLoaderPlugin, VRMUtils } = vrmMod;
 
-    if (!targetUrl) {
-      this._activateVrm(null);
-      return;
-    }
-    if (this.vrmCache.has(targetUrl)) {
-      const cached = this.vrmCache.get(targetUrl);
-      this._applyFootwearToVrmEntry(cached, this.activeStyle.footwearChoice);
-      this._activateVrm(cached);
-      if (onLoaded) onLoaded();
-      return;
-    }
+        const loader = new GLTFLoader();
+        loader.register((parser) => new VRMLoaderPlugin(parser));
+        const gltf = await loader.loadAsync(VRM_MODEL_PATH);
+        const vrm = gltf.userData.vrm;
+        if (!vrm) return null;
 
-    try {
-      let loadPromise = this.vrmLoadingPromises.get(targetUrl);
-      if (!loadPromise) {
-        loadPromise = (async () => {
-          const { GLTFLoader, VRMLoaderPlugin, VRMUtils } = await this._loadVrmLibraries();
-          const loader = new GLTFLoader();
-          loader.register((parser) => new VRMLoaderPlugin(parser));
-          const gltf = await loader.loadAsync(targetUrl);
-          const vrm = gltf.userData.vrm;
-          if (!vrm) return null;
-
-          if (VRMUtils) {
-            if (typeof VRMUtils.removeUnnecessaryVertices === 'function') {
-              VRMUtils.removeUnnecessaryVertices(gltf.scene);
-            }
-            if (typeof VRMUtils.combineSkeletons === 'function') {
-              VRMUtils.combineSkeletons(gltf.scene);
-            }
-            if (typeof VRMUtils.rotateVRM0 === 'function') {
-              VRMUtils.rotateVRM0(vrm);
-            }
+        // One-time load optimizations + VRM 0.0 forward orientation
+        if (VRMUtils) {
+          if (typeof VRMUtils.removeUnnecessaryVertices === "function") {
+            VRMUtils.removeUnnecessaryVertices(gltf.scene);
           }
+          if (typeof VRMUtils.combineSkeletons === "function") {
+            VRMUtils.combineSkeletons(gltf.scene);
+          }
+          if (typeof VRMUtils.rotateVRM0 === "function") {
+            VRMUtils.rotateVRM0(vrm);
+          }
+        }
 
-          const isVrm1 = !!(vrm.meta && vrm.meta.metaVersion === '1');
-          const vrmDir = isVrm1 ? -1 : 1;
+        // Completely disable SpringBone (hair/cloth physics) to eliminate per-frame simulation stutter
+        if (vrm.springBoneManager) {
+          if (vrm.springBoneManager.joints && typeof vrm.springBoneManager.joints.clear === "function") {
+            vrm.springBoneManager.joints.clear();
+          }
+          if (vrm.springBoneManager.colliderGroups && typeof vrm.springBoneManager.colliderGroups.clear === "function") {
+            vrm.springBoneManager.colliderGroups.clear();
+          }
+          vrm.springBoneManager = null;
+        }
 
-          const wrapper = new THREE.Group();
-          wrapper.visible = false;
-          wrapper.add(vrm.scene);
+        // One-time traversal: disable dynamic shadow casting/receiving on high-poly VRM meshes & keep original white shoes untouched
+        vrm.scene.traverse((obj) => {
+          if (obj.isMesh || obj.isSkinnedMesh) {
+            obj.castShadow = false;
+            obj.receiveShadow = false;
+            obj.frustumCulled = false;
+          }
+        });
 
-          // Normalize VRM height to ~1.70m (natural high-school student proportion) and plant soles flush at Y = 0
-          vrm.scene.updateMatrixWorld(true);
-          const box = new THREE.Box3().setFromObject(vrm.scene);
-          const rawH = Math.max(0.5, box.max.y - box.min.y);
-          const normScale = VRM_TARGET_HEIGHT / rawH;
-          vrm.scene.scale.setScalar(normScale);
-          vrm.scene.position.y = -box.min.y * normScale;
+        const isVrm1 = !!(vrm.meta && vrm.meta.metaVersion === "1");
+        this.vrmDir = isVrm1 ? -1 : 1;
 
-          vrm.scene.traverse((obj) => {
-            if (obj.isMesh) {
-              obj.castShadow = true;
-              obj.receiveShadow = true;
-              obj.frustumCulled = false; // Prevent skinned-mesh disappearing when camera orbits close
-            }
-          });
+        const wrapper = new THREE.Group();
+        wrapper.visible = false;
+        wrapper.add(vrm.scene);
 
-          const footwearCtrl = this._prepareVrmFootwear(vrm, vrmDir);
-          const entry = { vrm, wrapper, vrmDir, footwearCtrl };
-          this._applyFootwearToVrmEntry(entry, this.activeStyle.footwearChoice);
-          // Apply natural relaxed Idle pose BEFORE first visible frame so T-pose is never seen!
-          this._applyVrmPose(entry, 0, 0);
+        // Normalize height to 1.70m and seat original VRM soles flush on ground (Y = 0)
+        vrm.scene.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(vrm.scene);
+        const rawH = Math.max(0.5, box.max.y - box.min.y);
+        const normScale = VRM_TARGET_HEIGHT / rawH;
+        vrm.scene.scale.setScalar(normScale);
+        vrm.scene.position.y = -box.min.y * normScale;
 
-          this.vrmCache.set(targetUrl, entry);
-          this.root.add(wrapper);
-          return entry;
-        })();
-        this.vrmLoadingPromises.set(targetUrl, loadPromise);
+        this.vrm = vrm;
+        this.wrapper = wrapper;
+        this.bones = vrm.humanoid ? this._cacheHumanoidBones(vrm.humanoid) : null;
+        this._applyRelaxedFingers();
+
+        // Apply relaxed Idle pose + single humanoid.update() BEFORE making visible (zero T-pose flash!)
+        this.updatePose(0, 0);
+        wrapper.visible = true;
+        this.root.add(wrapper);
+        return vrm;
+      } catch (err) {
+        console.error("Failed to load VRM avatar:", VRM_MODEL_PATH, err);
+        return null;
       }
+    })();
 
-      const entry = await loadPromise;
-      this.vrmLoadingPromises.delete(targetUrl);
-      if (seq !== this._loadSeq) return;
-
-      if (entry) {
-        this._applyFootwearToVrmEntry(entry, this.activeStyle.footwearChoice);
-        this._applyVrmPose(entry, 0, 0);
-        this._activateVrm(entry);
-        if (onLoaded) onLoaded();
-      } else {
-        this._activateVrm(null);
-      }
-    } catch {
-      this.vrmLoadingPromises.delete(targetUrl);
-      if (seq === this._loadSeq) {
-        this._activateVrm(null);
-      }
-    }
-  }
-
-  _activateVrm(entry) {
-    if (this.activeVrmWrapper) this.activeVrmWrapper.visible = false;
-    if (entry && entry.vrm) {
-      this.activeEntry = entry;
-      this.activeVrm = entry.vrm;
-      this.activeVrmWrapper = entry.wrapper;
-      this.activeVrmWrapper.visible = true;
-      this.fallback.root.visible = false;
-    } else {
-      this.activeEntry = null;
-      this.activeVrm = null;
-      this.activeVrmWrapper = null;
-      this.fallback.root.visible = true;
-    }
-  }
-
-  applyStyle(stylePatch = {}, onLoaded) {
-    let modelChanged = false;
-    if (stylePatch.era && stylePatch.era !== this.activeStyle.era) {
-      this.activeStyle.era = stylePatch.era;
-      modelChanged = true;
-    }
-    if (stylePatch.bottoms && stylePatch.bottoms !== this.activeStyle.bottoms) {
-      this.activeStyle.bottoms = stylePatch.bottoms;
-      modelChanged = true;
-    }
-    if (stylePatch.season) this.activeStyle.season = stylePatch.season;
-    if (stylePatch.footwearChoice && FOOTWEAR_OPTIONS[stylePatch.footwearChoice]) {
-      const opt = FOOTWEAR_OPTIONS[stylePatch.footwearChoice];
-      this.activeStyle.footwearChoice = opt.key;
-      this.activeStyle.footwear = opt.isSlipper ? 'slipper' : 'loafer';
-      if (opt.isSlipper) this.activeStyle.slipperColor = opt.key;
-    } else {
-      if (stylePatch.slipperColor) this.activeStyle.slipperColor = stylePatch.slipperColor;
-      if (stylePatch.footwear) this.activeStyle.footwear = stylePatch.footwear;
-    }
-
-    // Apply immediately to both procedural fallback & active VRM model
-    this.fallback.applyStyle(this.activeStyle);
-    if (this.activeEntry) {
-      this._applyFootwearToVrmEntry(this.activeEntry, this.activeStyle.footwearChoice);
-    }
-    if (this.probeDone && modelChanged) {
-      this.ensureVrmForCurrentStyle(onLoaded);
-    }
-  }
-
-  getStyle() {
-    return { ...this.activeStyle };
+    return this.loadPromise;
   }
 
   updatePose(dt, speedRatio) {
-    if (this.activeEntry && this.activeVrm && this.activeVrm.humanoid) {
-      this._applyVrmPose(this.activeEntry, dt, speedRatio);
+    if (!this.vrm || !this.vrm.humanoid || !this.bones) return;
+    const safeDelta = Math.min(Math.max(dt, 0), 0.05);
+    const d = this.vrmDir;
+    const b = this.bones;
+
+    // Frame-rate-independent exponential smoothing for walk/idle transition
+    const targetStride = Math.min(1, Math.max(0, speedRatio));
+    const strideAlpha = safeDelta > 0 ? (1 - Math.exp(-11.5 * safeDelta)) : 1;
+    this.stride += (targetStride - this.stride) * strideAlpha;
+    this.idlePhase += safeDelta * 1.9;
+    if (this.stride > 0.008) {
+      this.walkPhase += safeDelta * (5.4 + 3.5 * this.stride);
     } else {
-      this.fallback.updatePose(dt, speedRatio);
+      this.stride = 0;
     }
+
+    const stride = this.stride;
+    const wp = this.walkPhase;
+    const breath = Math.sin(this.idlePhase);
+
+    // Step 1: Set all normalized bone rotations strictly on cached normalized bone nodes
+    // 1) Legs: Smooth sine-wave stride + natural backward knee flexion + subtle ankle roll
+    const legSwing = Math.sin(wp) * 0.42 * stride;
+    const lKneeBend = (Math.max(0, -Math.cos(wp)) * 0.56 + Math.max(0, -Math.sin(wp)) * 0.18) * stride;
+    const rKneeBend = (Math.max(0, Math.cos(wp)) * 0.56 + Math.max(0, Math.sin(wp)) * 0.18) * stride;
+    const lAnkle = Math.cos(wp) * 0.14 * stride;
+    const rAnkle = -Math.cos(wp) * 0.14 * stride;
+
+    if (b.lUpLeg) b.lUpLeg.rotation.set(d * legSwing, 0, d * 0.018);
+    if (b.rUpLeg) b.rUpLeg.rotation.set(-d * legSwing, 0, -d * 0.018);
+    if (b.lLoLeg) b.lLoLeg.rotation.set(-d * lKneeBend, 0, 0);
+    if (b.rLoLeg) b.rLoLeg.rotation.set(-d * rKneeBend, 0, 0);
+    if (b.lFoot) b.lFoot.rotation.set(d * lAnkle, 0, 0);
+    if (b.rFoot) b.rFoot.rotation.set(d * rAnkle, 0, 0);
+
+    // 2) Arms & Hands: Relaxed close-to-body drop (no T-pose, no outward-splayed hands) + opposite walk swing
+    const armSwing = Math.sin(wp) * 0.34 * stride;
+    const idleArmDrop = 1.40 + breath * 0.014 * (1 - stride);
+    if (b.lShoulder) b.lShoulder.rotation.set(0, 0, d * (0.055 - breath * 0.010));
+    if (b.rShoulder) b.rShoulder.rotation.set(0, 0, -d * (0.055 - breath * 0.010));
+    if (b.lUpArm) b.lUpArm.rotation.set(d * (0.04 - armSwing), 0, d * idleArmDrop);
+    if (b.rUpArm) b.rUpArm.rotation.set(d * (0.04 + armSwing), 0, -d * idleArmDrop);
+
+    const lElbowBend = 0.22 + Math.max(0, -armSwing) * 0.42 + 0.04 * stride;
+    const rElbowBend = 0.22 + Math.max(0, armSwing) * 0.42 + 0.04 * stride;
+    if (b.lLoArm) b.lLoArm.rotation.set(0, -lElbowBend, 0);
+    if (b.rLoArm) b.rLoArm.rotation.set(0, rElbowBend, 0);
+    // Tuck wrists gently inward toward thighs so palms never flare outward
+    if (b.lHand) b.lHand.rotation.set(0, 0, d * 0.06);
+    if (b.rHand) b.rHand.rotation.set(0, 0, -d * 0.06);
+
+    // 3) Torso: Gentle breathing idle + subtle forward walking lean & natural counter-twist
+    const idleBreathPitch = breath * 0.013 * (1 - stride * 0.7);
+    if (b.hips) b.hips.rotation.set(0, -Math.sin(wp) * 0.042 * stride, Math.sin(wp) * 0.014 * stride);
+    if (b.spine) b.spine.rotation.set(-d * (0.040 * stride - idleBreathPitch), Math.sin(wp) * 0.042 * stride, 0);
+    if (b.chest) b.chest.rotation.set(d * (idleBreathPitch * 1.1), Math.sin(wp) * 0.032 * stride, 0);
+    if (b.upperChest) b.upperChest.rotation.set(d * (idleBreathPitch * 0.7), 0, 0);
+    if (b.neck) b.neck.rotation.set(d * (0.014 * stride - idleBreathPitch * 0.5), 0, 0);
+    if (b.head) b.head.rotation.set(0, -Math.sin(wp) * 0.022 * stride, Math.sin(this.idlePhase * 0.5) * 0.008 * (1 - stride));
+
+    // Subtle vertical stride bounce (ground contact shadow stays anchored flat on floor)
+    if (this.wrapper) {
+      this.wrapper.position.y = Math.abs(Math.sin(wp)) * 0.022 * stride;
+    }
+
+    // Step 2: Update humanoid skeleton ONCE per frame (skips SpringBone & Expression overhead)
+    this.vrm.humanoid.update();
   }
 }
 
@@ -1849,7 +643,7 @@ export class CampusWalkController {
     this.walkGroup.visible = false;
     this.scene.add(this.walkGroup);
 
-    this.avatar = new VrmHybridAvatarHost();
+    this.avatar = new SingleVrmStudentAvatar();
     this.walkGroup.add(this.avatar.root);
 
     this.portalMeshes = [];
@@ -1862,7 +656,6 @@ export class CampusWalkController {
     this._rayDir = new THREE.Vector3();
     this._fwdVec = new THREE.Vector3();
     this._rightVec = new THREE.Vector3();
-    this._lastShadowTick = 0;
     this._lastHudInteract = performance.now();
     this._hintTimer = null;
     this._popoverOpen = false;
@@ -1934,7 +727,6 @@ export class CampusWalkController {
     this.elHint = document.getElementById('walk-hint');
     this.elTimeSlider = document.getElementById('walk-time-slider');
     this.elTimeClock = document.getElementById('walk-time-clock');
-    this.elFootwearStatus = document.getElementById('walk-footwear-status');
     this.elSeasonMeta = document.getElementById('walk-season-meta');
   }
 
@@ -2003,8 +795,6 @@ export class CampusWalkController {
   setCalendarSeason(seasonKey, { silentCallback = false } = {}) {
     const cfg = WALK_SEASONS[seasonKey] || WALK_SEASONS.spring;
     this.calendarSeason = cfg.key;
-    // Automatically sync summer/winter school dress code with the selected season!
-    this.avatar.applyStyle({ season: cfg.dress }, () => this.markShadowDirty());
     if (typeof this.campus.setWalkSeason === 'function') {
       this.campus.setWalkSeason(cfg.key);
     }
@@ -2019,30 +809,15 @@ export class CampusWalkController {
   }
 
   _syncPopoverState() {
-    const st = this.avatar.getStyle();
     if (!this.elPopover) return;
     const locKey = this._inferLocationKey();
     this.activeLocationKey = locKey;
-    const fwKey = st.footwearChoice || 'loafer';
-    const fwOpt = FOOTWEAR_OPTIONS[fwKey] || FOOTWEAR_OPTIONS.loafer;
-    this.elPopover.querySelectorAll('[data-walk-era]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.walkEra === st.era);
-    });
-    this.elPopover.querySelectorAll('[data-walk-bottoms]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.walkBottoms === st.bottoms);
-    });
-    this.elPopover.querySelectorAll('[data-walk-footwear]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.walkFootwear === fwKey);
-    });
     this.elPopover.querySelectorAll('[data-walk-calendar]').forEach((b) => {
       b.classList.toggle('active', b.dataset.walkCalendar === this.calendarSeason);
     });
     this.elPopover.querySelectorAll('[data-walk-loc]').forEach((b) => {
       b.classList.toggle('active', b.dataset.walkLoc === locKey);
     });
-    if (this.elFootwearStatus) {
-      this.elFootwearStatus.textContent = fwOpt.label;
-    }
   }
 
   syncTimeDisplay(minutes, phase) {
@@ -2084,30 +859,6 @@ export class CampusWalkController {
       this.elPopover.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
         this._touchHudActivity();
-      });
-
-      this.elPopover.querySelectorAll('[data-walk-era]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          this.avatar.applyStyle({ era: btn.dataset.walkEra }, () => this.markShadowDirty());
-          this._syncPopoverState();
-          this.markShadowDirty();
-        });
-      });
-
-      this.elPopover.querySelectorAll('[data-walk-bottoms]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          this.avatar.applyStyle({ bottoms: btn.dataset.walkBottoms }, () => this.markShadowDirty());
-          this._syncPopoverState();
-          this.markShadowDirty();
-        });
-      });
-
-      this.elPopover.querySelectorAll('[data-walk-footwear]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          this.avatar.applyStyle({ footwearChoice: btn.dataset.walkFootwear }, () => this.markShadowDirty());
-          this._syncPopoverState();
-          this.markShadowDirty();
-        });
       });
 
       this.elPopover.querySelectorAll('[data-walk-calendar]').forEach((btn) => {
@@ -2329,8 +1080,8 @@ export class CampusWalkController {
       this.markShadowDirty();
     }
 
-    // Silently check for user-provided VRM models in ./assets/ (zero-error fallback to anime toon avatar)
-    this.avatar.ensureVrmForCurrentStyle(() => this.markShadowDirty());
+    // Load single dedicated VRM 0.0 student model (./assets/student_legacy_slacks.vrm) asynchronously
+    this.avatar.load();
 
     if (this.elHint) {
       clearTimeout(this._hintTimer);
@@ -2443,7 +1194,7 @@ export class CampusWalkController {
     }
   }
 
-  _resolveTpsCamera(targetPos, desiredPos, activeZone) {
+  _resolveTpsCamera(targetPos, desiredPos, activeZone, safeDelta) {
     const maxDist = (activeZone && activeZone.openSky && this.floor === 1) ? 2.78 : 2.50;
     const minDist = 0.62;
     this._rayDir.subVectors(desiredPos, targetPos);
@@ -2495,16 +1246,16 @@ export class CampusWalkController {
       if (targetPos.x > 20.2 && dx < -0.01) clipPlane(targetPos.x, 20.25, dx, 0.22);
     }
 
-    if (safeDist < this.currentCamDist) {
-      this.currentCamDist += (safeDist - this.currentCamDist) * 0.45;
-    } else {
-      this.currentCamDist += (safeDist - this.currentCamDist) * 0.14;
-    }
+    // Frame-rate-independent exponential smoothing for collision pullback and recovery
+    const camRate = safeDist < this.currentCamDist ? 24.0 : 9.0;
+    const camAlpha = 1 - Math.exp(-camRate * safeDelta);
+    this.currentCamDist += (safeDist - this.currentCamDist) * camAlpha;
     return this._desiredCamPos.copy(targetPos).addScaledVector(this._rayDir, this.currentCamDist);
   }
 
   _tick(dt, now) {
     if (!this.active) return;
+    const safeDelta = Math.min(Math.max(dt, 0), 0.05);
 
     if (this.elHud && !this._popoverOpen && now - this._lastHudInteract > 3500) {
       this.elHud.classList.add('is-dimmed');
@@ -2537,8 +1288,8 @@ export class CampusWalkController {
       // Brisker commute pace on Kyokyo Road avenue, comfortable pace on campus & corridors
       const baseSpeed = this.floor === 1 ? (this.pos.z > 65 ? 5.6 : 4.3) : 3.5;
       const walkSpeed = baseSpeed * inputMag;
-      const nextX = this.pos.x + moveDirX * walkSpeed * dt;
-      const nextZ = this.pos.z + moveDirZ * walkSpeed * dt;
+      const nextX = this.pos.x + moveDirX * walkSpeed * safeDelta;
+      const nextZ = this.pos.z + moveDirZ * walkSpeed * safeDelta;
 
       const clamped = clampToFloorZones(this.floor, this.pos.x, this.pos.z, nextX, nextZ);
       const actualMoved = Math.hypot(clamped.x - this.pos.x, clamped.z - this.pos.z);
@@ -2547,29 +1298,24 @@ export class CampusWalkController {
       activeZone = clamped.zone;
 
       if (actualMoved > 0.0005) {
-        speedRatio = Math.min(1, actualMoved / Math.max(0.001, baseSpeed * dt));
+        speedRatio = Math.min(1, actualMoved / Math.max(0.001, baseSpeed * safeDelta));
         const targetYaw = Math.atan2(-moveDirX, -moveDirZ);
         let diff = targetYaw - this.avatarYaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        this.avatarYaw += diff * Math.min(1, dt * 11.0);
+        this.avatarYaw += diff * (1 - Math.exp(-11.5 * safeDelta));
       }
     }
 
     const targetY = activeZone ? activeZone.y : this.pos.y;
-    this.pos.y += (targetY - this.pos.y) * Math.min(1, dt * 14.0);
+    this.pos.y += (targetY - this.pos.y) * (1 - Math.exp(-14.5 * safeDelta));
 
     this.avatar.root.position.copy(this.pos);
     this.avatar.root.rotation.y = this.avatarYaw + Math.PI;
-    this.avatar.updatePose(dt, speedRatio);
+    this.avatar.updatePose(safeDelta, speedRatio);
 
-    if (speedRatio > 0.02) {
-      if (typeof this.campus.updateWalkShadowFocus === 'function') {
-        this.campus.updateWalkShadowFocus(this.pos.x, this.pos.y, this.pos.z, false);
-      } else if (now - this._lastShadowTick > 110) {
-        this._lastShadowTick = now;
-        this.markShadowDirty();
-      }
+    if (speedRatio > 0.02 && typeof this.campus.updateWalkShadowFocus === 'function') {
+      this.campus.updateWalkShadowFocus(this.pos.x, this.pos.y, this.pos.z, false);
     }
 
     // Dedicated 360° TPS Chase Camera
@@ -2584,12 +1330,12 @@ export class CampusWalkController {
       this._targetPos.y + (-sP + 0.14) * nominalDist,
       this._targetPos.z + Math.cos(this.camYaw) * cP * nominalDist
     );
-    const safePos = this._resolveTpsCamera(this._targetPos, this._desiredCamPos, activeZone);
+    const safePos = this._resolveTpsCamera(this._targetPos, this._desiredCamPos, activeZone, safeDelta);
     this.camera.position.copy(safePos);
     this.camera.lookAt(this._targetPos);
 
     this._updatePortals(now);
-    this._updateProximitySigns(dt);
+    this._updateProximitySigns(safeDelta);
   }
 
   _updatePortals(now) {
