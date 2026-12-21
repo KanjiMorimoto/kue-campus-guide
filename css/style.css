@@ -2931,7 +2931,6 @@ body.walk-active .walk-hud.is-dimmed:hover {
   transform: scale(1.05);
 }
 
-.walk-circle-btn.is-fps,
 .walk-circle-btn.is-active {
   background: rgba(29, 78, 216, 0.84);
   border-color: rgba(191, 219, 254, 0.65);

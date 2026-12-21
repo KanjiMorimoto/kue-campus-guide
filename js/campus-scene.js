@@ -5319,9 +5319,9 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         camera.near = 0.12;
         camera.fov = 56;
         camera.updateProjectionMatrix();
-        // Tighten directional shadow frustum over campus buildings for crisp avatar & corridor shadows
-        sunLight.target.position.set(0, 4, 0);
-        const wd = 72;
+        // Tighten directional shadow frustum over all walkable campus areas (本館〜中庭〜体育館への道)
+        sunLight.target.position.set(4, 4, -22);
+        const wd = 96;
         sunLight.shadow.camera.left = -wd;
         sunLight.shadow.camera.right = wd;
         sunLight.shadow.camera.top = wd;
