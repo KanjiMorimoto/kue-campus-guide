@@ -27,6 +27,7 @@ import {
   encodePlanToBase64Url,
   decodePlanFromBase64Url
 } from './event-planner.js';
+import { CampusWalkController } from './walk-mode.js';
 
 const urlParams = new URLSearchParams(window.location.search);
 const modeParam = urlParams.get('mode');
@@ -93,6 +94,7 @@ let bousaiData = null;
 let activePhase = 'morning';
 let activeBousaiFilter = 'all';
 let activeBousaiItem = null;
+let walkController = null;
 
 const spotSheet = document.getElementById('spot-sheet');
 const spotCatTag = document.getElementById('spot-cat-tag');
@@ -428,20 +430,27 @@ function syncTimeUI(solarState) {
       activePhase = nextPhase;
       renderPhasePins(activePhase);
     }
+
+    if (walkController) {
+      walkController.syncTimeDisplay(roundedMin, nextPhase);
+    }
   }
 }
 
 onTimeUIUpdate = syncTimeUI;
 
+function jumpToTimePhase(phase) {
+  const sunTimes = campus.getSunTimes();
+  let targetMin = 660; // 11:00 morning
+  if (phase === 'afterschool') targetMin = sunTimes.afterschoolJumpMin;
+  else if (phase === 'evening') targetMin = sunTimes.goldenJumpMin;
+  campus.setTimeMinutes(targetMin, false);
+}
+
 // Normal Mode: 3-phase tab buttons (Evening automatically targets golden hour ~18 min before real sunset)
 timeTabButtons.forEach((btn) => {
   btn.addEventListener('click', () => {
-    const sunTimes = campus.getSunTimes();
-    const phase = btn.dataset.phase;
-    let targetMin = 660; // 11:00 morning
-    if (phase === 'afterschool') targetMin = sunTimes.afterschoolJumpMin;
-    else if (phase === 'evening') targetMin = sunTimes.goldenJumpMin;
-    campus.setTimeMinutes(targetMin, false);
+    jumpToTimePhase(btn.dataset.phase);
   });
 });
 
@@ -1393,6 +1402,34 @@ async function bootstrap() {
     campus.setBousaiGhostMode(false);
     campus.setDateParts(getTodayJstParts(), false);
     campus.setTimeMinutes(660, true);
+
+    // Initialize Cinematic New Uniform Walk Mode (strictly PR Mode only)
+    walkController = new CampusWalkController({
+      campus,
+      onTimePhaseClick: (phase) => jumpToTimePhase(phase),
+      onTimeSliderInput: (mins) => campus.setTimeMinutes(mins, true)
+    });
+    walkController.syncTimeDisplay(campus.getTimeMinutes(), activePhase);
+
+    const btnStartWalk = document.getElementById('btn-start-walk');
+    btnStartWalk?.addEventListener('click', () => {
+      if (isStaffMode || isBousaiMode || !walkController) return;
+      closeSpotSheet();
+      setToolsDrawerOpen(false);
+      setSolarPopoverOpen(false);
+      campus.selectRoom(null, false);
+      walkController.enter();
+    });
+
+    // Ensure walk mode automatically exits on mode switch navigation
+    document.querySelectorAll('.mode-switch-link').forEach((link) => {
+      link.addEventListener('click', () => {
+        if (walkController && walkController.isActive()) {
+          walkController.exit({ skipCameraRestore: true });
+        }
+      });
+    });
+
     try {
       const res = await fetch('./data/spots.json');
       if (res.ok) {

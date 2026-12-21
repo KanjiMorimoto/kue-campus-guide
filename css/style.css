@@ -2799,3 +2799,443 @@ body.theme-evening .wm-day-btn.is-center {
   .weather-matrix td.wm-meta-cell { font-size: 9px; }
   .wm-day-btn { width: 22px; height: 22px; font-size: 11.5px; }
 }
+
+/* ============================================================================
+   Cinematic New Uniform Walk Mode (PR Mode Only — Zero backdrop-filter)
+   ============================================================================ */
+.walk-launch-btn {
+  position: fixed;
+  top: 68px;
+  right: 16px;
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--text-primary);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.2s ease, opacity 0.32s ease, background 0.22s ease, box-shadow 0.22s ease;
+}
+
+.walk-launch-btn:hover {
+  transform: translateY(-1px);
+  background: var(--glass-bg-strong);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
+}
+
+.walk-launch-btn:active {
+  transform: translateY(0);
+}
+
+.walk-launch-icon {
+  font-size: 13.5px;
+  line-height: 1;
+}
+
+/* Strictly hide walk launcher in Staff Mode & Bousai Mode */
+body.mode-staff .walk-launch-btn,
+body.mode-bousai .walk-launch-btn,
+body.mode-staff #walk-hud,
+body.mode-bousai #walk-hud,
+body.mode-staff #walk-signs-layer,
+body.mode-bousai #walk-signs-layer {
+  display: none !important;
+}
+
+/* Smooth fade transition on normal aerial UI when entering/exiting Walk Mode */
+.brand-plaque,
+.top-right-controls,
+.bottom-dock,
+#labels-layer,
+#pins-layer {
+  transition: opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1), transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.walk-active .brand-plaque,
+body.walk-active .top-right-controls,
+body.walk-active .walk-launch-btn,
+body.walk-active .bottom-dock,
+body.walk-active #labels-layer,
+body.walk-active #pins-layer,
+body.walk-active #spot-sheet,
+body.walk-active #tools-drawer,
+body.walk-active #info-card,
+body.walk-active #measure-panel {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  visibility: hidden;
+}
+
+/* Top-Right Ultra-Minimal 3-Icon Cinematic HUD */
+.walk-hud {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  z-index: 42;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transition: opacity 0.4s ease;
+}
+
+body.walk-active .walk-hud {
+  opacity: 1;
+  pointer-events: auto;
+  visibility: visible;
+}
+
+body.walk-active .walk-hud.is-dimmed {
+  opacity: 0.35;
+}
+
+body.walk-active .walk-hud.is-dimmed:hover {
+  opacity: 0.96;
+}
+
+.walk-hud-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.walk-circle-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: rgba(17, 24, 39, 0.56);
+  color: #f8fafc;
+  font-size: 14.5px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+  transition: background 0.18s ease, transform 0.16s ease, border-color 0.18s ease;
+}
+
+.walk-circle-btn:hover {
+  background: rgba(17, 24, 39, 0.78);
+  border-color: rgba(255, 255, 255, 0.55);
+  transform: scale(1.05);
+}
+
+.walk-circle-btn.is-fps,
+.walk-circle-btn.is-active {
+  background: rgba(29, 78, 216, 0.84);
+  border-color: rgba(191, 219, 254, 0.65);
+}
+
+.walk-circle-exit {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* Compact Translucent Popover under 👔 Button */
+.walk-popover {
+  width: 244px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.36);
+  color: #f1f5f9;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  opacity: 0;
+  transform: translateY(-6px) scale(0.97);
+  pointer-events: none;
+  visibility: hidden;
+  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease;
+}
+
+.walk-popover.is-open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+  visibility: visible;
+}
+
+.walk-pop-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.walk-pop-time-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.walk-pop-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+}
+
+.walk-time-clock {
+  font-size: 11px;
+  font-weight: 700;
+  color: #e2e8f0;
+  font-variant-numeric: tabular-nums;
+}
+
+.walk-pop-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5px;
+}
+
+.walk-pop-row-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.walk-chip {
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.walk-chip:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.walk-chip.active {
+  background: rgba(59, 130, 246, 0.85);
+  border-color: rgba(147, 197, 253, 0.65);
+  color: #ffffff;
+}
+
+.walk-time-range {
+  width: 100%;
+  height: 4px;
+  margin-top: 2px;
+  accent-color: #60a5fa;
+  cursor: pointer;
+}
+
+/* Proximity Corridor Room Signs Layer (Architectural Projecting Corridor Plates) */
+.walk-signs-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 36;
+  pointer-events: none;
+  overflow: hidden;
+  display: none;
+}
+
+body.walk-active .walk-signs-layer {
+  display: block;
+}
+
+.walk-room-sign {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.walk-sign-plate {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.26);
+  white-space: nowrap;
+}
+
+.walk-sign-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.walk-sign-name {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #f8fafc;
+}
+
+.walk-sign-sub {
+  font-size: 10px;
+  font-weight: 500;
+  color: #cbd5e1;
+  padding-left: 5px;
+  border-left: 1px solid rgba(255, 255, 255, 0.20);
+}
+
+.walk-sign-stem {
+  width: 1px;
+  height: 16px;
+  background: linear-gradient(to bottom, rgba(248, 250, 252, 0.72), rgba(248, 250, 252, 0.08));
+}
+
+/* Subtle Floor / Wing Transfer Pill (appears only when near stairs/passages) */
+.walk-portal-pill {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  z-index: 40;
+  transform: translateX(-50%) translateY(8px);
+  padding: 7px 15px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  background: rgba(15, 23, 42, 0.76);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s ease, background 0.16s ease;
+}
+
+body.walk-active .walk-portal-pill.is-visible {
+  opacity: 0.94;
+  transform: translateX(-50%) translateY(0);
+  pointer-events: auto;
+  visibility: visible;
+}
+
+.walk-portal-pill:hover {
+  background: rgba(29, 78, 216, 0.88);
+}
+
+/* Disappearing Touch Floating Joystick Ring (Left Half Only) */
+.walk-touch-ring {
+  position: fixed;
+  width: 92px;
+  height: 92px;
+  margin-left: -46px;
+  margin-top: -46px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.36);
+  background: rgba(15, 23, 42, 0.14);
+  z-index: 38;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.walk-touch-ring.is-visible {
+  opacity: 1;
+}
+
+.walk-touch-knob {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.34);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  will-change: transform;
+}
+
+/* One-Time Subtle 2.5s Bottom Hint */
+.walk-hint {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 39;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  background: rgba(15, 23, 42, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: rgba(248, 250, 252, 0.90);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+
+.walk-hint.is-visible {
+  opacity: 1;
+}
+
+@media (max-width: 768px) {
+  .walk-launch-btn {
+    top: 62px;
+    right: 10px;
+    height: 33px;
+    padding: 0 11px;
+    font-size: 11.5px;
+  }
+
+  .walk-hud {
+    top: 10px;
+    right: 10px;
+  }
+
+  .walk-circle-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 13.5px;
+  }
+
+  .walk-popover {
+    width: 226px;
+    padding: 10px;
+  }
+
+  .walk-sign-plate {
+    padding: 4px 8px;
+  }
+
+  .walk-sign-name {
+    font-size: 11px;
+  }
+
+  .walk-sign-sub {
+    display: none;
+  }
+
+  .walk-hint {
+    font-size: 10.5px;
+    padding: 5px 11px;
+    max-width: calc(100vw - 24px);
+    white-space: normal;
+    text-align: center;
+  }
+}
+

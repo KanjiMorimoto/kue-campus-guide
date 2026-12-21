@@ -55,6 +55,12 @@
     </button>
   </div>
 
+  <!-- PR Mode Only: Refined Pill Launcher for Cinematic New Uniform Walk -->
+  <button id="btn-start-walk" class="walk-launch-btn glass" type="button" title="2027年春の新制服で校舎の廊下を歩く（TPS/FPS切替）">
+    <span class="walk-launch-icon" aria-hidden="true">🚶</span>
+    <span>新制服で歩く</span>
+  </button>
+
   <!-- Floating Distance Measurement Bar (shown only when Measurement Mode is active) -->
   <section id="measure-panel" class="measure-panel glass" aria-live="polite">
     <div class="measure-top">
@@ -579,6 +585,69 @@
       </div>
     </div>
   </aside>
+
+  <!-- Cinematic New Uniform Walk Mode Overlays (PR Mode Only; visible solely during walk-active) -->
+  <div id="walk-signs-layer" class="walk-signs-layer" aria-hidden="true"></div>
+
+  <div id="walk-hud" class="walk-hud" aria-hidden="true">
+    <div class="walk-hud-bar" role="toolbar" aria-label="新制服ウォーク操作">
+      <button id="walk-btn-view" class="walk-circle-btn" type="button" title="生徒目線（FPS）に切替" aria-label="TPS/FPS視点切替">
+        <span aria-hidden="true">👁️</span>
+      </button>
+      <button id="walk-btn-config" class="walk-circle-btn" type="button" aria-expanded="false" aria-controls="walk-popover" title="制服・階数・時間帯を変更" aria-label="制服・階数・時間帯設定">
+        <span aria-hidden="true">👔</span>
+      </button>
+      <button id="walk-btn-exit" class="walk-circle-btn walk-circle-exit" type="button" title="鳥瞰ビューへ戻る (Esc)" aria-label="ウォークを終了">
+        <span aria-hidden="true">✕</span>
+      </button>
+    </div>
+
+    <div id="walk-popover" class="walk-popover" role="dialog" aria-label="新制服・フロア・時間帯設定" aria-hidden="true">
+      <div class="walk-pop-section">
+        <span class="walk-pop-label">NEW 京教スタイル</span>
+        <div class="walk-pop-row">
+          <button class="walk-chip active" type="button" data-walk-bottoms="slacks">スラックス</button>
+          <button class="walk-chip" type="button" data-walk-bottoms="skirt">スカート</button>
+        </div>
+        <div class="walk-pop-row">
+          <button class="walk-chip active" type="button" data-walk-season="winter">冬服（ブレザー）</button>
+          <button class="walk-chip" type="button" data-walk-season="summer">夏服</button>
+        </div>
+      </div>
+
+      <div class="walk-pop-section">
+        <span class="walk-pop-label">階数ジャンプ</span>
+        <div class="walk-pop-row walk-pop-row-3">
+          <button class="walk-chip" type="button" data-walk-floor="2">2F</button>
+          <button class="walk-chip active" type="button" data-walk-floor="3">3F</button>
+          <button class="walk-chip" type="button" data-walk-floor="4">4F</button>
+        </div>
+      </div>
+
+      <div class="walk-pop-section">
+        <div class="walk-pop-time-head">
+          <span class="walk-pop-label">時間帯</span>
+          <span id="walk-time-clock" class="walk-time-clock">11:00</span>
+        </div>
+        <div class="walk-pop-row walk-pop-row-3">
+          <button class="walk-chip active" type="button" data-walk-phase="morning">朝〜昼</button>
+          <button class="walk-chip" type="button" data-walk-phase="afterschool">放課後</button>
+          <button class="walk-chip" type="button" data-walk-phase="evening">夕方</button>
+        </div>
+        <input id="walk-time-slider" class="walk-time-range" type="range" min="300" max="1230" value="660" step="1" aria-label="ウォーク中の時刻スライダー" />
+      </div>
+    </div>
+  </div>
+
+  <button id="walk-portal-pill" class="walk-portal-pill" type="button" aria-live="polite"></button>
+
+  <div id="walk-touch-ring" class="walk-touch-ring" aria-hidden="true">
+    <div id="walk-touch-knob" class="walk-touch-knob"></div>
+  </div>
+
+  <div id="walk-hint" class="walk-hint" aria-live="polite">
+    ドラッグで見回し ／ WASDまたは左画面タッチで歩く
+  </div>
 
   <script type="module" src="./js/app.js"></script>
 </body>

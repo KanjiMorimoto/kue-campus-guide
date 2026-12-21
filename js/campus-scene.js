@@ -3151,8 +3151,10 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       addBox(roofLayers[2], wW - 2.8, 0.01, wL, wCx, wy + 0.505, wCz, centerMat, false, true);
 
       // Lightweight vertical-picket silver/off-white metal railings along both West & East edges
+      // Trimmed by CORRIDOR_DEPTH at North & South ends so 本館 3F & 特別教室棟 3F open corridors connect seamlessly
       const railH = 1.18;
-      const roofRailTex = createRailingTexture(Math.max(4, Math.round(wL / 2.2)));
+      const railSpanL = Math.max(4.0, wL - CORRIDOR_DEPTH * 2);
+      const roofRailTex = createRailingTexture(Math.max(4, Math.round(railSpanL / 2.2)));
       const roofRailMat = new THREE.MeshStandardMaterial({
         map: roofRailTex,
         alphaTest: 0.45,
@@ -3162,12 +3164,12 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       });
       const roofRailBarMat = new THREE.MeshStandardMaterial({ color: 0xdce2e8, roughness: 0.38, metalness: 0.32 });
       [wx1 - 0.28, wx2 + 0.28].forEach((rx) => {
-        const railPlane = new THREE.Mesh(new THREE.PlaneGeometry(wL, railH), roofRailMat);
+        const railPlane = new THREE.Mesh(new THREE.PlaneGeometry(railSpanL, railH), roofRailMat);
         railPlane.rotation.y = Math.PI / 2;
         railPlane.position.set(rx, wy + 0.48 + railH * 0.5, wCz);
         railPlane.castShadow = true;
         roofLayers[2].add(railPlane);
-        addBox(roofLayers[2], 0.11, 0.09, wL, rx, wy + 0.48 + railH, wCz, roofRailBarMat, false, false);
+        addBox(roofLayers[2], 0.11, 0.09, railSpanL, rx, wy + 0.48 + railH, wCz, roofRailBarMat, false, false);
       });
       addBox(roofLayers[2], wW - 0.8, 0.32, 0.40, wCx, wy + 2.50, wz1 + 0.2, parapetMat);
       addBox(roofLayers[2], wW - 0.8, 0.32, 0.40, wCx, wy + 2.50, wz2 - 0.2, parapetMat);
@@ -3207,14 +3209,17 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       addBox(roofLayers[1], wW - 0.36, 0.03, wL, wCx, by + 0.215, wCz, walkMat, false, true);
       addBox(roofLayers[1], wW - 1.4, 0.01, wL, wCx, by + 0.235, wCz, centerMat, false, true);
 
+      const wRailSpanL = Math.max(4.0, wL - CORRIDOR_DEPTH * 2);
       [wx1 + 0.14, wx2 - 0.14].forEach((rx) => {
-        addBox(roofLayers[1], 0.11, 0.10, wL, rx, by + 1.29, wCz, picketMat);
-        addBox(roofLayers[1], 0.09, 0.08, wL, rx, by + 0.34, wCz, picketMat);
-        for (let rz = wz1 + 0.35; rz <= wz2 - 0.3; rz += 0.75) {
+        addBox(roofLayers[1], 0.11, 0.10, wRailSpanL, rx, by + 1.29, wCz, picketMat);
+        addBox(roofLayers[1], 0.09, 0.08, wRailSpanL, rx, by + 0.34, wCz, picketMat);
+        for (let rz = wz1 + CORRIDOR_DEPTH + 0.35; rz <= wz2 - CORRIDOR_DEPTH - 0.3; rz += 0.75) {
           addBox(roofLayers[1], 0.07, 0.90, 0.07, rx, by + 0.81, rz, picketMat, false, false);
         }
         colZs.forEach((cz) => {
-          addBox(roofLayers[1], 0.12, 1.14, 0.12, rx, by + 0.77, cz, postMat);
+          if (cz >= wz1 + CORRIDOR_DEPTH && cz <= wz2 - CORRIDOR_DEPTH) {
+            addBox(roofLayers[1], 0.12, 1.14, 0.12, rx, by + 0.77, cz, postMat);
+          }
         });
       });
 
@@ -5275,25 +5280,70 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         }
       }
 
-      if (camAnim) {
-        const t = Math.min(1, (now - camAnim.startTime) / camAnim.duration);
-        const ease = 1 - Math.pow(1 - t, 3);
-        controls.target.lerpVectors(camAnim.fromTarget, camAnim.toTarget, ease);
-        camera.position.lerpVectors(camAnim.fromCam, camAnim.toCam, ease);
-        if (t >= 1) camAnim = null;
+      if (externalCameraActive) {
+        if (typeof walkFrameCallback === 'function') {
+          walkFrameCallback(dt, now);
+        }
+      } else {
+        if (camAnim) {
+          const t = Math.min(1, (now - camAnim.startTime) / camAnim.duration);
+          const ease = 1 - Math.pow(1 - t, 3);
+          controls.target.lerpVectors(camAnim.fromTarget, camAnim.toTarget, ease);
+          camera.position.lerpVectors(camAnim.fromCam, camAnim.toCam, ease);
+          if (t >= 1) camAnim = null;
+        }
+        controls.update();
       }
-
-      controls.update();
 
       if (highlightGroup.visible) {
         highlightBoxMat.opacity = 0.22 + 0.16 * Math.sin(now * 0.006);
       }
 
       renderer.render(scene, camera);
-      updateLabelsProjection();
+      if (!externalCameraActive) {
+        updateLabelsProjection();
+      }
     }
 
     let stopRoutePlaybackHook = null;
+    let externalCameraActive = false;
+    let walkFrameCallback = null;
+
+    function setExternalCameraControl(active) {
+      const next = !!active;
+      if (externalCameraActive === next) return;
+      externalCameraActive = next;
+      if (next) {
+        camAnim = null;
+        controls.enabled = false;
+        camera.near = 0.12;
+        camera.fov = 56;
+        camera.updateProjectionMatrix();
+        // Tighten directional shadow frustum over campus buildings for crisp avatar & corridor shadows
+        sunLight.target.position.set(0, 4, 0);
+        const wd = 72;
+        sunLight.shadow.camera.left = -wd;
+        sunLight.shadow.camera.right = wd;
+        sunLight.shadow.camera.top = wd;
+        sunLight.shadow.camera.bottom = -wd;
+        sunLight.shadow.camera.updateProjectionMatrix();
+        applyTimeLighting(currentTimeMin);
+      } else {
+        controls.enabled = true;
+        camera.near = 1.0;
+        camera.fov = 42;
+        camera.updateProjectionMatrix();
+        // Restore campus-wide shadow frustum (including athletic grounds)
+        sunLight.target.position.set(-58, 0, -10);
+        const ad = 175;
+        sunLight.shadow.camera.left = -ad;
+        sunLight.shadow.camera.right = ad;
+        sunLight.shadow.camera.top = ad;
+        sunLight.shadow.camera.bottom = -ad;
+        sunLight.shadow.camera.updateProjectionMatrix();
+        applyTimeLighting(currentTimeMin);
+      }
+    }
 
     // Initial state (11:00 bright daytime)
     applyTimeLighting(660);
@@ -5371,6 +5421,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         domElement: renderer.domElement,
         markShadowDirty
       }),
+      setExternalCameraControl,
+      setWalkFrameCallback: (fn) => { walkFrameCallback = typeof fn === 'function' ? fn : null; },
       // Route navigation bindings
       computeShortestRoute,
       startRoute: (startId, endId, useEv) => {
