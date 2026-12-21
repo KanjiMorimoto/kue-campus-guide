@@ -30,8 +30,11 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
 
     // Neutral sunlit base colors extracted from 7 Immersive View references (no pure #FFFFFF, no baked shadows)
     const COLORS = {
-      mainWall: 0xd8c2a6,       // 本館 外壁（日向の明るい砂色〜淡いベージュ）
-      mainAccent: 0x7a6a62,     // 本館 階段室縦帯（落ち着いたブラウン系グレー）
+      mainWall: 0xcc9f6c,       // 本館 外壁（実写準拠の温かみのあるオーカー／キャメルベージュ）
+      mainWallShade: 0xba8d5a,  // 本館 柱・梁・耐震ブレース（立体陰影が映えるオーカー）
+      mainAccent: 0x3b3330,     // 本館 濃い焦げ茶色タイル壁①②（ダークブラウン）
+      mainRoofEave: 0x9a958e,   // 本館 4F コンクリート色フラット屋根庇
+      mainCanopyDark: 0x34383e, // 本館 右端1F上 濃グレー小庇
       specialWall: 0xe3e0d8,    // 特別教室棟 外壁（落ち着いたオフホワイト〜ライトグレー）
       specialTrim: 0xc8c2b4,    // 特別教室棟 縁・庇
       corridorWall: 0xd6a870,   // 外廊下奥の教室外壁（実物写真準拠の温かみのあるオーカー・ベージュ）
@@ -1726,7 +1729,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     // Helper: create textured shell wall box (with window texture on N/S or E/W faces)
     const windowEmissiveMats = [];
 
-    function addShellBlock(floor, x1, x2, z1, z2, colorHex, winTex, winAxis = 'z') {
+    function addShellBlock(floor, x1, x2, z1, z2, colorHex, winTex, winAxis = 'z', opts = {}) {
       const w = x2 - x1;
       const d = z2 - z1;
       const cx = (x1 + x2) / 2;
@@ -1751,9 +1754,11 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         }
         const winMat = new THREE.MeshStandardMaterial(winMatOpts);
         if (winMatOpts.emissiveMap) windowEmissiveMats.push(winMat);
-        mats = winAxis === 'z'
-          ? [solidMat, solidMat, solidMat, solidMat, winMat, winMat]
-          : [winMat, winMat, solidMat, solidMat, solidMat, solidMat];
+        if (winAxis === 'z') {
+          mats = [solidMat, solidMat, solidMat, solidMat, opts.skipSouthWin ? solidMat : winMat, winMat];
+        } else {
+          mats = [winMat, winMat, solidMat, solidMat, solidMat, solidMat];
+        }
       } else {
         mats = solidMat;
       }
@@ -1764,13 +1769,15 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       mesh.receiveShadow = true;
       floorLayers[floor].shell.add(mesh);
 
-      // Thin white-gray horizontal floor slab trim band (kept slightly below top face to avoid coplanar z-fighting)
-      const ledge = new THREE.Mesh(
-        new THREE.BoxGeometry(w + 0.24, 0.20, d + 0.24),
-        new THREE.MeshStandardMaterial({ color: 0xdfe4e8, roughness: 0.8 })
-      );
-      ledge.position.set(cx, (floor - 1) * FLOOR_H + FLOOR_H - 0.14, cz);
-      floorLayers[floor].shell.add(ledge);
+      // Thin white-gray horizontal floor slab trim band (skipped when custom facade beams are rendered)
+      if (!opts.skipLedge) {
+        const ledge = new THREE.Mesh(
+          new THREE.BoxGeometry(w + 0.24, 0.20, d + 0.24),
+          new THREE.MeshStandardMaterial({ color: 0xdfe4e8, roughness: 0.8 })
+        );
+        ledge.position.set(cx, (floor - 1) * FLOOR_H + FLOOR_H - 0.14, cz);
+        floorLayers[floor].shell.add(ledge);
+      }
       return mesh;
     }
 
@@ -1807,8 +1814,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       const mx1 = fx(x1), mx2 = fx(x2), mz1 = fz(z1), mz2 = fz(z2);
       return addBox(parent, mx2 - mx1, y2 - y1, mz2 - mz1, (mx1 + mx2) / 2, (y1 + y2) / 2, (mz1 + mz2) / 2, mat, cast, receive);
     }
-    function addShellM(f, fx, fz, x1, x2, z1, z2, col, winTex, axis = 'z') {
-      addShellBlock(f, fx(x1), fx(x2), fz(z1), fz(z2), col, winTex, axis);
+    function addShellM(f, fx, fz, x1, x2, z1, z2, col, winTex, axis = 'z', opts = {}) {
+      addShellBlock(f, fx(x1), fx(x2), fz(z1), fz(z2), col, winTex, axis, opts);
     }
     function addSlabM(f, fx, fz, x1, x2, z1, z2, col) {
       addFloorSlabAndRim(f, fx(x1), fx(x2), fz(z1), fz(z2), col);
@@ -1922,23 +1929,422 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     }
 
     // 1) 本館 (Main Building: 4F 74.0m x 11.0m, X:-46.5..27.5, Z:14.5..25.5; 1F-only west wing to -56.2 with 2F rooftop terrace)
-    const purpleMat = new THREE.MeshStandardMaterial({ color: COLORS.mainAccent, roughness: 0.65 });
+    // South-East Front Facade (Z = 25.5) rebuilt to match real photograph in 7 exact sections (West -46.5 -> East +27.5):
+    //   Sec 1 (-46.5..-31.5, 4 bays, ochre + 1F flat-canopy entrance)
+    //   Sec 2 (-31.5..-26.3, 1 bay, protruding +1.05m vertical stairwell block + stepped roof eave)
+    //   Sec 3 (-26.3..-18.3, 2 bays, ochre, no braces + 1F gray utility enclosure)
+    //   Sec 4 (-18.3..-12.3, 1 wide bay, dark-brown ceramic tile #3b3330 + horizontal white-sash windows)
+    //   Sec 5 (-12.3..+6.9,  4 bays, ochre + 12 instanced 3D V-shaped seismic braces on 1F-3F, none on 4F)
+    //   Sec 6 (+6.9..+13.7,  1 wide bay, dark-brown ceramic tile #3b3330 + horizontal white-sash windows)
+    //   Sec 7 (+13.7..+27.5, 2 wide bays, ochre + wide 4-pane windows + 1F/2F dark horizontal canopy)
     const mainOuterColXs = [-33.2, -5.5]; // Two prominent full-height structural columns on outer corridor edge (photos 2 & 3)
     const mainOuterColZ = MZ(10) - CORRIDOR_DEPTH - 0.14;
+    const mainFrontZ = MZ(19); // +25.5
+
+    // Procedural dark-brown ceramic brick-tile texture (#3b3330) for Sections 4 & 6
+    function createMainDarkTileMat() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#292220';
+      ctx.fillRect(0, 0, 256, 256);
+      const rows = 16, cols = 6;
+      const rw = 256 / cols, rh = 256 / rows;
+      const shades = ['#3b3330', '#362e2b', '#413834', '#39312e', '#463c38'];
+      for (let r = 0; r < rows; r++) {
+        const xOff = (r % 2) * (rw * 0.5);
+        for (let k = -1; k <= cols; k++) {
+          const shade = shades[(r * 7 + k * 5 + 11) % shades.length];
+          ctx.fillStyle = shade;
+          ctx.fillRect(k * rw + xOff + 1.5, r * rh + 1.5, rw - 3, rh - 3);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(1.6, 1.0);
+      return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.60, metalness: 0.10 });
+    }
+
+    // Crisp sky-reflecting blue-gray glass + white aluminum multi-pane sliding sash texture (with evening emissive map)
+    function createMainFrontWindowMat(panes = 3, withCenterDoor = false) {
+      const cw = 256, ch = 128;
+      const c = document.createElement('canvas');
+      c.width = cw;
+      c.height = ch;
+      const ctx = c.getContext('2d');
+
+      const ec = document.createElement('canvas');
+      ec.width = cw;
+      ec.height = ch;
+      const ectx = ec.getContext('2d');
+      ectx.fillStyle = '#000000';
+      ectx.fillRect(0, 0, cw, ch);
+
+      // Outer white aluminum frame border
+      ctx.fillStyle = '#eef2f6';
+      ctx.fillRect(0, 0, cw, ch);
+
+      const pad = 7;
+      const gx = pad, gy = pad, gw = cw - pad * 2, gh = ch - pad * 2;
+
+      // Reflective blue-gray glass gradient with subtle sky sheen & interior curtain suggestion
+      const grad = ctx.createLinearGradient(0, gy, 0, gy + gh);
+      grad.addColorStop(0.0, '#5a7691');
+      grad.addColorStop(0.45, '#86a2b8');
+      grad.addColorStop(0.75, '#72899d');
+      grad.addColorStop(1.0, '#4d6173');
+      ctx.fillStyle = grad;
+      ctx.fillRect(gx, gy, gw, gh);
+
+      // Subtle diagonal sky reflection + pale interior curtain tone on lower half
+      ctx.fillStyle = 'rgba(225, 238, 250, 0.18)';
+      ctx.beginPath();
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(gx + gw * 0.42, gy);
+      ctx.lineTo(gx + gw * 0.18, gy + gh);
+      ctx.lineTo(gx, gy + gh);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(210, 206, 194, 0.24)';
+      ctx.fillRect(gx, gy + gh * 0.44, gw, gh * 0.56);
+
+      // Evening warm interior glow map (matches glass interior)
+      ectx.fillStyle = '#ffcf78';
+      ectx.fillRect(gx + 2, gy + 2, gw - 4, gh - 4);
+
+      // Optional recessed light-gray center service door panel (Sec 6 1F per photo)
+      if (withCenterDoor) {
+        const dw = gw * 0.24;
+        const dx = gx + (gw - dw) * 0.5;
+        ctx.fillStyle = '#b7ada8';
+        ctx.fillRect(dx, gy, dw, gh);
+        ctx.strokeStyle = '#eceff3';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(dx, gy, dw, gh);
+        ectx.fillStyle = '#000000';
+        ectx.fillRect(dx, gy, dw, gh);
+      }
+
+      // Crisp white horizontal transom bar (top ~33%) + vertical sliding mullions
+      const transomY = Math.round(gy + gh * 0.34);
+      ctx.fillStyle = '#e7edf3';
+      ctx.fillRect(gx, transomY - 3, gw, 6);
+      ectx.fillStyle = '#000000';
+      ectx.fillRect(gx, transomY - 3, gw, 6);
+
+      for (let i = 1; i < panes; i++) {
+        const mx = Math.round(gx + (gw * i) / panes);
+        ctx.fillStyle = '#e7edf3';
+        ctx.fillRect(mx - 2.5, gy, 5, gh);
+        ectx.fillStyle = '#000000';
+        ectx.fillRect(mx - 2.5, gy, 5, gh);
+      }
+
+      // Subtle inner sash shadow line for crisp recessed depth
+      ctx.strokeStyle = 'rgba(30, 41, 59, 0.38)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(gx + 1.5, gy + 1.5, gw - 3, gh - 3);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const emTex = new THREE.CanvasTexture(ec);
+      emTex.colorSpace = THREE.SRGBColorSpace;
+
+      const mat = new THREE.MeshStandardMaterial({
+        map: tex,
+        roughness: 0.26,
+        metalness: 0.16,
+        emissive: 0xffffff,
+        emissiveMap: emTex,
+        emissiveIntensity: 0.0
+      });
+      windowEmissiveMats.push(mat);
+      return mat;
+    }
+
+    const mainOchreMat = new THREE.MeshStandardMaterial({ color: COLORS.mainWall, roughness: 0.76 });
+    const mainFrameMat = new THREE.MeshStandardMaterial({ color: COLORS.mainWallShade, roughness: 0.72 });
+    const mainBraceMat = new THREE.MeshStandardMaterial({ color: 0xc99c68, roughness: 0.66, metalness: 0.08 });
+    const mainDarkTileMat = createMainDarkTileMat();
+    const mainRoofEaveMat = new THREE.MeshStandardMaterial({ color: COLORS.mainRoofEave, roughness: 0.82 });
+    const mainRoofSoffitMat = new THREE.MeshStandardMaterial({ color: 0x7e7972, roughness: 0.88 });
+    const mainCanopyDarkMat = new THREE.MeshStandardMaterial({ color: COLORS.mainCanopyDark, roughness: 0.50, metalness: 0.25 });
+    const mainPorchCanopyMat = new THREE.MeshStandardMaterial({ color: 0xc5a888, roughness: 0.78 });
+    const mainUtilGrayMat = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.68, metalness: 0.15 });
+    const mainUtilDarkMat = new THREE.MeshStandardMaterial({ color: 0x56606b, roughness: 0.72 });
+    const mainPipeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xe6eaef, roughness: 0.5 });
+
+    const mainWin2Mat = createMainFrontWindowMat(2, false);
+    const mainWin3Mat = createMainFrontWindowMat(3, false);
+    const mainWin4Mat = createMainFrontWindowMat(4, false);
+    const mainWin3DoorMat = createMainFrontWindowMat(3, true);
+    const mainEntryGlassMat = new THREE.MeshStandardMaterial({ color: 0x455a6e, roughness: 0.22, metalness: 0.25 });
+    const mainEntryFrameMat = new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.45, metalness: 0.35 });
+
+    const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const unitPlaneGeo = new THREE.PlaneGeometry(1, 1);
+    const instMat4 = new THREE.Matrix4();
+    const instPos = new THREE.Vector3();
+    const instQuat = new THREE.Quaternion();
+    const instScale = new THREE.Vector3();
+    const zAxis = new THREE.Vector3(0, 0, 1);
+
+    function addInstancedBoxes(parent, mat, transforms, cast = true, receive = true) {
+      if (transforms.length === 0) return null;
+      const im = new THREE.InstancedMesh(unitBoxGeo, mat, transforms.length);
+      im.castShadow = cast;
+      im.receiveShadow = receive;
+      for (let i = 0; i < transforms.length; i++) {
+        const t = transforms[i];
+        instPos.set(t.x, t.y, t.z);
+        instQuat.setFromAxisAngle(zAxis, t.rz || 0);
+        instScale.set(t.w, t.h, t.d);
+        instMat4.compose(instPos, instQuat, instScale);
+        im.setMatrixAt(i, instMat4);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      parent.add(im);
+      return im;
+    }
+
+    function addMainFrontWin(parent, cx, cy, z, w, h, mat) {
+      const m = new THREE.Mesh(unitPlaneGeo, mat);
+      m.scale.set(w, h, 1);
+      m.position.set(cx, cy, z);
+      m.receiveShadow = true;
+      parent.add(m);
+      return m;
+    }
+
+    // 7-Section X boundaries across Main Building South Facade (-46.5 .. +27.5, exact 74.0m)
+    const SEC = {
+      leftX1: -46.5, leftX2: -31.5,     // Sec 1: 4 bays (15.0m) + 1F entrance canopy
+      stairX1: -31.5, stairX2: -26.3,   // Sec 2: 1 protruding vertical block (5.2m, +1.05m forward)
+      midLX1: -26.3, midLX2: -18.3,     // Sec 3: 2 bays (8.0m, no braces)
+      tile1X1: -18.3, tile1X2: -12.3,   // Sec 4: Dark brown tile #1 (6.0m)
+      braceX1: -12.3, braceX2: 6.9,     // Sec 5: 4 bays (19.2m) + 1F-3F V-shaped seismic braces
+      tile2X1: 6.9, tile2X2: 13.7,      // Sec 6: Dark brown tile #2 (6.8m)
+      rightX1: 13.7, rightX2: 27.5      // Sec 7: 2 wide bays (13.8m) + 1F dark horizontal canopy
+    };
 
     for (let f = 1; f <= 4; f++) {
       // Only 1F extends west to -32 (X=-56.2); 2F-4F align cleanly at -26 (X=-46.5) per photo 3
       const x1 = f === 1 ? -32 : -26;
       const x2 = 20;
-      addShellM(f, MX, MZ, x1, x2, 10, 19, COLORS.mainWall, mainWinTex, 'z');
+      addShellM(f, MX, MZ, x1, x2, 10, 19, COLORS.mainWall, mainWinTex, 'z', { skipSouthWin: true, skipLedge: true });
       addSlabM(f, MX, MZ, x1, x2, 10, 19, COLORS.mainWall);
 
-      const yMid = (f - 1) * FLOOR_H + FLOOR_H / 2;
-      [-17.2, -0.8, 13.6].forEach((px) => {
-        const mpx = MX(px);
-        addBox(floorLayers[f].shell, 4.4, FLOOR_H + 0.04, 0.42, mpx, yMid, MZ(19) + 0.12, purpleMat);
-        addBox(floorLayers[f].shell, 1.9, 1.9, 0.48, mpx, yMid + 0.1, MZ(19) + 0.15, new THREE.MeshStandardMaterial({ color: 0xb4cbe3, roughness: 0.3 }), false, false);
-      });
+      const shellGrp = floorLayers[f].shell;
+      const yBase = (f - 1) * FLOOR_H;
+      const yMid = yBase + FLOOR_H * 0.5;
+      const winY = yBase + 1.98;
+      const winH = 1.92;
+      const frameBoxes = [];
+      const braceBoxes = [];
+
+      // --- 1F West Wing South Windows (-56.2 .. -46.5) ---
+      if (f === 1) {
+        addMainFrontWin(shellGrp, -53.2, winY, mainFrontZ + 0.04, 3.2, 1.85, mainWin2Mat);
+        addMainFrontWin(shellGrp, -48.9, winY, mainFrontZ + 0.04, 3.2, 1.85, mainWin2Mat);
+        frameBoxes.push({ x: -51.35, y: yBase + FLOOR_H - 0.24, z: mainFrontZ + 0.14, w: 9.7, h: 0.44, d: 0.28 });
+      }
+
+      // --- SECTION 1: Left End Block (4 bays, -46.5..-31.5, ochre + 1F flat-canopy entrance) ---
+      {
+        const nBays = 4;
+        const bayW = (SEC.leftX2 - SEC.leftX1) / nBays; // 3.75m
+        for (let i = 0; i <= nBays; i++) {
+          const px = SEC.leftX1 + i * bayW;
+          frameBoxes.push({ x: px, y: yMid, z: mainFrontZ + 0.16, w: 0.48, h: FLOOR_H, d: 0.32 });
+        }
+        // Horizontal spandrel beam & sill band
+        frameBoxes.push({ x: (SEC.leftX1 + SEC.leftX2) * 0.5, y: yBase + FLOOR_H - 0.24, z: mainFrontZ + 0.14, w: SEC.leftX2 - SEC.leftX1, h: 0.46, d: 0.28 });
+        if (f > 1) {
+          frameBoxes.push({ x: (SEC.leftX1 + SEC.leftX2) * 0.5, y: yBase + 0.44, z: mainFrontZ + 0.10, w: SEC.leftX2 - SEC.leftX1, h: 0.88, d: 0.20 });
+        }
+        for (let b = 0; b < nBays; b++) {
+          const cx = SEC.leftX1 + (b + 0.5) * bayW;
+          if (f === 1 && (b === 0 || b === 1)) continue; // Occupied by 1F flat-canopy entrance porch
+          addMainFrontWin(shellGrp, cx, winY, mainFrontZ + 0.06, bayW - 0.72, winH, mainWin2Mat);
+        }
+        // 1F Flat-Canopy Entrance Porch relocated cleanly to Left End Block (bays 0-1: -45.8..-38.4)
+        if (f === 1) {
+          const ex1 = -45.7, ex2 = -38.3, eW = ex2 - ex1, eCx = (ex1 + ex2) * 0.5;
+          const canD = 2.45;
+          const canY = 3.16;
+          // Recessed dark glass sliding entry doors
+          addBox(shellGrp, eW - 0.6, 2.55, 0.24, eCx, 1.28, mainFrontZ + 0.06, mainEntryFrameMat, false, true);
+          addBox(shellGrp, eW - 1.1, 2.25, 0.28, eCx, 1.22, mainFrontZ + 0.08, mainEntryGlassMat, false, false);
+          // Flat projecting entrance canopy slab + front fascia
+          addBox(shellGrp, eW + 0.9, 0.34, canD, eCx, canY, mainFrontZ + canD * 0.5, mainPorchCanopyMat, true, true);
+          addBox(shellGrp, eW + 0.96, 0.12, canD + 0.06, eCx, canY + 0.14, mainFrontZ + canD * 0.5, mainRoofEaveMat, true, true);
+          // Slim front corner columns & low concrete entrance landing step
+          const postZ = mainFrontZ + canD - 0.28;
+          addBox(shellGrp, 0.26, canY, 0.26, ex1 + 0.1, canY * 0.5, postZ, mainPorchCanopyMat, true, true);
+          addBox(shellGrp, 0.26, canY, 0.26, ex2 - 0.1, canY * 0.5, postZ, mainPorchCanopyMat, true, true);
+          addBox(shellGrp, eW + 0.6, 0.14, canD + 0.2, eCx, 0.07, mainFrontZ + canD * 0.5, mainRoofEaveMat, false, true);
+        }
+      }
+
+      // --- SECTION 2: Protruding Vertical Stairwell Block (1 bay, -31.5..-26.3, +1.05m forward) ---
+      {
+        const sW = SEC.stairX2 - SEC.stairX1; // 5.2m
+        const sCx = (SEC.stairX1 + SEC.stairX2) * 0.5;
+        const projD = 1.05;
+        const sFrontZ = mainFrontZ + projD;
+        // Solid protruding vertical volume (castShadow + receiveShadow for crisp side-reveal shadow)
+        addBox(shellGrp, sW, FLOOR_H, projD + 0.10, sCx, yMid, mainFrontZ + projD * 0.5 - 0.05, mainOchreMat, true, true);
+        // Corner pilaster ribs & subtle floor shadow score line
+        frameBoxes.push({ x: SEC.stairX1 + 0.26, y: yMid, z: sFrontZ + 0.08, w: 0.52, h: FLOOR_H, d: 0.18 });
+        frameBoxes.push({ x: SEC.stairX2 - 0.26, y: yMid, z: sFrontZ + 0.08, w: 0.52, h: FLOOR_H, d: 0.18 });
+        frameBoxes.push({ x: sCx, y: yBase + FLOOR_H - 0.22, z: sFrontZ + 0.06, w: sW, h: 0.36, d: 0.14 });
+        // Centered vertical column of smaller white-sash windows (1 per floor)
+        addMainFrontWin(shellGrp, sCx, yBase + (f === 1 ? 1.85 : 2.02), sFrontZ + 0.06, 2.25, f === 1 ? 1.72 : 1.78, mainWin2Mat);
+      }
+
+      // --- SECTION 3: Mid-Left Block (2 bays, -26.3..-18.3, ochre, NO V-braces + 1F gray equipment enclosure) ---
+      {
+        const nBays = 2;
+        const bayW = (SEC.midLX2 - SEC.midLX1) / nBays; // 4.0m
+        for (let i = 0; i <= nBays; i++) {
+          const px = SEC.midLX1 + i * bayW;
+          frameBoxes.push({ x: px, y: yMid, z: mainFrontZ + 0.16, w: 0.48, h: FLOOR_H, d: 0.32 });
+        }
+        frameBoxes.push({ x: (SEC.midLX1 + SEC.midLX2) * 0.5, y: yBase + FLOOR_H - 0.24, z: mainFrontZ + 0.14, w: SEC.midLX2 - SEC.midLX1, h: 0.46, d: 0.28 });
+        frameBoxes.push({ x: (SEC.midLX1 + SEC.midLX2) * 0.5, y: yBase + 0.46, z: mainFrontZ + 0.10, w: SEC.midLX2 - SEC.midLX1, h: 0.90, d: 0.20 });
+        for (let b = 0; b < nBays; b++) {
+          const cx = SEC.midLX1 + (b + 0.5) * bayW;
+          addMainFrontWin(shellGrp, cx, winY, mainFrontZ + 0.06, bayW - 0.72, winH, mainWin2Mat);
+        }
+        // Subtle 1F gray outdoor equipment/cubicle louver enclosure in front of Sec 3-4 boundary (per photo)
+        if (f === 1) {
+          addBox(shellGrp, 4.4, 1.52, 1.25, -19.2, 0.76, mainFrontZ + 1.45, mainUtilGrayMat, true, true);
+          addBox(shellGrp, 4.52, 0.09, 1.34, -19.2, 1.56, mainFrontZ + 1.45, mainUtilDarkMat, false, true);
+        }
+      }
+
+      // --- SECTION 4: Dark Brown Ceramic Tile Wall #1 (-18.3..-12.3, #3b3330, 1 horizontal window/floor) ---
+      {
+        const tW = SEC.tile1X2 - SEC.tile1X1; // 6.0m
+        const tCx = (SEC.tile1X1 + SEC.tile1X2) * 0.5;
+        const tD = 0.24;
+        addBox(shellGrp, tW, FLOOR_H + 0.02, tD, tCx, yMid, mainFrontZ + tD * 0.5, mainDarkTileMat, true, true);
+        addMainFrontWin(shellGrp, tCx, yBase + (f === 1 ? 1.65 : 2.02), mainFrontZ + tD + 0.03, 3.85, 1.38, mainWin3Mat);
+      }
+
+      // --- SECTION 5: Center Block (4 bays, -12.3..+6.9, ochre + 12 Instanced 3D V-Shaped Seismic Braces on 1F-3F) ---
+      {
+        const nBays = 4;
+        const bayW = (SEC.braceX2 - SEC.braceX1) / nBays; // 4.8m
+        for (let i = 0; i <= nBays; i++) {
+          const px = SEC.braceX1 + i * bayW;
+          frameBoxes.push({ x: px, y: yMid, z: mainFrontZ + 0.19, w: 0.54, h: FLOOR_H, d: 0.38 });
+        }
+        // Proud horizontal spandrel beams & window sills
+        frameBoxes.push({ x: (SEC.braceX1 + SEC.braceX2) * 0.5, y: yBase + FLOOR_H - 0.26, z: mainFrontZ + 0.16, w: SEC.braceX2 - SEC.braceX1, h: 0.52, d: 0.32 });
+        frameBoxes.push({ x: (SEC.braceX1 + SEC.braceX2) * 0.5, y: yBase + 0.44, z: mainFrontZ + 0.12, w: SEC.braceX2 - SEC.braceX1, h: 0.88, d: 0.24 });
+
+        for (let b = 0; b < nBays; b++) {
+          const cx = SEC.braceX1 + (b + 0.5) * bayW;
+          addMainFrontWin(shellGrp, cx, winY, mainFrontZ + 0.06, bayW - 0.72, winH, mainWin3Mat);
+
+          // 3D V-Shaped Seismic Brace ONLY on 1F, 2F, 3F (4 cols × 3 floors = 12 braces; NO braces on 4F!)
+          if (f <= 3) {
+            const innerW = bayW - 0.64; // ~4.16m clear inside columns
+            const topY = yBase + FLOOR_H - 0.56;
+            const botY = yBase + 0.86;
+            const braceH = topY - botY; // ~2.18m
+            const halfW = innerW * 0.5 - 0.12;
+            const bz = mainFrontZ + 0.25;
+            const barT = 0.16;
+            const barD = 0.20;
+
+            // Outer steel collar frame hugging the bay perimeter
+            braceBoxes.push({ x: cx, y: topY, z: bz, w: innerW, h: barT, d: barD });
+            braceBoxes.push({ x: cx, y: botY, z: bz, w: innerW, h: barT, d: barD });
+            braceBoxes.push({ x: cx - innerW * 0.5 + barT * 0.5, y: (topY + botY) * 0.5, z: bz, w: barT, h: braceH, d: barD });
+            braceBoxes.push({ x: cx + innerW * 0.5 - barT * 0.5, y: (topY + botY) * 0.5, z: bz, w: barT, h: braceH, d: barD });
+
+            // Left & Right diagonal V-struts: top-left & top-right -> converging cleanly to bottom-center
+            const diagLen = Math.hypot(halfW, braceH - 0.10);
+            const angle = Math.atan2(braceH - 0.10, halfW);
+            const midY = (topY + botY) * 0.5;
+            braceBoxes.push({ x: cx - halfW * 0.5, y: midY, z: bz + 0.02, w: diagLen, h: 0.21, d: 0.22, rz: -angle });
+            braceBoxes.push({ x: cx + halfW * 0.5, y: midY, z: bz + 0.02, w: diagLen, h: 0.21, d: 0.22, rz: angle });
+
+            // Bottom-center steel gusset node joining the V-tip
+            braceBoxes.push({ x: cx, y: botY + 0.11, z: bz + 0.03, w: 0.44, h: 0.26, d: 0.24 });
+          }
+        }
+        // 2 small ground-level outdoor AC units beneath 1F bays 1-2 (per photo)
+        if (f === 1) {
+          addBox(shellGrp, 0.95, 0.78, 0.44, -9.4, 0.39, mainFrontZ + 0.48, mainPipeWhiteMat, true, true);
+          addBox(shellGrp, 0.95, 0.78, 0.44, -4.6, 0.39, mainFrontZ + 0.48, mainPipeWhiteMat, true, true);
+        }
+      }
+
+      // --- SECTION 6: Dark Brown Ceramic Tile Wall #2 (+6.9..+13.7, #3b3330, 1 horizontal window/floor) ---
+      {
+        const tW = SEC.tile2X2 - SEC.tile2X1; // 6.8m
+        const tCx = (SEC.tile2X1 + SEC.tile2X2) * 0.5;
+        const tD = 0.24;
+        addBox(shellGrp, tW, FLOOR_H + 0.02, tD, tCx, yMid, mainFrontZ + tD * 0.5, mainDarkTileMat, true, true);
+        addMainFrontWin(
+          shellGrp,
+          tCx,
+          yBase + (f === 1 ? 1.56 : 2.02),
+          mainFrontZ + tD + 0.03,
+          4.55,
+          f === 1 ? 1.48 : 1.38,
+          f === 1 ? mainWin3DoorMat : mainWin3Mat
+        );
+        // Slim vertical white rainwater downspout on left side of Tile Wall #2 (per photo)
+        addBox(shellGrp, 0.14, FLOOR_H, 0.14, SEC.tile2X1 + 0.48, yMid, mainFrontZ + tD + 0.08, mainPipeWhiteMat, false, false);
+      }
+
+      // --- SECTION 7: Right End Block (2 wide bays, +13.7..+27.5, ochre + 4-pane wide windows + 1F dark horizontal canopy) ---
+      {
+        const nBays = 2;
+        const bayW = (SEC.rightX2 - SEC.rightX1) / nBays; // 6.9m
+        for (let i = 0; i <= nBays; i++) {
+          const px = SEC.rightX1 + i * bayW - (i === nBays ? 0.28 : 0);
+          frameBoxes.push({ x: px, y: yMid, z: mainFrontZ + 0.19, w: 0.62, h: FLOOR_H, d: 0.38 });
+        }
+        frameBoxes.push({ x: (SEC.rightX1 + SEC.rightX2) * 0.5, y: yBase + FLOOR_H - 0.24, z: mainFrontZ + 0.15, w: SEC.rightX2 - SEC.rightX1, h: 0.48, d: 0.30 });
+        frameBoxes.push({ x: (SEC.rightX1 + SEC.rightX2) * 0.5, y: yBase + 0.44, z: mainFrontZ + 0.10, w: SEC.rightX2 - SEC.rightX1, h: 0.88, d: 0.20 });
+
+        for (let b = 0; b < nBays; b++) {
+          const cx = SEC.rightX1 + (b + 0.5) * bayW;
+          addMainFrontWin(
+            shellGrp,
+            cx,
+            f === 1 ? yBase + 1.52 : winY,
+            mainFrontZ + 0.06,
+            bayW - 1.15,
+            f === 1 ? 2.55 : 2.04,
+            mainWin4Mat
+          );
+        }
+
+        // 1F/2F Thin Dark Charcoal-Gray Horizontal Small Canopy (小庇) spanning both right-end bays
+        if (f === 1) {
+          const cW = SEC.rightX2 - SEC.rightX1 + 0.25;
+          const cCx = (SEC.rightX1 + SEC.rightX2) * 0.5 + 0.1;
+          const cD = 1.42;
+          addBox(shellGrp, cW, 0.16, cD, cCx, 3.16, mainFrontZ + cD * 0.5, mainCanopyDarkMat, true, true);
+          addBox(shellGrp, cW + 0.06, 0.07, 0.12, cCx, 3.10, mainFrontZ + cD, mainCanopyDarkMat, true, true);
+        }
+      }
+
+      // Emit batched InstancedMeshes for this floor (ultra-lightweight & automatically linked to floor cutaway + Bousai ghost mode)
+      addInstancedBoxes(shellGrp, mainFrameMat, frameBoxes, true, true);
+      if (braceBoxes.length > 0) {
+        addInstancedBoxes(shellGrp, mainBraceMat, braceBoxes, true, true);
+      }
 
       // Two full-height vertical concrete columns along the outer corridor front edge (linked to each floor group)
       mainOuterColXs.forEach((colX) => {
@@ -2005,11 +2411,6 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       }
     }
 
-    // 本館 1F South Entrance Porch (玄関)
-    addShellM(1, MX, MZ, -18.5, -13.5, 19, 21.4, COLORS.mainWall, null);
-    addBox(roofLayers[1], MX(-13.5) - MX(-18.5) + 0.8, 0.36, MZ(21.4) - MZ(19) + 0.6, MX(-16), FLOOR_H + 0.16, (MZ(19) + MZ(21.4)) / 2 + 0.1, new THREE.MeshStandardMaterial({ color: COLORS.roofEdge }));
-    addBox(floorLayers[1].shell, 4.8, 2.5, 0.28, MX(-16), 1.25, MZ(21.4) + 0.06, new THREE.MeshStandardMaterial({ color: 0x7da9cc, roughness: 0.25 }), false, false);
-
     // 本館 1F West Wing Flat Roof Terrace (2F level) with white vertical-picket safety railings (photo 3 far right)
     const roofMat = new THREE.MeshStandardMaterial({ color: COLORS.roofGray, roughness: 0.85 });
     const parapetMat = new THREE.MeshStandardMaterial({ color: COLORS.roofEdge, roughness: 0.8 });
@@ -2040,12 +2441,27 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       mkRail(wLen, wCx, wzSouth - 0.10, 0);
     }
 
-    // 本館 4F Main Roof + Bold Overhanging Open-Corridor Eave + West Roof Railing + Stepped Penthouse & Antenna + Elevated Solar Panel Racks
+    // 本館 4F Main Roof + Sharp Overhanging Concrete South/Side Eaves + Stepped Eave over Protruding Stairwell + Solar Panel Racks
     const mW4 = MX(20) - MX(-26), mCx4 = (MX(-26) + MX(20)) / 2, mD = MZ(19) - MZ(10), mCz = (MZ(10) + MZ(19)) / 2;
-    addBox(roofLayers[4], mW4 + 0.8, 0.44, mD + 0.7, mCx4, 4 * FLOOR_H + 0.22, mCz, roofMat);
+    const eaveOverS = 1.25;
+    const eaveOverSide = 1.15;
+    // Main roof waterproofing deck
+    addBox(roofLayers[4], mW4 + 0.4, 0.42, mD + 0.4, mCx4, 4 * FLOOR_H + 0.21, mCz, roofMat);
+    // Sharp overhanging concrete slab eave (#9a958e) projecting cleanly across South front & East/West ends
+    addBox(roofLayers[4], mW4 + eaveOverSide * 2, 0.34, eaveOverS + 0.5, mCx4, 4 * FLOOR_H + 0.22, mainFrontZ + eaveOverS * 0.5 - 0.1, mainRoofEaveMat, true, true);
+    addBox(roofLayers[4], mW4 + eaveOverSide * 2 - 0.1, 0.06, eaveOverS + 0.2, mCx4, 4 * FLOOR_H + 0.03, mainFrontZ + eaveOverS * 0.5 - 0.05, mainRoofSoffitMat, false, true);
+    // Side concrete roof eave extensions on East & West ends
+    addBox(roofLayers[4], eaveOverSide + 0.3, 0.34, mD + 0.6, MX(-26) - eaveOverSide * 0.5, 4 * FLOOR_H + 0.22, mCz, mainRoofEaveMat, true, true);
+    addBox(roofLayers[4], eaveOverSide + 0.3, 0.34, mD + 0.6, MX(20) + eaveOverSide * 0.5, 4 * FLOOR_H + 0.22, mCz, mainRoofEaveMat, true, true);
+    // Stepped forward concrete roof eave directly over protruding Section 2 stairwell block (-31.5..-26.3)
+    const stairEaveW = (SEC.stairX2 - SEC.stairX1) + 0.95;
+    const stairEaveCx = (SEC.stairX1 + SEC.stairX2) * 0.5;
+    addBox(roofLayers[4], stairEaveW, 0.36, 1.15, stairEaveCx, 4 * FLOOR_H + 0.22, mainFrontZ + eaveOverS + 0.52, mainRoofEaveMat, true, true);
+    addBox(roofLayers[4], stairEaveW - 0.1, 0.06, 1.05, stairEaveCx, 4 * FLOOR_H + 0.03, mainFrontZ + eaveOverS + 0.52, mainRoofSoffitMat, false, true);
+
     addOpenCorridorEave(4, -46.8, 27.5, MZ(10), -1, [-46.4, -35.8], 0.02);
     addBox(roofLayers[4], mW4 + 1.0, 0.58, 0.45, mCx4, 4 * FLOOR_H + 0.54, MZ(10) - 0.1, parapetMat);
-    addBox(roofLayers[4], mW4 + 1.0, 0.58, 0.45, mCx4, 4 * FLOOR_H + 0.54, MZ(19) + 0.1, parapetMat);
+    addBox(roofLayers[4], mW4 + eaveOverSide * 2, 0.40, 0.38, mCx4, 4 * FLOOR_H + 0.46, mainFrontZ + eaveOverS - 0.06, mainRoofEaveMat);
     // Rooftop crown extensions of the two full-height outer corridor structural columns (photos 2 & 3)
     mainOuterColXs.forEach((colX) => {
       addBox(roofLayers[4], 0.58, 1.15, 0.58, colX, 4 * FLOOR_H + 0.58, mainOuterColZ, corridorSlabMat);
