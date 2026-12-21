@@ -442,13 +442,83 @@ class SingleVrmStudentAvatar {
           vrm.springBoneManager = null;
         }
 
-        // One-time traversal: disable dynamic shadow casting/receiving on high-poly VRM meshes & keep original white shoes untouched
+        // One-time traversal:
+        // 1) Strip MToon 2-pass outline meshes/materials (cuts ~30k duplicate skinned vertex draws!)
+        // 2) Convert heavy custom MToonMaterial -> lightweight THREE.MeshLambertMaterial (preserving map/alphaTest/transparent/side)
+        // 3) Disable dynamic shadow casting/receiving on all VRM meshes (uses 1 lightweight contact shadow disc)
+        const isOutlineMat = (m) => !!(m && (m.isOutline || m.isMToonOutline || /outline/i.test(m.name || "")));
+        const convertedMats = new Map();
+        const oldMatsToDispose = new Set();
+        const outlineMeshesToRemove = [];
+
+        const convertToLiteMat = (orig) => {
+          if (!orig) return orig;
+          if (convertedMats.has(orig)) return convertedMats.get(orig);
+          const isTransparent = !!orig.transparent;
+          const alphaTestVal = isTransparent ? 0.0 : (orig.alphaTest > 0 ? orig.alphaTest : 0.0);
+          const baseColor = orig.color ? orig.color.clone() : new THREE.Color(0xffffff);
+          const mapTex = orig.map || null;
+          const lite = new THREE.MeshLambertMaterial({
+            name: orig.name || "VrmLiteLambert",
+            color: baseColor,
+            map: mapTex,
+            emissive: mapTex ? new THREE.Color(0xffffff) : baseColor,
+            emissiveMap: mapTex,
+            emissiveIntensity: 0.22, // Keeps anime skin/hair/gakuran luminous without heavy MToon shader
+            transparent: isTransparent,
+            opacity: typeof orig.opacity === "number" ? orig.opacity : 1.0,
+            alphaTest: alphaTestVal,
+            depthWrite: isTransparent ? false : true,
+            side: orig.side !== undefined ? orig.side : THREE.FrontSide,
+            fog: true
+          });
+          convertedMats.set(orig, lite);
+          oldMatsToDispose.add(orig);
+          return lite;
+        };
+
         vrm.scene.traverse((obj) => {
-          if (obj.isMesh || obj.isSkinnedMesh) {
-            obj.castShadow = false;
-            obj.receiveShadow = false;
-            obj.frustumCulled = false;
+          if (!(obj.isMesh || obj.isSkinnedMesh)) return;
+          if (/outline/i.test(obj.name || "")) {
+            outlineMeshesToRemove.push(obj);
+            return;
           }
+          if (Array.isArray(obj.material)) {
+            if (obj.material.length > 0 && obj.material.every(isOutlineMat)) {
+              outlineMeshesToRemove.push(obj);
+              return;
+            }
+            obj.material = obj.material.map((m) => {
+              if (isOutlineMat(m)) {
+                oldMatsToDispose.add(m);
+                // Hide any outline material slot inside a multi-material mesh cleanly
+                const hidden = new THREE.MeshBasicMaterial({ visible: false });
+                return hidden;
+              }
+              return convertToLiteMat(m);
+            });
+          } else if (obj.material) {
+            if (isOutlineMat(obj.material)) {
+              outlineMeshesToRemove.push(obj);
+              return;
+            }
+            obj.material = convertToLiteMat(obj.material);
+          }
+          obj.castShadow = false;
+          obj.receiveShadow = false;
+          obj.frustumCulled = false;
+        });
+
+        for (let i = 0; i < outlineMeshesToRemove.length; i++) {
+          const om = outlineMeshesToRemove[i];
+          if (om.material) {
+            const mats = Array.isArray(om.material) ? om.material : [om.material];
+            mats.forEach((m) => oldMatsToDispose.add(m));
+          }
+          if (om.parent) om.parent.remove(om);
+        }
+        oldMatsToDispose.forEach((m) => {
+          if (m && typeof m.dispose === "function") m.dispose();
         });
 
         const isVrm1 = !!(vrm.meta && vrm.meta.metaVersion === "1");
@@ -491,9 +561,9 @@ class SingleVrmStudentAvatar {
     const d = this.vrmDir;
     const b = this.bones;
 
-    // Frame-rate-independent exponential smoothing for walk/idle transition
+    // Frame-rate-independent crisp exponential smoothing for walk/idle transition
     const targetStride = Math.min(1, Math.max(0, speedRatio));
-    const strideAlpha = safeDelta > 0 ? (1 - Math.exp(-11.5 * safeDelta)) : 1;
+    const strideAlpha = safeDelta > 0 ? (1 - Math.exp(-18.0 * safeDelta)) : 1;
     this.stride += (targetStride - this.stride) * strideAlpha;
     this.idlePhase += safeDelta * 1.9;
     if (this.stride > 0.008) {
@@ -657,11 +727,15 @@ export class CampusWalkController {
     this._fwdVec = new THREE.Vector3();
     this._rightVec = new THREE.Vector3();
     this._lastHudInteract = performance.now();
+    this._hudDimmed = false;
+    this._portalBtnVisible = false;
+    this._viewW = window.innerWidth || 1280;
+    this._viewH = window.innerHeight || 720;
     this._hintTimer = null;
     this._popoverOpen = false;
     this._nearestPortal = null;
     this._portalCooldownUntil = 0;
-    this._lastPortalId = '';
+    this._lastPortalId = null;
 
     // Input states (Keyboard + 360° Mouse Orbit + Disappearing Touch Joystick)
     this.keys = new Set();
@@ -763,7 +837,10 @@ export class CampusWalkController {
 
   _touchHudActivity() {
     this._lastHudInteract = performance.now();
-    if (this.elHud) this.elHud.classList.remove('is-dimmed');
+    if (this._hudDimmed) {
+      this._hudDimmed = false;
+      if (this.elHud) this.elHud.classList.remove('is-dimmed');
+    }
   }
 
   _setPopoverOpen(open) {
@@ -932,6 +1009,11 @@ export class CampusWalkController {
       this.mouseDragging = false;
     });
 
+    window.addEventListener('resize', () => {
+      this._viewW = window.innerWidth || 1280;
+      this._viewH = window.innerHeight || 720;
+    }, { passive: true });
+
     const canvas = this.domElement;
     canvas.addEventListener('mousedown', (e) => {
       if (!this.active || e.button !== 0) return;
@@ -947,7 +1029,7 @@ export class CampusWalkController {
       const dy = e.clientY - this.mouseLastY;
       this.mouseLastX = e.clientX;
       this.mouseLastY = e.clientY;
-      this._applyLookDelta(dx, dy, 0.0048);
+      this._applyLookDelta(dx, dy, 0.0062);
     });
 
     window.addEventListener('mouseup', () => {
@@ -958,7 +1040,7 @@ export class CampusWalkController {
     canvas.addEventListener('touchstart', (e) => {
       if (!this.active) return;
       if (this._popoverOpen) this._setPopoverOpen(false);
-      const halfW = window.innerWidth * 0.5;
+      const halfW = this._viewW * 0.5;
       for (let i = 0; i < e.changedTouches.length; i++) {
         const t = e.changedTouches[i];
         if (t.clientX < halfW && this.touchMoveId === null) {
@@ -997,7 +1079,7 @@ export class CampusWalkController {
           const dy = t.clientY - this.touchLookLast.y;
           this.touchLookLast.x = t.clientX;
           this.touchLookLast.y = t.clientY;
-          this._applyLookDelta(dx, dy, 0.0056);
+          this._applyLookDelta(dx, dy, 0.0076);
         }
       }
     }, { passive: true });
@@ -1060,6 +1142,10 @@ export class CampusWalkController {
     this.avatar.root.visible = true;
 
     document.body.classList.add('walk-active', 'mode-walk');
+    this._hudDimmed = false;
+    this._portalBtnVisible = false;
+    this._viewW = window.innerWidth || 1280;
+    this._viewH = window.innerHeight || 720;
     if (this.elHud) {
       this.elHud.setAttribute('aria-hidden', 'false');
       this.elHud.classList.remove('is-dimmed');
@@ -1074,11 +1160,7 @@ export class CampusWalkController {
 
     this.campus.setExternalCameraControl(true);
     this.campus.setWalkFrameCallback((dt, now) => this._tick(dt, now));
-    if (typeof this.campus.updateWalkShadowFocus === 'function') {
-      this.campus.updateWalkShadowFocus(this.pos.x, this.pos.y, this.pos.z, true);
-    } else {
-      this.markShadowDirty();
-    }
+    this.markShadowDirty();
 
     // Load single dedicated VRM 0.0 student model (./assets/student_legacy_slacks.vrm) asynchronously
     this.avatar.load();
@@ -1105,7 +1187,11 @@ export class CampusWalkController {
     this._setPopoverOpen(false);
     clearTimeout(this._hintTimer);
     if (this.elHint) this.elHint.classList.remove('is-visible');
-    if (this.elPortalBtn) this.elPortalBtn.classList.remove('is-visible');
+    if (this._portalBtnVisible && this.elPortalBtn) {
+      this.elPortalBtn.classList.remove('is-visible');
+    }
+    this._portalBtnVisible = false;
+    this._hudDimmed = false;
     this._lastPortalId = null;
 
     this.signNodes.forEach((n) => {
@@ -1157,11 +1243,6 @@ export class CampusWalkController {
     this.avatar.root.position.copy(this.pos);
     this.avatar.root.rotation.y = this.avatarYaw + Math.PI;
     this._syncPopoverState();
-    if (typeof this.campus.updateWalkShadowFocus === 'function') {
-      this.campus.updateWalkShadowFocus(this.pos.x, this.pos.y, this.pos.z, true);
-    } else {
-      this.markShadowDirty();
-    }
   }
 
   usePortal(portal) {
@@ -1183,15 +1264,12 @@ export class CampusWalkController {
     this.avatar.root.position.copy(this.pos);
     this.avatar.root.rotation.y = this.avatarYaw + Math.PI;
     this._syncPopoverState();
-    if (this.elPortalBtn) this.elPortalBtn.classList.remove('is-visible');
+    if (this._portalBtnVisible && this.elPortalBtn) {
+      this.elPortalBtn.classList.remove('is-visible');
+    }
+    this._portalBtnVisible = false;
     this._nearestPortal = null;
     this._lastPortalId = null;
-
-    if (typeof this.campus.updateWalkShadowFocus === 'function') {
-      this.campus.updateWalkShadowFocus(this.pos.x, this.pos.y, this.pos.z, true);
-    } else {
-      this.markShadowDirty();
-    }
   }
 
   _resolveTpsCamera(targetPos, desiredPos, activeZone, safeDelta) {
@@ -1246,8 +1324,8 @@ export class CampusWalkController {
       if (targetPos.x > 20.2 && dx < -0.01) clipPlane(targetPos.x, 20.25, dx, 0.22);
     }
 
-    // Frame-rate-independent exponential smoothing for collision pullback and recovery
-    const camRate = safeDist < this.currentCamDist ? 24.0 : 9.0;
+    // Crisp, responsive collision pullback & recovery (zero sluggish drag)
+    const camRate = safeDist < this.currentCamDist ? 48.0 : 24.0;
     const camAlpha = 1 - Math.exp(-camRate * safeDelta);
     this.currentCamDist += (safeDist - this.currentCamDist) * camAlpha;
     return this._desiredCamPos.copy(targetPos).addScaledVector(this._rayDir, this.currentCamDist);
@@ -1257,7 +1335,8 @@ export class CampusWalkController {
     if (!this.active) return;
     const safeDelta = Math.min(Math.max(dt, 0), 0.05);
 
-    if (this.elHud && !this._popoverOpen && now - this._lastHudInteract > 3500) {
+    if (!this._hudDimmed && this.elHud && !this._popoverOpen && now - this._lastHudInteract > 3500) {
+      this._hudDimmed = true;
       this.elHud.classList.add('is-dimmed');
     }
 
@@ -1303,22 +1382,18 @@ export class CampusWalkController {
         let diff = targetYaw - this.avatarYaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        this.avatarYaw += diff * (1 - Math.exp(-11.5 * safeDelta));
+        this.avatarYaw += diff * (1 - Math.exp(-20.0 * safeDelta));
       }
     }
 
     const targetY = activeZone ? activeZone.y : this.pos.y;
-    this.pos.y += (targetY - this.pos.y) * (1 - Math.exp(-14.5 * safeDelta));
+    this.pos.y += (targetY - this.pos.y) * (1 - Math.exp(-26.0 * safeDelta));
 
     this.avatar.root.position.copy(this.pos);
     this.avatar.root.rotation.y = this.avatarYaw + Math.PI;
     this.avatar.updatePose(safeDelta, speedRatio);
 
-    if (speedRatio > 0.02 && typeof this.campus.updateWalkShadowFocus === 'function') {
-      this.campus.updateWalkShadowFocus(this.pos.x, this.pos.y, this.pos.z, false);
-    }
-
-    // Dedicated 360° TPS Chase Camera
+    // Dedicated 360° TPS Chase Camera (immediate 1:1 yaw/pitch, zero rotational damping lag)
     this._targetPos.set(this.pos.x, this.pos.y + 1.44, this.pos.z);
     const tpsPitch = Math.max(-0.56, Math.min(0.68, this.camPitch));
     const cP = Math.cos(tpsPitch);
@@ -1381,18 +1456,24 @@ export class CampusWalkController {
             this.elPortalLabel.textContent = nearest.label;
           }
         }
-        this.elPortalBtn.classList.add('is-visible');
+        if (!this._portalBtnVisible) {
+          this._portalBtnVisible = true;
+          this.elPortalBtn.classList.add('is-visible');
+        }
       } else {
         this._lastPortalId = null;
-        this.elPortalBtn.classList.remove('is-visible');
+        if (this._portalBtnVisible) {
+          this._portalBtnVisible = false;
+          this.elPortalBtn.classList.remove('is-visible');
+        }
       }
     }
   }
 
   _updateProximitySigns(dt) {
     if (!this.signNodes.length) return;
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const w = this._viewW;
+    const h = this._viewH;
     const refY = this.pos.y + 1.44;
     const maxDist = 9.0;
     const fullDist = 4.8;

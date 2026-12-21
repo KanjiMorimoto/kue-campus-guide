@@ -2329,15 +2329,12 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     const corridorPillarMat = new THREE.MeshStandardMaterial({ color: COLORS.corridorWall, roughness: 0.74 });
     const corridorRecessMat = new THREE.MeshStandardMaterial({ map: corridorWinTex, roughness: 0.76 });
 
-    // Lightweight exterior corridor soffit fluorescent lights (white emissive tubes + radial soffit/floor wash quads, zero PointLights)
-    const corridorLampMat = new THREE.MeshStandardMaterial({
-      color: 0xe6ebf2,
-      roughness: 0.30,
-      emissive: 0xf7fbff,
-      emissiveIntensity: 0.0
+    // Lightweight exterior corridor soffit fluorescent lights (batched into 2 single InstancedMesh draw calls in openWorldEnvGroup; zero PointLights)
+    const corridorLampDayCol = new THREE.Color(0xdbe2eb);
+    const corridorLampLitCol = new THREE.Color(0xffffff);
+    const corridorLampMat = new THREE.MeshBasicMaterial({
+      color: 0xdbe2eb
     });
-    corridorLampMat.userData.isCorridorLamp = true;
-    const corridorLampMats = [corridorLampMat];
     function createCorridorGlowTexture() {
       const c = document.createElement('canvas');
       c.width = 64;
@@ -2365,10 +2362,11 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1
     });
-    corridorGlowWashMat.userData.isCorridorGlowWash = true;
-    const corridorGlowWashMats = [corridorGlowWashMat];
     const corridorGlowPlaneGeo = new THREE.PlaneGeometry(1, 1);
-    const corridorGlowMeshes = [];
+    const corridorLampAllBoxes = [];
+    const corridorGlowAllEntries = [];
+    let corridorLampsInst = null;
+    let corridorGlowWashInst = null;
     const _lampDummy = new THREE.Object3D();
     const _lampSoffitCol = new THREE.Color(0xffecc8);
     const _lampFloorCol = new THREE.Color(0x524c42);
@@ -2376,8 +2374,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     function addCorridorCeilingLamps(floorNum, x1, x2, wallZ, dirZ) {
       const len = x2 - x1;
       if (len < 2.2) return;
-      const grp = floorLayers[floorNum] && floorLayers[floorNum].shell;
-      if (!grp) return;
+      if (!floorLayers[floorNum] || !floorLayers[floorNum].shell) return;
 
       const y0 = (floorNum - 1) * FLOOR_H;
       const yCeil = floorNum * FLOOR_H;
@@ -2385,46 +2382,23 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       const colStep = 6.6;
       const nBays = Math.max(1, Math.round(len / colStep));
 
-      const lampBoxes = [];
-      const glowEntries = [];
       for (let i = 0; i < nBays; i++) {
         const lx = x1 + ((i + 0.5) / nBays) * len;
         // Crisp white rectangular fluorescent fixture mounted flush against ceiling soffit
-        lampBoxes.push({ x: lx, y: yCeil - 0.042, z: lampZ, w: 1.28, h: 0.075, d: 0.17 });
+        corridorLampAllBoxes.push({ x: lx, y: yCeil - 0.042, z: lampZ, w: 1.28, h: 0.075, d: 0.17 });
         // Soft warm-white radial glow pool on ceiling soffit (faces downward -Y)
-        glowEntries.push({
+        corridorGlowAllEntries.push({
           x: lx, y: yCeil - 0.012, z: lampZ + dirZ * 0.08,
           sx: Math.min(3.6, (len / nBays) * 0.82), sy: 1.72,
           rx: Math.PI / 2, color: _lampSoffitCol
         });
         // Subtle bounce light pool on corridor floor below (faces upward +Y)
         const floorY = floorNum === 1 ? 0.22 : (y0 + 0.456);
-        glowEntries.push({
+        corridorGlowAllEntries.push({
           x: lx, y: floorY, z: lampZ + dirZ * 0.22,
           sx: Math.min(3.8, (len / nBays) * 0.85), sy: 1.76,
           rx: -Math.PI / 2, color: _lampFloorCol
         });
-      }
-
-      addInstancedBoxes(grp, corridorLampMat, lampBoxes, false, false);
-      if (glowEntries.length > 0) {
-        const inst = new THREE.InstancedMesh(corridorGlowPlaneGeo, corridorGlowWashMat, glowEntries.length);
-        inst.castShadow = false;
-        inst.receiveShadow = false;
-        inst.visible = false;
-        for (let i = 0; i < glowEntries.length; i++) {
-          const g = glowEntries[i];
-          _lampDummy.position.set(g.x, g.y, g.z);
-          _lampDummy.rotation.set(g.rx, 0, 0);
-          _lampDummy.scale.set(g.sx, g.sy, 1);
-          _lampDummy.updateMatrix();
-          inst.setMatrixAt(i, _lampDummy.matrix);
-          inst.setColorAt(i, g.color);
-        }
-        inst.instanceMatrix.needsUpdate = true;
-        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-        grp.add(inst);
-        corridorGlowMeshes.push(inst);
       }
     }
 
@@ -3949,13 +3923,9 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     });
     isolateLayerMaterials(athletic1FGroup);
     isolateLayerMaterials(athleticRoofGroup);
-    // Re-collect unique cloned window, corridor fluorescent lamp & soffit glow materials so evening illumination mutates active mesh materials
+    // Re-collect unique cloned window emissive materials so evening illumination mutates active mesh materials
     windowEmissiveMats.length = 0;
-    corridorLampMats.length = 0;
-    corridorGlowWashMats.length = 0;
     const seenWinEmissive = new Set();
-    const seenCorridorLamps = new Set();
-    const seenCorridorGlows = new Set();
     [1, 2, 3, 4].forEach((f) => {
       floorLayers[f].shell.traverse((obj) => {
         if (!obj.isMesh || !obj.material) return;
@@ -3965,14 +3935,6 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
           if (m.emissiveMap && !seenWinEmissive.has(m)) {
             seenWinEmissive.add(m);
             windowEmissiveMats.push(m);
-          }
-          if (m.userData && m.userData.isCorridorLamp && !seenCorridorLamps.has(m)) {
-            seenCorridorLamps.add(m);
-            corridorLampMats.push(m);
-          }
-          if (m.userData && m.userData.isCorridorGlowWash && !seenCorridorGlows.has(m)) {
-            seenCorridorGlows.add(m);
-            corridorGlowWashMats.push(m);
           }
         });
       });
@@ -5022,6 +4984,29 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       townLightCoolMesh = addInstancedBoxes(openWorldEnvGroup, townLightCoolMat, coolLightBoxes, false, false);
       if (townLightWarmMesh) townLightWarmMesh.visible = false;
       if (townLightCoolMesh) townLightCoolMesh.visible = false;
+
+      // Consolidated 2-draw-call exterior corridor fluorescent lamps & radial glow washes (down from 32 draw calls)
+      if (corridorLampAllBoxes.length > 0) {
+        corridorLampsInst = addInstancedBoxes(openWorldEnvGroup, corridorLampMat, corridorLampAllBoxes, false, false);
+      }
+      if (corridorGlowAllEntries.length > 0) {
+        corridorGlowWashInst = new THREE.InstancedMesh(corridorGlowPlaneGeo, corridorGlowWashMat, corridorGlowAllEntries.length);
+        corridorGlowWashInst.castShadow = false;
+        corridorGlowWashInst.receiveShadow = false;
+        corridorGlowWashInst.visible = false;
+        for (let i = 0; i < corridorGlowAllEntries.length; i++) {
+          const g = corridorGlowAllEntries[i];
+          _lampDummy.position.set(g.x, g.y, g.z);
+          _lampDummy.rotation.set(g.rx, 0, 0);
+          _lampDummy.scale.set(g.sx, g.sy, 1);
+          _lampDummy.updateMatrix();
+          corridorGlowWashInst.setMatrixAt(i, _lampDummy.matrix);
+          corridorGlowWashInst.setColorAt(i, g.color);
+        }
+        corridorGlowWashInst.instanceMatrix.needsUpdate = true;
+        if (corridorGlowWashInst.instanceColor) corridorGlowWashInst.instanceColor.needsUpdate = true;
+        openWorldEnvGroup.add(corridorGlowWashInst);
+      }
     }
 
     // 4) Four-Season Foliage & Atmosphere Controller (zero mesh rebuilds; restores cleanly outside Walk Mode)
@@ -5154,9 +5139,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         jokoanSeasonalMats.mapleOlive,
         jokoanSeasonalMats.mapleAutumn,
         jokoanSeasonalMats.camelliaDark,
-        jokoanSeasonalMats.camelliaMid,
-        ...corridorLampMats,
-        ...corridorGlowWashMats
+        jokoanSeasonalMats.camelliaMid
       ].filter(Boolean));
 
       const processed = new Set();
@@ -5201,15 +5184,9 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         for (let i = 0; i < swayingFoliage.length; i++) {
           swayingFoliage[i].node.rotation.set(0, 0, 0);
         }
-        for (let i = 0; i < corridorLampMats.length; i++) {
-          corridorLampMats[i].emissiveIntensity = 0.0;
-        }
-        for (let i = 0; i < corridorGlowWashMats.length; i++) {
-          corridorGlowWashMats[i].opacity = 0.0;
-        }
-        for (let i = 0; i < corridorGlowMeshes.length; i++) {
-          corridorGlowMeshes[i].visible = false;
-        }
+        corridorLampMat.color.copy(corridorLampDayCol);
+        corridorGlowWashMat.opacity = 0.0;
+        if (corridorGlowWashInst) corridorGlowWashInst.visible = false;
         skyUniforms.uBandGlowStrength.value = 0.0;
         skyUniforms.uTwilightMode.value = 0.0;
       }
@@ -5386,19 +5363,11 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         windowEmissiveMats[i].emissiveIntensity = winGlow;
       }
 
-      // Crisp white exterior corridor fluorescent tubes + soft soffit/floor glow washes (all cloned per-floor mats)
-      const lampEmissive = lampGlow * 3.1;
-      for (let i = 0; i < corridorLampMats.length; i++) {
-        corridorLampMats[i].emissiveIntensity = lampEmissive;
-      }
-      const washOpacity = lampGlow * 0.62;
-      for (let i = 0; i < corridorGlowWashMats.length; i++) {
-        corridorGlowWashMats[i].opacity = washOpacity;
-      }
+      // Crisp white exterior corridor fluorescent tubes + soft soffit/floor glow washes (2 batched InstancedMesh draw calls)
+      corridorLampMat.color.copy(corridorLampDayCol).lerp(corridorLampLitCol, Math.min(1, lampGlow * 1.4));
+      corridorGlowWashMat.opacity = lampGlow * 0.62;
       const showLampWash = lampGlow > 0.02;
-      for (let i = 0; i < corridorGlowMeshes.length; i++) {
-        corridorGlowMeshes[i].visible = showLampWash;
-      }
+      if (corridorGlowWashInst) corridorGlowWashInst.visible = showLampWash;
 
       if (onTimeChange) {
         onTimeChange({
@@ -6542,43 +6511,52 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         highlightBoxMat.opacity = 0.22 + 0.16 * Math.sin(now * 0.006);
       }
 
-      // Open-World Anime Atmosphere Animation (runs ONLY in Campus Walk Mode)
+      // Open-World Anime Atmosphere Animation (runs ONLY in Campus Walk Mode; throttled to minimize GPU buffer uploads)
       if (openWorldVisualMode) {
         const tSec = now * 0.001;
-        // 1) Lazy drifting cumulus clouds across the sky dome (single InstancedMesh update)
-        for (let i = 0; i < openWorldClouds.length; i++) {
-          const c = openWorldClouds[i];
-          c.cx += c.speed * dt * 1.4;
-          if (c.cx > 250) c.cx = -250;
-        }
-        updateOpenWorldCloudMatrices();
-        // 2) Gentle breeze sway on campus & Joko-an maple tree canopies
-        for (let i = 0; i < swayingFoliage.length; i++) {
-          const sf = swayingFoliage[i];
-          sf.node.rotation.z = Math.sin(tSec * 1.45 + sf.phase) * sf.amp;
-          sf.node.rotation.x = Math.cos(tSec * 1.10 + sf.phase * 1.3) * sf.amp * 0.7;
-        }
-        // 3) Floating sunlight motes & seasonal petals/leaves on the breeze (campus + Kyokyo Road)
-        const posAttr = moteGeo.attributes.position;
-        const arr = posAttr.array;
-        for (let i = 0; i < MOTE_COUNT; i++) {
-          const i3 = i * 3;
-          arr[i3] += moteVelocities[i3] * dt;
-          arr[i3 + 1] += (moteVelocities[i3 + 1] + Math.sin(tSec * 1.6 + i) * 0.14) * dt;
-          arr[i3 + 2] += moteVelocities[i3 + 2] * dt;
-          if (i >= 120) {
-            if (arr[i3] > -12) arr[i3] = -48;
-            if (arr[i3 + 2] > 248) arr[i3 + 2] = 58;
-            if (arr[i3 + 2] < 56) arr[i3 + 2] = 246;
-          } else {
-            if (arr[i3] > 60) arr[i3] = -54;
-            if (arr[i3 + 2] > 60) arr[i3 + 2] = -84;
-            if (arr[i3 + 2] < -86) arr[i3 + 2] = 58;
+        // 1) Lazy drifting cumulus clouds across the sky dome (~20Hz InstancedMesh matrix upload)
+        cloudAnimAccum += dt;
+        if (cloudAnimAccum >= 0.05) {
+          const cDt = cloudAnimAccum;
+          cloudAnimAccum = 0;
+          for (let i = 0; i < openWorldClouds.length; i++) {
+            const c = openWorldClouds[i];
+            c.cx += c.speed * cDt * 1.4;
+            if (c.cx > 250) c.cx = -250;
           }
-          if (arr[i3 + 1] < 0.8) arr[i3 + 1] = 14.8;
-          if (arr[i3 + 1] > 15.8) arr[i3 + 1] = 1.1;
+          updateOpenWorldCloudMatrices();
         }
-        posAttr.needsUpdate = true;
+        // 2) Gentle breeze sway & floating seasonal motes (~30Hz update to cut per-frame CPU/GPU overhead)
+        foliageMoteAccum += dt;
+        if (foliageMoteAccum >= 0.033) {
+          const fDt = foliageMoteAccum;
+          foliageMoteAccum = 0;
+          for (let i = 0; i < swayingFoliage.length; i++) {
+            const sf = swayingFoliage[i];
+            sf.node.rotation.z = Math.sin(tSec * 1.45 + sf.phase) * sf.amp;
+            sf.node.rotation.x = Math.cos(tSec * 1.10 + sf.phase * 1.3) * sf.amp * 0.7;
+          }
+          const posAttr = moteGeo.attributes.position;
+          const arr = posAttr.array;
+          for (let i = 0; i < MOTE_COUNT; i++) {
+            const i3 = i * 3;
+            arr[i3] += moteVelocities[i3] * fDt;
+            arr[i3 + 1] += (moteVelocities[i3 + 1] + Math.sin(tSec * 1.6 + i) * 0.14) * fDt;
+            arr[i3 + 2] += moteVelocities[i3 + 2] * fDt;
+            if (i >= 120) {
+              if (arr[i3] > -12) arr[i3] = -48;
+              if (arr[i3 + 2] > 248) arr[i3 + 2] = 58;
+              if (arr[i3 + 2] < 56) arr[i3 + 2] = 246;
+            } else {
+              if (arr[i3] > 60) arr[i3] = -54;
+              if (arr[i3 + 2] > 60) arr[i3 + 2] = -84;
+              if (arr[i3 + 2] < -86) arr[i3 + 2] = 58;
+            }
+            if (arr[i3 + 1] < 0.8) arr[i3 + 1] = 14.8;
+            if (arr[i3 + 1] > 15.8) arr[i3 + 1] = 1.1;
+          }
+          posAttr.needsUpdate = true;
+        }
       }
 
       renderer.render(scene, camera);
@@ -6590,21 +6568,12 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     let stopRoutePlaybackHook = null;
     let externalCameraActive = false;
     let walkFrameCallback = null;
-    const lastWalkShadowFocus = new THREE.Vector3(1e9, 1e9, 1e9);
+    let cloudAnimAccum = 0;
+    let foliageMoteAccum = 0;
 
-    function updateWalkShadowFocus(px, py, pz, force = false) {
-      if (!externalCameraActive) return;
-      if (!force) {
-        const dx = px - lastWalkShadowFocus.x;
-        const dy = py - lastWalkShadowFocus.y;
-        const dz = pz - lastWalkShadowFocus.z;
-        // Avatar uses a lightweight ground contact shadow (castShadow = false), so static building shadow frustum only needs recentering every ~14m
-        if (dx * dx + dy * dy + dz * dz < 196.0) return;
-      }
-      lastWalkShadowFocus.set(px, py, pz);
-      sunLight.target.position.set(px, py, pz);
-      sunLight.target.updateMatrixWorld();
-      sunLight.position.copy(sunLight.target.position).add(lastSunOffset);
+    function updateWalkShadowFocus(_px, _py, _pz, force = false) {
+      // Walk Mode uses a single static campus+Kyokyo Road shadow frustum; shadows ONLY re-render on TIME / SEASON / mode changes
+      if (!externalCameraActive || !force) return;
       markShadowDirty();
     }
 
@@ -6618,16 +6587,17 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         camera.near = 0.12;
         camera.fov = 56;
         camera.updateProjectionMatrix();
-        // Tight player-centered shadow frustum (42m radius): sharper feet shadows & ~80% campus frustum-culled out of shadow pass
-        lastWalkShadowFocus.set(1e9, 1e9, 1e9);
-        sunLight.target.position.set(4, 4, -22);
-        const wd = 42;
+        // Single static campus + Kyokyo Road shadow frustum (wd=185): ZERO shadow-map passes during walking or camera rotation
+        sunLight.target.position.set(-14, 0, 62);
+        sunLight.target.updateMatrixWorld();
+        const wd = 185;
         sunLight.shadow.camera.left = -wd;
         sunLight.shadow.camera.right = wd;
         sunLight.shadow.camera.top = wd;
         sunLight.shadow.camera.bottom = -wd;
         sunLight.shadow.camera.updateProjectionMatrix();
         applyTimeLighting(currentTimeMin);
+        markShadowDirty();
       } else {
         controls.enabled = true;
         camera.near = 1.0;
@@ -6635,6 +6605,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         camera.updateProjectionMatrix();
         // Restore campus-wide shadow frustum (including athletic grounds)
         sunLight.target.position.set(-58, 0, -10);
+        sunLight.target.updateMatrixWorld();
         const ad = 175;
         sunLight.shadow.camera.left = -ad;
         sunLight.shadow.camera.right = ad;
@@ -6642,6 +6613,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         sunLight.shadow.camera.bottom = -ad;
         sunLight.shadow.camera.updateProjectionMatrix();
         applyTimeLighting(currentTimeMin);
+        markShadowDirty();
       }
     }
 
