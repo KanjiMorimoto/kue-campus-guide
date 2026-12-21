@@ -1367,7 +1367,9 @@ export class CampusWalkController {
         el,
         anchor: new THREE.Vector3(sign.x, sign.y, sign.z),
         visible: false,
-        popProgress: 0
+        popProgress: 0,
+        lastOpacityStr: '',
+        lastTransformStr: ''
       });
     });
   }
@@ -1678,7 +1680,11 @@ export class CampusWalkController {
     this.campus.setOpenWorldVisualMode(true);
     this.campus.setExternalCameraControl(true);
     this.campus.setWalkFrameCallback((dt, now) => this._tick(dt, now));
-    this.markShadowDirty();
+    if (typeof this.campus.updateWalkShadowFocus === 'function') {
+      this.campus.updateWalkShadowFocus(this.pos.x, this.pos.y, this.pos.z, true);
+    } else {
+      this.markShadowDirty();
+    }
 
     // Silently check for user-provided VRM models in ./assets/ (zero-error fallback to anime toon avatar)
     this.avatar.ensureVrmForCurrentStyle(() => this.markShadowDirty());
@@ -1710,6 +1716,8 @@ export class CampusWalkController {
     this.signNodes.forEach((n) => {
       n.visible = false;
       n.popProgress = 0;
+      n.lastOpacityStr = '';
+      n.lastTransformStr = '';
       n.el.style.display = 'none';
     });
 
@@ -1753,7 +1761,11 @@ export class CampusWalkController {
     this.avatar.root.position.copy(this.pos);
     this.avatar.root.rotation.y = this.avatarYaw + Math.PI;
     this._syncPopoverState();
-    this.markShadowDirty();
+    if (typeof this.campus.updateWalkShadowFocus === 'function') {
+      this.campus.updateWalkShadowFocus(this.pos.x, this.pos.y, this.pos.z, true);
+    } else {
+      this.markShadowDirty();
+    }
   }
 
   usePortal(portal) {
@@ -1769,7 +1781,11 @@ export class CampusWalkController {
     this.avatar.root.position.copy(this.pos);
     this.avatar.root.rotation.y = this.avatarYaw + Math.PI;
     this._syncPopoverState();
-    this.markShadowDirty();
+    if (typeof this.campus.updateWalkShadowFocus === 'function') {
+      this.campus.updateWalkShadowFocus(this.pos.x, this.pos.y, this.pos.z, true);
+    } else {
+      this.markShadowDirty();
+    }
   }
 
   _resolveTpsCamera(targetPos, desiredPos, activeZone) {
@@ -1887,9 +1903,13 @@ export class CampusWalkController {
     this.avatar.root.rotation.y = this.avatarYaw + Math.PI;
     this.avatar.updatePose(dt, speedRatio);
 
-    if (speedRatio > 0.02 && now - this._lastShadowTick > 65) {
-      this._lastShadowTick = now;
-      this.markShadowDirty();
+    if (speedRatio > 0.02) {
+      if (typeof this.campus.updateWalkShadowFocus === 'function') {
+        this.campus.updateWalkShadowFocus(this.pos.x, this.pos.y, this.pos.z, false);
+      } else if (now - this._lastShadowTick > 110) {
+        this._lastShadowTick = now;
+        this.markShadowDirty();
+      }
     }
 
     // Dedicated 360° TPS Chase Camera
@@ -1945,7 +1965,9 @@ export class CampusWalkController {
     this._nearestPortal = nearest;
     if (this.elPortalBtn) {
       if (nearest) {
-        this.elPortalBtn.textContent = nearest.label;
+        if (this.elPortalBtn.textContent !== nearest.label) {
+          this.elPortalBtn.textContent = nearest.label;
+        }
         this.elPortalBtn.classList.add('is-visible');
       } else {
         this.elPortalBtn.classList.remove('is-visible');
@@ -1969,6 +1991,8 @@ export class CampusWalkController {
         if (node.visible) {
           node.visible = false;
           node.popProgress = 0;
+          node.lastOpacityStr = '';
+          node.lastTransformStr = '';
           node.el.style.display = 'none';
         }
         continue;
@@ -1979,6 +2003,8 @@ export class CampusWalkController {
         if (node.visible) {
           node.visible = false;
           node.popProgress = 0;
+          node.lastOpacityStr = '';
+          node.lastTransformStr = '';
           node.el.style.display = 'none';
         }
         continue;
@@ -1989,6 +2015,8 @@ export class CampusWalkController {
         if (node.visible) {
           node.visible = false;
           node.popProgress = 0;
+          node.lastOpacityStr = '';
+          node.lastTransformStr = '';
           node.el.style.display = 'none';
         }
         continue;
@@ -2000,6 +2028,8 @@ export class CampusWalkController {
         if (node.visible) {
           node.visible = false;
           node.popProgress = 0;
+          node.lastOpacityStr = '';
+          node.lastTransformStr = '';
           node.el.style.display = 'none';
         }
         continue;
@@ -2011,7 +2041,9 @@ export class CampusWalkController {
         node.el.style.display = 'flex';
       }
       // Subtle RPG discovery spring-bounce pop-in
-      node.popProgress = Math.min(1, node.popProgress + dt * 4.2);
+      if (node.popProgress < 1) {
+        node.popProgress = Math.min(1, node.popProgress + dt * 4.2);
+      }
       const p = node.popProgress;
       const bounce = p < 1 ? (1 - Math.pow(1 - p, 3) + Math.sin(p * Math.PI) * 0.09) : 1.0;
 
@@ -2020,8 +2052,19 @@ export class CampusWalkController {
       const scale = (0.88 + 0.12 * distFade) * bounce;
       const liftY = (1 - Math.min(1, p)) * 10;
 
-      node.el.style.opacity = alpha.toFixed(3);
-      node.el.style.transform = `translate3d(${sx.toFixed(1)}px, ${(sy + liftY).toFixed(1)}px, 0) translate(-50%, -100%) scale(${scale.toFixed(3)})`;
+      // Quantized dirty-check avoids redundant DOM layout/style writes when camera & player are still
+      const opacityStr = alpha.toFixed(2);
+      if (opacityStr !== node.lastOpacityStr) {
+        node.lastOpacityStr = opacityStr;
+        node.el.style.opacity = opacityStr;
+      }
+      const qx = Math.round(sx * 2) * 0.5;
+      const qy = Math.round((sy + liftY) * 2) * 0.5;
+      const transformStr = `translate3d(${qx}px, ${qy}px, 0) translate(-50%, -100%) scale(${scale.toFixed(2)})`;
+      if (transformStr !== node.lastTransformStr) {
+        node.lastTransformStr = transformStr;
+        node.el.style.transform = transformStr;
+      }
     }
   }
 }

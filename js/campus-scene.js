@@ -378,10 +378,10 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.24;
-    controls.rotateSpeed = 0.58;
+    controls.dampingFactor = 0.15;
+    controls.rotateSpeed = 0.65;
     controls.zoomSpeed = 1.15;
-    controls.panSpeed = 0.72;
+    controls.panSpeed = 0.78;
     controls.screenSpacePanning = false;
     controls.maxPolarAngle = Math.PI / 2 - 0.04;
     controls.minDistance = 8.0;
@@ -770,8 +770,10 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     const corridorWinTex = createWindowTexture(toHexStr(COLORS.corridorWall), '#5a493c', 8, false);
     const mediaWinTex = createWindowTexture(toHexStr(COLORS.mediaWall), '#59463e', 6, false);
 
-    // Lightweight alpha-cutout vertical-picket white railing texture (matches DSC01463 / DSC01655)
-    function createRailingTexture(repeatX = 12) {
+    // Lightweight alpha-cutout vertical-picket white railing texture (~0.22m realistic pitch, zero moire)
+    let cachedRailingCanvas = null;
+    function getBaseRailingCanvas() {
+      if (cachedRailingCanvas) return cachedRailingCanvas;
       const canvas = document.createElement('canvas');
       canvas.width = 256;
       canvas.height = 128;
@@ -786,17 +788,21 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       // Mid-lower subtle tie bar
       ctx.fillRect(0, 102, 256, 5);
 
-      // Vertical pickets (16 crisp bars per tile)
-      const bars = 16;
+      // Vertical pickets (10 bars per 2.2m tile => ~0.22m realistic pitch, crisp at distance)
+      const bars = 10;
       const step = 256 / bars;
       for (let i = 0; i < bars; i++) {
-        const isPost = i % 8 === 0;
+        const isPost = i % 5 === 0;
         const bw = isPost ? 7 : 4;
         ctx.fillStyle = isPost ? '#e3e8ee' : railCol;
         ctx.fillRect(Math.round(i * step + (step - bw) * 0.5), 10, bw, 110);
       }
+      cachedRailingCanvas = canvas;
+      return canvas;
+    }
 
-      const tex = new THREE.CanvasTexture(canvas);
+    function createRailingTexture(repeatX = 12) {
+      const tex = new THREE.CanvasTexture(getBaseRailingCanvas());
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.ClampToEdgeWrapping;
       tex.repeat.set(repeatX, 1);
@@ -1567,35 +1573,39 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     buildSubAthleticBuildings();
 
     // =========================================================================
-    // 7. STYLIZED ILLUSTRATIVE TREES (with gentle breeze sway registry for Campus Walk Mode)
+    // 7. STYLIZED ILLUSTRATIVE TREES (shared geometries/materials + gentle breeze sway registry for Walk Mode)
     // =========================================================================
     const swayingFoliage = [];
+    const sharedTreeTrunkGeo = new THREE.CylinderGeometry(0.22, 0.34, 2.2, 6);
+    const sharedTreeCrown1Geo = new THREE.DodecahedronGeometry(1.75, 1);
+    const sharedTreeCrown2Geo = new THREE.DodecahedronGeometry(1.25, 1);
+    const sharedTreeTrunkMat = new THREE.MeshLambertMaterial({ color: COLORS.trunk });
+    const sharedTreeLeafMats = [COLORS.leaf1, COLORS.leaf2, COLORS.leaf3].map((col) => new THREE.MeshLambertMaterial({ color: col }));
+
     function addTree(x, z, scale = 1.0, tone = 0, parent = staticGroup) {
       const tree = new THREE.Group();
-      const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.22 * scale, 0.34 * scale, 2.2 * scale, 6),
-        new THREE.MeshLambertMaterial({ color: COLORS.trunk })
-      );
+      const trunk = new THREE.Mesh(sharedTreeTrunkGeo, sharedTreeTrunkMat);
+      trunk.scale.setScalar(scale);
       trunk.position.y = 1.1 * scale;
       trunk.castShadow = true;
       tree.add(trunk);
 
-      const greens = [COLORS.leaf1, COLORS.leaf2, COLORS.leaf3];
-      const leafMat = new THREE.MeshLambertMaterial({ color: greens[tone % greens.length] });
-
+      const leafMat = sharedTreeLeafMats[tone % sharedTreeLeafMats.length];
       const crown = new THREE.Group();
       crown.position.set(0, 2.2 * scale, 0);
       tree.add(crown);
 
-      const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.75 * scale, 1), leafMat);
+      const c1 = new THREE.Mesh(sharedTreeCrown1Geo, leafMat);
+      c1.scale.setScalar(scale);
       c1.position.set(0, 0.8 * scale, 0);
       c1.castShadow = true;
       c1.receiveShadow = true;
       crown.add(c1);
 
-      const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.25 * scale, 1), leafMat);
+      const c2 = new THREE.Mesh(sharedTreeCrown2Geo, leafMat);
+      c2.scale.setScalar(scale);
       c2.position.set(0.8 * scale, 0.35 * scale, 0.5 * scale);
-      c2.castShadow = true;
+      c2.castShadow = false;
       crown.add(c2);
 
       swayingFoliage.push({ node: crown, phase: x * 0.23 + z * 0.17, amp: 0.026 });
@@ -2212,6 +2222,53 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       addFloorSlabAndRim(f, fx(x1), fx(x2), fz(z1), fz(z2), col);
     }
 
+    // Shared unit primitives & reusable scratch objects for zero-overhead InstancedMesh batching
+    const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const unitPlaneGeo = new THREE.PlaneGeometry(1, 1);
+    const instMat4 = new THREE.Matrix4();
+    const instPos = new THREE.Vector3();
+    const instQuat = new THREE.Quaternion();
+    const instEuler = new THREE.Euler();
+    const instScale = new THREE.Vector3();
+
+    function addInstancedBoxes(parent, mat, transforms, cast = true, receive = true) {
+      if (transforms.length === 0) return null;
+      const im = new THREE.InstancedMesh(unitBoxGeo, mat, transforms.length);
+      im.castShadow = cast;
+      im.receiveShadow = receive;
+      for (let i = 0; i < transforms.length; i++) {
+        const t = transforms[i];
+        instPos.set(t.x, t.y, t.z);
+        instEuler.set(t.rx || 0, t.ry || 0, t.rz || 0);
+        instQuat.setFromEuler(instEuler);
+        instScale.set(t.w, t.h, t.d);
+        instMat4.compose(instPos, instQuat, instScale);
+        im.setMatrixAt(i, instMat4);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      parent.add(im);
+      return im;
+    }
+
+    function addInstancedPlanes(parent, mat, transforms, cast = false, receive = true) {
+      if (transforms.length === 0) return null;
+      const im = new THREE.InstancedMesh(unitPlaneGeo, mat, transforms.length);
+      im.castShadow = cast;
+      im.receiveShadow = receive;
+      for (let i = 0; i < transforms.length; i++) {
+        const t = transforms[i];
+        instPos.set(t.x, t.y, t.z);
+        instEuler.set(t.rx || 0, t.ry || 0, t.rz || 0);
+        instQuat.setFromEuler(instEuler);
+        instScale.set(t.w, t.h, 1);
+        instMat4.compose(instPos, instQuat, instScale);
+        im.setMatrixAt(i, instMat4);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      parent.add(im);
+      return im;
+    }
+
     // ---- EXTERIOR OPEN CORRIDOR (外廊下・開放廊下) BUILDER — LINKED TO EACH FLOOR GROUP ----
     const CORRIDOR_DEPTH = 1.85;
     const corridorSlabMat = new THREE.MeshStandardMaterial({ color: COLORS.corridorSlab, roughness: 0.78 });
@@ -2254,7 +2311,12 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       backPlane.receiveShadow = true;
       grp.add(backPlane);
 
-      // 3) White vertical-picket railing (1 lightweight alpha-cutout quad + 3D top handrail bar)
+      // Batched arrays for repetitive railing bars, piers & cantilever fascia tips
+      const railBarBoxes = [];
+      const slabDetailBoxes = [];
+      const pierBoxes = [];
+
+      // 3) White vertical-picket railing (1 lightweight alpha-cutout quad + batched handrail bar; shadows off on thin railings)
       const railH = 1.12;
       const railTex = createRailingTexture(Math.max(2, Math.round(len / 2.2)));
       const railMat = new THREE.MeshStandardMaterial({
@@ -2265,10 +2327,10 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       });
       const railPlane = new THREE.Mesh(new THREE.PlaneGeometry(len, railH), railMat);
       railPlane.position.set(cx, y0 + slabH + railH * 0.5, outerZ);
-      railPlane.castShadow = true;
-      railPlane.receiveShadow = true;
+      railPlane.castShadow = false;
+      railPlane.receiveShadow = false;
       grp.add(railPlane);
-      addBox(grp, len, 0.08, 0.11, cx, y0 + slabH + railH, outerZ, corridorRailBarMat, true, false);
+      railBarBoxes.push({ x: cx, y: y0 + slabH + railH, z: outerZ, w: len, h: 0.08, d: 0.11 });
 
       // 3B) Dead-end short-side L-return safety railings (flush from outer railing back to exterior wall)
       const addEndRailing = (endX) => {
@@ -2284,15 +2346,15 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         const endPlane = new THREE.Mesh(new THREE.PlaneGeometry(endSpan, railH), endMat);
         endPlane.rotation.y = Math.PI / 2;
         endPlane.position.set(endX, y0 + slabH + railH * 0.5, endMidZ);
-        endPlane.castShadow = true;
-        endPlane.receiveShadow = true;
+        endPlane.castShadow = false;
+        endPlane.receiveShadow = false;
         grp.add(endPlane);
         // Subtle base curb lip + lower rail bar + L-mitered top handrail + corner & wall posts
-        addBox(grp, 0.12, 0.09, endSpan + 0.06, endX, y0 + slabH + 0.045, endMidZ, corridorSlabMat, true, true);
-        addBox(grp, 0.09, 0.06, endSpan + 0.04, endX, y0 + slabH + 0.11, endMidZ, corridorRailBarMat, true, false);
-        addBox(grp, 0.11, 0.08, endSpan + 0.11, endX, y0 + slabH + railH, endMidZ + dirZ * 0.015, corridorRailBarMat, true, false);
-        addBox(grp, 0.10, railH, 0.10, endX, y0 + slabH + railH * 0.5, outerZ, corridorRailBarMat, true, false);
-        addBox(grp, 0.10, railH, 0.10, endX, y0 + slabH + railH * 0.5, wallZ + dirZ * 0.05, corridorRailBarMat, true, false);
+        slabDetailBoxes.push({ x: endX, y: y0 + slabH + 0.045, z: endMidZ, w: 0.12, h: 0.09, d: endSpan + 0.06 });
+        railBarBoxes.push({ x: endX, y: y0 + slabH + 0.11, z: endMidZ, w: 0.09, h: 0.06, d: endSpan + 0.04 });
+        railBarBoxes.push({ x: endX, y: y0 + slabH + railH, z: endMidZ + dirZ * 0.015, w: 0.11, h: 0.08, d: endSpan + 0.11 });
+        railBarBoxes.push({ x: endX, y: y0 + slabH + railH * 0.5, z: outerZ, w: 0.10, h: railH, d: 0.10 });
+        railBarBoxes.push({ x: endX, y: y0 + slabH + railH * 0.5, z: wallZ + dirZ * 0.05, w: 0.10, h: railH, d: 0.10 });
       };
       if (closeWest) addEndRailing(x1 + 0.055);
       if (closeEast) addEndRailing(x2 - 0.055);
@@ -2302,15 +2364,15 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       const nCols = Math.max(2, Math.round(len / colStep));
       for (let i = 0; i <= nCols; i++) {
         const px = x1 + 0.35 + (i / nCols) * (len - 0.7);
-        // Recessed ochre concrete pier next to classroom wall
-        addBox(grp, 0.46, FLOOR_H - slabH, 0.46, px, y0 + slabH + (FLOOR_H - slabH) * 0.5, wallZ + dirZ * 0.25, corridorPillarMat);
-        // Optional slim exterior pipe post (disabled on 本館 cantilevered bays per real photos)
+        pierBoxes.push({ x: px, y: y0 + slabH + (FLOOR_H - slabH) * 0.5, z: wallZ + dirZ * 0.25, w: 0.46, h: FLOOR_H - slabH, d: 0.46 });
         if (showOuterPosts) {
-          addBox(grp, 0.14, FLOOR_H - slabH, 0.14, px, y0 + slabH + (FLOOR_H - slabH) * 0.5, outerZ - dirZ * 0.06, corridorRailBarMat, false, false);
+          railBarBoxes.push({ x: px, y: y0 + slabH + (FLOOR_H - slabH) * 0.5, z: outerZ - dirZ * 0.06, w: 0.14, h: FLOOR_H - slabH, d: 0.14 });
         }
-        // Prominent projecting square concrete cantilever beam tip on slab fascia
-        addBox(grp, 0.40, 0.42, 0.34, px, y0 + slabH * 0.5, wallZ + dirZ * (CORRIDOR_DEPTH + 0.10), corridorSlabMat, false, false);
+        slabDetailBoxes.push({ x: px, y: y0 + slabH * 0.5, z: wallZ + dirZ * (CORRIDOR_DEPTH + 0.10), w: 0.40, h: 0.42, d: 0.34 });
       }
+      addInstancedBoxes(grp, corridorPillarMat, pierBoxes, true, true);
+      addInstancedBoxes(grp, corridorSlabMat, slabDetailBoxes, false, true);
+      addInstancedBoxes(grp, corridorRailBarMat, railBarBoxes, false, false);
     }
 
     function addOpenCorridorEave(roofFloorNum, x1, x2, wallZ, dirZ, roofRailRange = null, extraDepth = 0.0) {
@@ -2325,26 +2387,29 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
 
       // Top-floor overhanging eave slab matching corridor width
       addBox(grp, len + 0.8, eaveH, depth, cx, yTop + eaveH * 0.5, midZ, corridorSlabMat, true, true);
+      const eaveBracketBoxes = [];
       const nBrackets = Math.max(3, Math.round(len / 6.6));
       for (let i = 0; i <= nBrackets; i++) {
         const px = x1 + 0.35 + (i / nBrackets) * (len - 0.7);
-        addBox(grp, 0.40, 0.44, 0.36, px, yTop + eaveH * 0.5, wallZ + dirZ * (depth + 0.08), corridorSlabMat, false, false);
+        eaveBracketBoxes.push({ x: px, y: yTop + eaveH * 0.5, z: wallZ + dirZ * (depth + 0.08), w: 0.40, h: 0.44, d: 0.36 });
       }
+      addInstancedBoxes(grp, corridorSlabMat, eaveBracketBoxes, false, false);
 
-      // Optional white rooftop safety railing with L-return end closures back to roof parapet
+      // Optional white rooftop safety railing with L-return end closures back to roof parapet (shadows off on thin railings)
       if (roofRailRange) {
         const [rx1, rx2] = roofRailRange;
         const rLen = rx2 - rx1;
         const rCx = (rx1 + rx2) * 0.5;
         const railH = 1.1;
+        const roofRailBarBoxes = [];
         const railTex = createRailingTexture(Math.max(2, Math.round(rLen / 2.2)));
         const railMat = new THREE.MeshStandardMaterial({ map: railTex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.45 });
         const railPlane = new THREE.Mesh(new THREE.PlaneGeometry(rLen, railH), railMat);
         railPlane.position.set(rCx, yTop + eaveH + railH * 0.5, outerZ);
-        railPlane.castShadow = true;
-        railPlane.receiveShadow = true;
+        railPlane.castShadow = false;
+        railPlane.receiveShadow = false;
         grp.add(railPlane);
-        addBox(grp, rLen, 0.08, 0.11, rCx, yTop + eaveH + railH, outerZ, corridorRailBarMat, true, false);
+        roofRailBarBoxes.push({ x: rCx, y: yTop + eaveH + railH, z: outerZ, w: rLen, h: 0.08, d: 0.11 });
 
         // L-return end railings back to roof parapet wall so rooftop railing never floats in mid-air
         const retSpan = depth - 0.10;
@@ -2355,14 +2420,15 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
           const retPlane = new THREE.Mesh(new THREE.PlaneGeometry(retSpan, railH), retMat);
           retPlane.rotation.y = Math.PI / 2;
           retPlane.position.set(endX, yTop + eaveH + railH * 0.5, retMidZ);
-          retPlane.castShadow = true;
-          retPlane.receiveShadow = true;
+          retPlane.castShadow = false;
+          retPlane.receiveShadow = false;
           grp.add(retPlane);
-          addBox(grp, 0.11, 0.08, retSpan + 0.11, endX, yTop + eaveH + railH, retMidZ + dirZ * 0.015, corridorRailBarMat, true, false);
-          addBox(grp, 0.10, 0.07, retSpan + 0.04, endX, yTop + eaveH + 0.05, retMidZ, corridorRailBarMat, true, false);
-          addBox(grp, 0.10, railH, 0.10, endX, yTop + eaveH + railH * 0.5, outerZ, corridorRailBarMat, true, false);
-          addBox(grp, 0.10, railH, 0.10, endX, yTop + eaveH + railH * 0.5, wallZ + dirZ * 0.06, corridorRailBarMat, true, false);
+          roofRailBarBoxes.push({ x: endX, y: yTop + eaveH + railH, z: retMidZ + dirZ * 0.015, w: 0.11, h: 0.08, d: retSpan + 0.11 });
+          roofRailBarBoxes.push({ x: endX, y: yTop + eaveH + 0.05, z: retMidZ, w: 0.10, h: 0.07, d: retSpan + 0.04 });
+          roofRailBarBoxes.push({ x: endX, y: yTop + eaveH + railH * 0.5, z: outerZ, w: 0.10, h: railH, d: 0.10 });
+          roofRailBarBoxes.push({ x: endX, y: yTop + eaveH + railH * 0.5, z: wallZ + dirZ * 0.06, w: 0.10, h: railH, d: 0.10 });
         });
+        addInstancedBoxes(grp, corridorRailBarMat, roofRailBarBoxes, false, false);
       }
     }
 
@@ -2523,36 +2589,22 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     const mainEntryGlassMat = new THREE.MeshStandardMaterial({ color: 0x455a6e, roughness: 0.22, metalness: 0.25 });
     const mainEntryFrameMat = new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.45, metalness: 0.35 });
 
-    const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
-    const unitPlaneGeo = new THREE.PlaneGeometry(1, 1);
-    const instMat4 = new THREE.Matrix4();
-    const instPos = new THREE.Vector3();
-    const instQuat = new THREE.Quaternion();
-    const instScale = new THREE.Vector3();
-    const zAxis = new THREE.Vector3(0, 0, 1);
-
-    function addInstancedBoxes(parent, mat, transforms, cast = true, receive = true) {
-      if (transforms.length === 0) return null;
-      const im = new THREE.InstancedMesh(unitBoxGeo, mat, transforms.length);
-      im.castShadow = cast;
-      im.receiveShadow = receive;
-      for (let i = 0; i < transforms.length; i++) {
-        const t = transforms[i];
-        instPos.set(t.x, t.y, t.z);
-        instQuat.setFromAxisAngle(zAxis, t.rz || 0);
-        instScale.set(t.w, t.h, t.d);
-        instMat4.compose(instPos, instQuat, instScale);
-        im.setMatrixAt(i, instMat4);
-      }
-      im.instanceMatrix.needsUpdate = true;
-      parent.add(im);
-      return im;
-    }
-
+    // Per-floor window batch accumulator (emitted as InstancedMesh at end of each floor loop)
+    let activeWinBatches = null;
     function addMainFrontWin(parent, cx, cy, z, w, h, mat) {
+      if (activeWinBatches) {
+        let list = activeWinBatches.get(mat);
+        if (!list) {
+          list = [];
+          activeWinBatches.set(mat, list);
+        }
+        list.push({ x: cx, y: cy, z, w, h });
+        return null;
+      }
       const m = new THREE.Mesh(unitPlaneGeo, mat);
       m.scale.set(w, h, 1);
       m.position.set(cx, cy, z);
+      m.castShadow = false;
       m.receiveShadow = true;
       parent.add(m);
       return m;
@@ -2583,6 +2635,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       const winH = 1.92;
       const frameBoxes = [];
       const braceBoxes = [];
+      activeWinBatches = new Map();
 
       // --- 1F West Wing South Windows (-56.2 .. -46.5) ---
       if (f === 1) {
@@ -2783,6 +2836,10 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       if (braceBoxes.length > 0) {
         addInstancedBoxes(shellGrp, mainBraceMat, braceBoxes, true, true);
       }
+      activeWinBatches.forEach((list, mat) => {
+        addInstancedPlanes(shellGrp, mat, list, false, true);
+      });
+      activeWinBatches = null;
 
       // 本館 East Gable Wall (X = 27.5, Z: 14.5..25.5, visible right beside the skybridge in photo 2):
       // Warm ochre concrete corner columns & floor spandrel beams framing reddish-dark-brown brick-tile infill
@@ -2969,30 +3026,31 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       addBox(roofLayers[4], 0.9, 0.06, 0.06, antX, mRoofY + 6.1, antZ, antMat, false, false);
     }
     // 2 elevated south-facing solar panel banks (太陽光パネル 2列: clearly raised on metal rack frames per photos 2 & 3)
-    [[-17.2, 18.2], [9.2, 18.2]].forEach(([sx, sz]) => {
-      const bankLen = 18.0, bankD = 4.2;
-      // Raised steel rack trusses (higher at north edge so south-facing panels tilt prominently above parapet)
-      for (let dx = -8.0; dx <= 8.1; dx += 4.0) {
-        addBox(roofLayers[4], 0.16, 2.15, 0.16, sx + dx, mRoofY + 1.07, sz - 1.55, solarFrameMat, false, false);
-        addBox(roofLayers[4], 0.16, 0.82, 0.16, sx + dx, mRoofY + 0.41, sz + 1.55, solarFrameMat, false, false);
-      }
-      addBox(roofLayers[4], bankLen - 0.6, 0.16, 0.18, sx, mRoofY + 2.10, sz - 1.55, solarFrameMat, false, false);
-      addBox(roofLayers[4], bankLen - 0.6, 0.16, 0.18, sx, mRoofY + 0.78, sz + 1.55, solarFrameMat, false, false);
+    {
+      const solarRackBoxes = [];
+      [[-17.2, 18.2], [9.2, 18.2]].forEach(([sx, sz]) => {
+        const bankLen = 18.0, bankD = 4.2;
+        // Raised steel rack trusses (higher at north edge so south-facing panels tilt prominently above parapet)
+        for (let dx = -8.0; dx <= 8.1; dx += 4.0) {
+          solarRackBoxes.push({ x: sx + dx, y: mRoofY + 1.07, z: sz - 1.55, w: 0.16, h: 2.15, d: 0.16 });
+          solarRackBoxes.push({ x: sx + dx, y: mRoofY + 0.41, z: sz + 1.55, w: 0.16, h: 0.82, d: 0.16 });
+        }
+        solarRackBoxes.push({ x: sx, y: mRoofY + 2.10, z: sz - 1.55, w: bankLen - 0.6, h: 0.16, d: 0.18 });
+        solarRackBoxes.push({ x: sx, y: mRoofY + 0.78, z: sz + 1.55, w: bankLen - 0.6, h: 0.16, d: 0.18 });
 
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(bankLen, 0.12, bankD), solarMat);
-      panel.position.set(sx, mRoofY + 1.52, sz);
-      panel.rotation.x = 0.38;
-      panel.castShadow = true;
-      panel.receiveShadow = true;
-      roofLayers[4].add(panel);
-      // Crisp aluminum rib dividers on solar bank
-      for (let dx = -7.2; dx <= 7.3; dx += 2.4) {
-        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.15, bankD + 0.04), solarFrameMat);
-        rib.position.set(sx + dx, mRoofY + 1.53, sz);
-        rib.rotation.x = 0.38;
-        roofLayers[4].add(rib);
-      }
-    });
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(bankLen, 0.12, bankD), solarMat);
+        panel.position.set(sx, mRoofY + 1.52, sz);
+        panel.rotation.x = 0.38;
+        panel.castShadow = true;
+        panel.receiveShadow = true;
+        roofLayers[4].add(panel);
+        // Crisp aluminum rib dividers on solar bank
+        for (let dx = -7.2; dx <= 7.3; dx += 2.4) {
+          solarRackBoxes.push({ x: sx + dx, y: mRoofY + 1.53, z: sz, w: 0.12, h: 0.15, d: bankD + 0.04, rx: 0.38 });
+        }
+      });
+      addInstancedBoxes(roofLayers[4], solarFrameMat, solarRackBoxes, false, false);
+    }
 
     // 2) 特別教室棟 (Special Classroom Building: 1F-3F, 72.5m x 11.0m, X:-38.0..34.5, Z:-26.0..-15.0)
     for (let f = 1; f <= 3; f++) {
@@ -3212,7 +3270,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         const railPlane = new THREE.Mesh(new THREE.PlaneGeometry(railSpanL, railH), roofRailMat);
         railPlane.rotation.y = Math.PI / 2;
         railPlane.position.set(rx, wy + 0.48 + railH * 0.5, wCz);
-        railPlane.castShadow = true;
+        railPlane.castShadow = false;
+        railPlane.receiveShadow = false;
         roofLayers[2].add(railPlane);
         addBox(roofLayers[2], 0.11, 0.09, railSpanL, rx, wy + 0.48 + railH, wCz, roofRailBarMat, false, false);
       });
@@ -3242,38 +3301,46 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       addBox(floorLayers[1].interior, wW, 0.24, wL, wCx, 0.12, wCz, plinthMat, false, true);
       const colZs = [];
       for (let i = 0; i < 8; i++) colZs.push(wz1 + 1.6 + i * ((wL - 3.2) / 7));
+      const pilotiShellCols = [];
+      const pilotiIntCols = [];
       [wx1 + 0.35, wx2 - 0.35].forEach((cx) => {
         colZs.forEach((cz) => {
-          addBox(floorLayers[1].shell, 0.38, by - 0.72, 0.38, cx, 0.24 + (by - 0.72) / 2, cz, colMat);
-          addBox(floorLayers[1].interior, 0.38, 1.21, 0.38, cx, 0.845, cz, colMat);
+          pilotiShellCols.push({ x: cx, y: 0.24 + (by - 0.72) / 2, z: cz, w: 0.38, h: by - 0.72, d: 0.38 });
+          pilotiIntCols.push({ x: cx, y: 0.845, z: cz, w: 0.38, h: 1.21, d: 0.38 });
         });
       });
+      addInstancedBoxes(floorLayers[1].shell, colMat, pilotiShellCols, true, true);
+      addInstancedBoxes(floorLayers[1].interior, colMat, pilotiIntCols, true, true);
       addBox(floorLayers[1].shell, wW + 0.12, 0.48, wL, wCx, by - 0.24, wCz, girderMat);
 
       addBox(roofLayers[1], wW + 0.12, 0.20, wL, wCx, by + 0.10, wCz, girderMat);
       addBox(roofLayers[1], wW - 0.36, 0.03, wL, wCx, by + 0.215, wCz, walkMat, false, true);
       addBox(roofLayers[1], wW - 1.4, 0.01, wL, wCx, by + 0.235, wCz, centerMat, false, true);
 
-      // Side white vertical-picket guardrails on 2F West Open Walkway:
+      // Side white vertical-picket guardrails on 2F West Open Walkway (batched into 2 InstancedMeshes, castShadow=false):
       // - West edge (idx 0): keep closed all the way North to 特別教室棟 portal frame (wz1) so there is zero fall gap beside the frame,
       //   while trimming South end by CORRIDOR_DEPTH so 本館 2F West open corridor joins seamlessly.
       // - East edge (idx 1): trim BOTH ends by CORRIDOR_DEPTH so both 本館 2F & 特別教室棟 2F corridors open seamlessly onto the bridge.
+      const walkwayPickets = [];
+      const walkwayPosts = [];
       [wx1 + 0.14, wx2 - 0.14].forEach((rx, sideIdx) => {
         const zStart = sideIdx === 0 ? wz1 + 0.12 : wz1 + CORRIDOR_DEPTH;
         const zEnd = wz2 - CORRIDOR_DEPTH;
         const spanL = Math.max(4.0, zEnd - zStart);
         const spanCz = (zStart + zEnd) * 0.5;
-        addBox(roofLayers[1], 0.11, 0.10, spanL, rx, by + 1.29, spanCz, picketMat, true, false);
-        addBox(roofLayers[1], 0.09, 0.08, spanL, rx, by + 0.34, spanCz, picketMat, true, false);
+        walkwayPickets.push({ x: rx, y: by + 1.29, z: spanCz, w: 0.11, h: 0.10, d: spanL });
+        walkwayPickets.push({ x: rx, y: by + 0.34, z: spanCz, w: 0.09, h: 0.08, d: spanL });
         for (let rz = zStart + 0.35; rz <= zEnd - 0.3; rz += 0.75) {
-          addBox(roofLayers[1], 0.07, 0.90, 0.07, rx, by + 0.81, rz, picketMat, false, false);
+          walkwayPickets.push({ x: rx, y: by + 0.81, z: rz, w: 0.07, h: 0.90, d: 0.07 });
         }
         colZs.forEach((cz) => {
           if (cz >= zStart && cz <= zEnd) {
-            addBox(roofLayers[1], 0.12, 1.14, 0.12, rx, by + 0.77, cz, postMat, true, false);
+            walkwayPosts.push({ x: rx, y: by + 0.77, z: cz, w: 0.12, h: 1.14, d: 0.12 });
           }
         });
       });
+      addInstancedBoxes(roofLayers[1], picketMat, walkwayPickets, false, false);
+      addInstancedBoxes(roofLayers[1], postMat, walkwayPosts, false, false);
 
       addBox(roofLayers[1], wW - 0.2, 0.28, 0.36, wCx, by + 2.44, wz1 + 0.18, parapetMat);
       addBox(roofLayers[1], wW - 0.2, 0.28, 0.36, wCx, by + 2.44, wz2 - 0.18, parapetMat);
@@ -3508,21 +3575,27 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
           const railCx = (railX1 + railX2) * 0.5;
           const railH = 0.30;
           const railTopY = yDeck + parapetH + railH;
+          const postGeo = new THREE.CylinderGeometry(0.020, 0.020, railH, 6);
+          const nPosts = 6;
+          const postInst = new THREE.InstancedMesh(postGeo, steelMat, nPosts * 2);
+          postInst.castShadow = false;
+          postInst.receiveShadow = false;
+          let pIdx = 0;
           [bz1 + wallT * 0.5, bz2 - wallT * 0.5].forEach((rz) => {
             const topPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.030, 0.030, railLen, 8), steelMat);
             topPipe.rotation.z = Math.PI / 2;
             topPipe.position.set(railCx, railTopY, rz);
-            topPipe.castShadow = true;
+            topPipe.castShadow = false;
+            topPipe.receiveShadow = false;
             shellGrp.add(topPipe);
-            const nPosts = 6;
             for (let i = 0; i < nPosts; i++) {
               const px = railX1 + 0.18 + (i / (nPosts - 1)) * (railLen - 0.36);
-              const post = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.020, railH, 6), steelMat);
-              post.position.set(px, railTopY - railH * 0.5, rz);
-              post.castShadow = true;
-              shellGrp.add(post);
+              instMat4.makeTranslation(px, railTopY - railH * 0.5, rz);
+              postInst.setMatrixAt(pIdx++, instMat4);
             }
           });
+          postInst.instanceMatrix.needsUpdate = true;
+          shellGrp.add(postInst);
         }
       });
     }
@@ -3649,15 +3722,24 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       };
     }
 
-    // Isolate materials per mesh so toggling transparency on one floor/roof never mutates another
+    // Isolate materials per layer group (deduplicated within each group so shared materials aren't over-cloned)
     function isolateLayerMaterials(group) {
+      const cloneMap = new Map();
+      const getCloned = (m) => {
+        let c = cloneMap.get(m);
+        if (!c) {
+          c = m.clone();
+          cloneMap.set(m, c);
+        }
+        return c;
+      };
       group.traverse((obj) => {
         if (!obj.isMesh || !obj.material) return;
         obj.userData.origCastShadow = obj.castShadow;
         if (Array.isArray(obj.material)) {
-          obj.material = obj.material.map((m) => m.clone());
+          obj.material = obj.material.map(getCloned);
         } else {
-          obj.material = obj.material.clone();
+          obj.material = getCloned(obj.material);
         }
       });
     }
@@ -3667,14 +3749,18 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     });
     isolateLayerMaterials(athletic1FGroup);
     isolateLayerMaterials(athleticRoofGroup);
-    // Re-collect cloned window materials so evening window glow mutates active mesh materials
+    // Re-collect unique cloned window materials so evening window glow mutates active mesh materials once each
     windowEmissiveMats.length = 0;
+    const seenWinEmissive = new Set();
     [1, 2, 3, 4].forEach((f) => {
       floorLayers[f].shell.traverse((obj) => {
         if (!obj.isMesh || !obj.material) return;
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         mats.forEach((m) => {
-          if (m && m.emissiveMap) windowEmissiveMats.push(m);
+          if (m && m.emissiveMap && !seenWinEmissive.has(m)) {
+            seenWinEmissive.add(m);
+            windowEmissiveMats.push(m);
+          }
         });
       });
     });
@@ -4236,46 +4322,85 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     openWorldEnvGroup.visible = false;
     scene.add(openWorldEnvGroup);
 
-    // 1) Stylized Fluffy 3D Anime Cumulus Clouds (18 lightweight multi-puff clusters)
+    // 1) Stylized Fluffy 3D Anime Cumulus Clouds (18 clusters × 5 puffs = 90 puffs in 1 single InstancedMesh draw call!)
     const cloudMat = new THREE.MeshLambertMaterial({
       color: 0xffffff,
       emissive: 0xd4ecff,
       emissiveIntensity: 0.26,
       fog: false
     });
-    const openWorldClouds = [];
-    {
-      const puffGeo = new THREE.SphereGeometry(1, 10, 8);
-      const cloudSeeds = [
-        [-170, 74, -145, 1.35, 1.1], [-90, 84, -180, 1.60, 0.85], [15, 76, -195, 1.45, 0.95],
-        [120, 86, -165, 1.55, 1.05], [195, 72, -95, 1.30, 1.2], [205, 80, 20, 1.50, 0.9],
-        [165, 74, 130, 1.35, 1.15], [65, 88, 175, 1.65, 0.8], [-55, 78, 180, 1.40, 1.0],
-        [-165, 82, 135, 1.50, 0.92], [-210, 72, 25, 1.35, 1.12], [-190, 80, -70, 1.45, 0.88],
-        [-35, 96, -95, 1.20, 0.72], [88, 94, -60, 1.25, 0.78], [40, 98, 95, 1.18, 0.75],
-        [-110, 92, 60, 1.22, 0.82], [150, 90, -15, 1.15, 0.96], [-135, 68, -25, 1.12, 1.08]
-      ];
-      cloudSeeds.forEach(([cx, cy, cz, sc, speed], idx) => {
-        const cg = new THREE.Group();
-        cg.position.set(cx, cy, cz);
-        cg.userData.speed = speed;
-        const puffs = [
-          [0, 0, 0, 10.5, 5.2, 7.2],
-          [-7.5, -0.8, 1.2, 7.4, 4.0, 5.8],
-          [7.8, -0.6, -1.0, 8.0, 4.2, 6.0],
-          [2.4, 2.8, 0.5, 6.8, 4.6, 5.4],
-          [-3.6, 2.0, -1.6, 6.2, 4.0, 5.0]
-        ];
-        puffs.forEach(([px, py, pz, sx, sy, sz]) => {
-          const m = new THREE.Mesh(puffGeo, cloudMat);
-          m.position.set(px * sc, py * sc, pz * sc);
-          m.scale.set(sx * sc, sy * sc, sz * sc);
-          cg.add(m);
-        });
-        cg.rotation.y = (idx * 0.7) % Math.PI;
-        openWorldEnvGroup.add(cg);
-        openWorldClouds.push(cg);
-      });
+    const CLOUD_PUFF_DEFS = [
+      [0, 0, 0, 10.5, 5.2, 7.2],
+      [-7.5, -0.8, 1.2, 7.4, 4.0, 5.8],
+      [7.8, -0.6, -1.0, 8.0, 4.2, 6.0],
+      [2.4, 2.8, 0.5, 6.8, 4.6, 5.4],
+      [-3.6, 2.0, -1.6, 6.2, 4.0, 5.0]
+    ];
+    const openWorldClouds = [
+      [-170, 74, -145, 1.35, 1.1], [-90, 84, -180, 1.60, 0.85], [15, 76, -195, 1.45, 0.95],
+      [120, 86, -165, 1.55, 1.05], [195, 72, -95, 1.30, 1.2], [205, 80, 20, 1.50, 0.9],
+      [165, 74, 130, 1.35, 1.15], [65, 88, 175, 1.65, 0.8], [-55, 78, 180, 1.40, 1.0],
+      [-165, 82, 135, 1.50, 0.92], [-210, 72, 25, 1.35, 1.12], [-190, 80, -70, 1.45, 0.88],
+      [-35, 96, -95, 1.20, 0.72], [88, 94, -60, 1.25, 0.78], [40, 98, 95, 1.18, 0.75],
+      [-110, 92, 60, 1.22, 0.82], [150, 90, -15, 1.15, 0.96], [-135, 68, -25, 1.12, 1.08]
+    ].map(([cx, cy, cz, sc, speed], idx) => {
+      const rotY = (idx * 0.7) % Math.PI;
+      return { cx, cy, cz, sc, speed, rotY, cosY: Math.cos(rotY), sinY: Math.sin(rotY) };
+    });
+    const openWorldCloudInst = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(1, 10, 8),
+      cloudMat,
+      openWorldClouds.length * CLOUD_PUFF_DEFS.length
+    );
+    openWorldCloudInst.castShadow = false;
+    openWorldCloudInst.receiveShadow = false;
+    openWorldCloudInst.frustumCulled = false;
+    openWorldEnvGroup.add(openWorldCloudInst);
+
+    const cloudDummyMat = new THREE.Matrix4();
+    const cloudDummyPos = new THREE.Vector3();
+    const cloudDummyQuat = new THREE.Quaternion();
+    const cloudDummyScale = new THREE.Vector3();
+    const cloudYAxis = new THREE.Vector3(0, 1, 0);
+
+    function updateOpenWorldCloudMatrices() {
+      let idx = 0;
+      for (let i = 0; i < openWorldClouds.length; i++) {
+        const c = openWorldClouds[i];
+        cloudDummyQuat.setFromAxisAngle(cloudYAxis, c.rotY);
+        for (let p = 0; p < CLOUD_PUFF_DEFS.length; p++) {
+          const def = CLOUD_PUFF_DEFS[p];
+          const lx = def[0] * c.sc;
+          const ly = def[1] * c.sc;
+          const lz = def[2] * c.sc;
+          cloudDummyPos.set(
+            c.cx + lx * c.cosY + lz * c.sinY,
+            c.cy + ly,
+            c.cz - lx * c.sinY + lz * c.cosY
+          );
+          cloudDummyScale.set(def[3] * c.sc, def[4] * c.sc, def[5] * c.sc);
+          cloudDummyMat.compose(cloudDummyPos, cloudDummyQuat, cloudDummyScale);
+          openWorldCloudInst.setMatrixAt(idx++, cloudDummyMat);
+        }
+      }
+      openWorldCloudInst.instanceMatrix.needsUpdate = true;
     }
+    updateOpenWorldCloudMatrices();
+
+    // 1B) Lightweight 1-Quad Additive Anime Sun Halo Sprite (zero post-processing / zero Bloom overhead)
+    const openWorldSunSpriteMat = new THREE.SpriteMaterial({
+      map: createGlowSpriteTexture(),
+      color: 0xfff5d6,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+      fog: false,
+      blending: THREE.AdditiveBlending
+    });
+    const openWorldSunSprite = new THREE.Sprite(openWorldSunSpriteMat);
+    openWorldSunSprite.scale.set(165, 165, 1);
+    openWorldSunSprite.renderOrder = -6;
+    openWorldEnvGroup.add(openWorldSunSprite);
 
     // 2) Floating Sunlight Motes & Breeze Blossom/Leaf Particles (150 lightweight Points)
     const MOTE_COUNT = 150;
@@ -4391,6 +4516,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     let currentDomeGlow = 0.0;
     let lastShadowEnabled = true;
     const tmpColA = new THREE.Color();
+    const lastSunOffset = new THREE.Vector3();
 
     function applyTimeLighting(minVal) {
       const m = Math.max(SOLAR_MIN_START, Math.min(SOLAR_MIN_END, minVal));
@@ -4430,8 +4556,24 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
 
       // Update DirectionalLight & Sky Sun direction from SunCalc with 15° True North alignment
       applySunCalcVector(sunPos, sunLight.position, skyUniforms.uSunDir.value, sunLight.target.position);
+      lastSunOffset.subVectors(sunLight.position, sunLight.target.position);
       sunLight.color.lerpColors(a.sunColor, b.sunColor, s);
       sunLight.intensity = THREE.MathUtils.lerp(a.sunInt, b.sunInt, s);
+
+      // Sync lightweight 1-quad Additive anime sun halo sprite (Campus Walk only)
+      if (openWorldVisualMode) {
+        const sunVis = altDeg > -3.5;
+        openWorldSunSprite.visible = sunVis;
+        if (sunVis) {
+          openWorldSunSprite.position.copy(skyUniforms.uSunDir.value).multiplyScalar(430);
+          openWorldSunSpriteMat.color.copy(skyUniforms.uSunGlowColor.value);
+          const goldenBoost = altDeg < 14 ? 0.62 : 0.34;
+          const horizonFade = altDeg < 0 ? Math.max(0, 1 + altDeg / 3.5) : 1.0;
+          openWorldSunSpriteMat.opacity = goldenBoost * horizonFade;
+          const haloSz = altDeg < 14 ? 210 : 145;
+          openWorldSunSprite.scale.set(haloSz, haloSz, 1);
+        }
+      }
 
       // Disable harsh direct sunlight shadows when the sun is below the horizon (altitude <= 0°)
       const castSunShadow = altDeg > 0.2;
@@ -5521,6 +5663,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       cachedViewH = Math.max(1, container.clientHeight || window.innerHeight);
       camera.aspect = cachedViewW / cachedViewH;
       camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       renderer.setSize(cachedViewW, cachedViewH);
       labelsDirty = true;
     }
@@ -5617,12 +5760,13 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       // Open-World Anime Atmosphere Animation (runs ONLY in Campus Walk Mode)
       if (openWorldVisualMode) {
         const tSec = now * 0.001;
-        // 1) Lazy drifting cumulus clouds across the sky dome
+        // 1) Lazy drifting cumulus clouds across the sky dome (single InstancedMesh update)
         for (let i = 0; i < openWorldClouds.length; i++) {
-          const cg = openWorldClouds[i];
-          cg.position.x += cg.userData.speed * dt * 1.4;
-          if (cg.position.x > 250) cg.position.x = -250;
+          const c = openWorldClouds[i];
+          c.cx += c.speed * dt * 1.4;
+          if (c.cx > 250) c.cx = -250;
         }
+        updateOpenWorldCloudMatrices();
         // 2) Gentle breeze sway on campus & Joko-an maple tree canopies
         for (let i = 0; i < swayingFoliage.length; i++) {
           const sf = swayingFoliage[i];
@@ -5655,6 +5799,22 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     let stopRoutePlaybackHook = null;
     let externalCameraActive = false;
     let walkFrameCallback = null;
+    const lastWalkShadowFocus = new THREE.Vector3(1e9, 1e9, 1e9);
+
+    function updateWalkShadowFocus(px, py, pz, force = false) {
+      if (!externalCameraActive) return;
+      if (!force) {
+        const dx = px - lastWalkShadowFocus.x;
+        const dy = py - lastWalkShadowFocus.y;
+        const dz = pz - lastWalkShadowFocus.z;
+        if (dx * dx + dy * dy + dz * dz < 0.2025) return; // < 0.45m moved -> skip shadow pass
+      }
+      lastWalkShadowFocus.set(px, py, pz);
+      sunLight.target.position.set(px, py, pz);
+      sunLight.target.updateMatrixWorld();
+      sunLight.position.copy(sunLight.target.position).add(lastSunOffset);
+      markShadowDirty();
+    }
 
     function setExternalCameraControl(active) {
       const next = !!active;
@@ -5666,9 +5826,10 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         camera.near = 0.12;
         camera.fov = 56;
         camera.updateProjectionMatrix();
-        // Tighten directional shadow frustum over all walkable campus areas (本館〜中庭〜体育館への道)
+        // Tight player-centered shadow frustum (42m radius): sharper feet shadows & ~80% campus frustum-culled out of shadow pass
+        lastWalkShadowFocus.set(1e9, 1e9, 1e9);
         sunLight.target.position.set(4, 4, -22);
-        const wd = 96;
+        const wd = 42;
         sunLight.shadow.camera.left = -wd;
         sunLight.shadow.camera.right = wd;
         sunLight.shadow.camera.top = wd;
@@ -5765,11 +5926,13 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         scene,
         camera,
         controls,
+        renderer,
         domElement: renderer.domElement,
         markShadowDirty
       }),
       setExternalCameraControl,
       setOpenWorldVisualMode,
+      updateWalkShadowFocus,
       setWalkFrameCallback: (fn) => { walkFrameCallback = typeof fn === 'function' ? fn : null; },
       // Route navigation bindings
       computeShortestRoute,
