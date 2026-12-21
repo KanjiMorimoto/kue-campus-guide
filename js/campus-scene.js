@@ -1015,6 +1015,67 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       return tex;
     }
 
+    // Exterior horizontal warm gray-beige ceramic tile texture for the 本館–メディアセンター skybridge (photo 3)
+    function createBridgeTileTexture(repeatX = 4.0, repeatY = 1.1) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#b4a599';
+      ctx.fillRect(0, 0, 256, 128);
+      // Distinct wide horizontal ceramic tile courses (matching photo 3)
+      const rows = 10, cols = 4;
+      const rh = 128 / rows, cw = 256 / cols;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const shade = ((r * 7 + c * 3) % 5) - 2;
+          ctx.fillStyle = `rgb(${180 + shade * 4}, ${166 + shade * 4}, ${155 + shade * 3})`;
+          ctx.fillRect(c * cw + 1, r * rh + 1.5, cw - 2, rh - 2.5);
+        }
+      }
+      // Crisp horizontal mortar grooves & lighter vertical joints
+      ctx.fillStyle = 'rgba(65, 56, 50, 0.34)';
+      for (let r = 0; r < rows; r++) ctx.fillRect(0, r * rh, 256, 1.8);
+      ctx.fillStyle = 'rgba(65, 56, 50, 0.22)';
+      for (let c = 0; c < cols; c++) ctx.fillRect(c * cw, 0, 1.0, 128);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeatX, repeatY);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // Interior raw exposed architectural concrete texture with formwork tie-hole dots (photo 2)
+    function createRawConcreteTexture(repeatX = 4) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createLinearGradient(0, 0, 0, 128);
+      grad.addColorStop(0, '#9fa5aa');
+      grad.addColorStop(0.25, '#b6bbc0');
+      grad.addColorStop(0.85, '#adb2b7');
+      grad.addColorStop(1, '#8f959a');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 128);
+      // Subtle vertical panel seam & round formwork tie-holes
+      ctx.fillStyle = 'rgba(65, 70, 76, 0.22)';
+      ctx.fillRect(127, 0, 2, 128);
+      ctx.fillStyle = 'rgba(55, 60, 66, 0.52)';
+      [[64, 38], [192, 38], [64, 92], [192, 92]].forEach(([hx, hy]) => {
+        ctx.beginPath();
+        ctx.arc(hx, hy, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.repeat.set(repeatX, 1);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
     // =========================================================================
     // 5. GROUND, CAMPUS TERRAIN, COURTS, TREES & EXTERIOR LANDSCAPE
     // =========================================================================
@@ -2268,9 +2329,9 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     addBox(floorLayers[1].shell, 0.6, FLOOR_H, 0.6, MCX(25.35), FLOOR_H / 2, MCZ(-0.65), mcColMat);
     addBox(floorLayers[1].shell, 0.6, FLOOR_H, 0.6, MCX(30.05), FLOOR_H / 2, MCZ(-0.65), mcColMat);
 
-    // 1F Roofs (倉庫・湯茶室) + 2F開放テラス
+    // 1F Roofs (倉庫・湯茶室: trimmed cleanly north of the 2F skybridge deck at Z=15.0) + 2F開放テラス
     addMappedBox(roofLayers[1], MCX, MCZ, 23.0, 25.1, FLOOR_H, FLOOR_H + 0.26, 1.5, 4.7, roofMat);
-    addMappedBox(roofLayers[1], MCX, MCZ, 23.0, 25.1, FLOOR_H, FLOOR_H + 0.26, 13.4, 17.0, roofMat);
+    addMappedBox(roofLayers[1], MCX, MCZ, 23.0, 25.1, FLOOR_H, FLOOR_H + 0.26, 13.4, 15.3, roofMat);
     const terraceMat = new THREE.MeshStandardMaterial({ color: 0xdbe2e8, roughness: 0.85 });
     const terraceRailMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.7 });
     addMappedBox(roofLayers[1], MCX, MCZ, 30.5, 44.0, FLOOR_H + 0.02, FLOOR_H + 0.18, -4.0, -1.0, terraceMat);
@@ -2292,9 +2353,6 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     addSlabM(2, MCX, MCZ, 34.8, 38.2, 18.5, 22.4, COLORS.mediaAccent);
     addShellM(2, MCX, MCZ, 38.2, 43.2, 18.5, 22.0, COLORS.mediaAccent, null);
     addSlabM(2, MCX, MCZ, 38.2, 43.2, 18.5, 22.0, COLORS.mediaAccent);
-    // SW Skybridge (2F) connecting 本館 East (X=27.5) to メディアC West (X=36.0)
-    addShellBlock(2, MX(20.0), MCX(25.0), 15.0, 18.2, 0xd8c3b8, specialWinTex, 'z');
-    addFloorSlabAndRim(2, MX(20.0), MCX(25.0), 15.0, 18.2, 0xd8c3b8);
 
     // 3F
     addShellM(3, MCX, MCZ, 25.0, 30.5, -1.0, 13.5, COLORS.mediaWall, mediaWinTex, 'x');
@@ -2307,9 +2365,117 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     addSlabM(3, MCX, MCZ, 34.8, 38.2, 18.5, 22.4, COLORS.mediaAccent);
     addShellM(3, MCX, MCZ, 38.2, 43.2, 18.5, 22.0, COLORS.mediaAccent, null);
     addSlabM(3, MCX, MCZ, 38.2, 43.2, 18.5, 22.0, COLORS.mediaAccent);
-    // SW Skybridge (3F)
-    addShellBlock(3, MX(20.0), MCX(25.0), 15.0, 18.2, 0xd8c3b8, specialWinTex, 'z');
-    addFloorSlabAndRim(3, MX(20.0), MCX(25.0), 15.0, 18.2, 0xd8c3b8);
+
+    // Open-Air 2F & 3F Skybridges connecting 本館 East (X=27.5) to メディアセンター West (X=36.0)
+    // Photo-accurate roofless tile-clad concrete U-channel bridges + full-height portal pier on 本館 side + 3F stainless handrails
+    {
+      const bx1 = MX(20.0), bx2 = MCX(25.0), bW = bx2 - bx1, bCx = (bx1 + bx2) * 0.5;
+      const bz1 = 15.0, bz2 = 18.2, bD = bz2 - bz1, bCz = (bz1 + bz2) * 0.5;
+      const pierW = 1.75; // Solid tile-clad structural pier on 本館 side (X: 27.5..29.25)
+      const pierCx = bx1 + pierW * 0.5;
+      const wallT = 0.28;
+      const parapetH = 1.32;
+      const slabT = 0.40;
+
+      const bridgeTileTex = createBridgeTileTexture(4.0, 1.1);
+      const bridgeTileMat = new THREE.MeshStandardMaterial({ map: bridgeTileTex, roughness: 0.72 });
+      const pierTileTex = createBridgeTileTexture(0.85, 2.2);
+      const pierTileMat = new THREE.MeshStandardMaterial({ map: pierTileTex, roughness: 0.72 });
+      const rawConcMat = new THREE.MeshStandardMaterial({ map: createRawConcreteTexture(3.5), roughness: 0.80 });
+      const soffitConcMat = new THREE.MeshStandardMaterial({ color: 0x8f969d, roughness: 0.85 });
+      const deckMat = new THREE.MeshStandardMaterial({ color: 0x626a73, roughness: 0.86 });
+      const deckSeamMat = new THREE.MeshStandardMaterial({ color: 0x454c54, roughness: 0.90 });
+      const copingMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.78 });
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0xd4dbe2, roughness: 0.30, metalness: 0.65 });
+      const doorFrameMat = new THREE.MeshStandardMaterial({ color: 0x2a2d32, roughness: 0.45, metalness: 0.3 });
+      const doorGlassMat = new THREE.MeshStandardMaterial({ color: 0x7ea2be, roughness: 0.25, metalness: 0.2 });
+
+      // 1F Base of the portal pier on 本館 East side (X: 27.5..29.25, Y: 0..FLOOR_H): tile on N/S, raw concrete facing road (+X)
+      const pier1FMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(pierW, FLOOR_H, bD),
+        [rawConcMat, pierTileMat, soffitConcMat, soffitConcMat, pierTileMat, pierTileMat]
+      );
+      pier1FMesh.position.set(pierCx, FLOOR_H * 0.5, bCz);
+      pier1FMesh.castShadow = true;
+      pier1FMesh.receiveShadow = true;
+      floorLayers[1].shell.add(pier1FMesh);
+
+      // Build 2F and 3F open-air concrete/tile U-channel skybridges (NO enclosed walls, NO roof on 3F!)
+      [2, 3].forEach((f) => {
+        const yFloor = (f - 1) * FLOOR_H;
+        const shellGrp = floorLayers[f].shell;
+
+        // Exposed concrete soffit slab & smooth waterproof slate walkway deck
+        addBox(shellGrp, bW, slabT, bD, bCx, yFloor - slabT * 0.5 + 0.08, bCz, soffitConcMat, true, true);
+        addBox(shellGrp, bW - 0.06, 0.04, bD - wallT * 2, bCx, yFloor + 0.10, bCz, deckMat, false, true);
+        addBox(shellGrp, bW - 0.08, 0.01, 0.04, bCx, yFloor + 0.125, bCz, deckSeamMat, false, false);
+
+        // North (bz1) and South (bz2) solid parapet walls: warm gray-beige tile outside, raw concrete inside
+        // BoxGeometry material order: [+X, -X, +Y, -Y, +Z (South), -Z (North)]
+        const southWall = new THREE.Mesh(
+          new THREE.BoxGeometry(bW, parapetH, wallT),
+          [bridgeTileMat, bridgeTileMat, copingMat, soffitConcMat, bridgeTileMat, rawConcMat]
+        );
+        southWall.position.set(bCx, yFloor + 0.08 + parapetH * 0.5, bz2 - wallT * 0.5);
+        southWall.castShadow = true;
+        southWall.receiveShadow = true;
+        shellGrp.add(southWall);
+
+        const northWall = new THREE.Mesh(
+          new THREE.BoxGeometry(bW, parapetH, wallT),
+          [bridgeTileMat, bridgeTileMat, copingMat, soffitConcMat, rawConcMat, bridgeTileMat]
+        );
+        northWall.position.set(bCx, yFloor + 0.08 + parapetH * 0.5, bz1 + wallT * 0.5);
+        northWall.castShadow = true;
+        northWall.receiveShadow = true;
+        shellGrp.add(northWall);
+
+        // Media Center side glass doorway at East end of walkway (matches photo 2)
+        addBox(shellGrp, 0.14, 2.35, 1.72, bx2 - 0.05, yFloor + 1.26, bCz, doorFrameMat, false, false);
+        addBox(shellGrp, 0.18, 2.18, 1.48, bx2 - 0.06, yFloor + 1.24, bCz, doorGlassMat, false, false);
+        addBox(shellGrp, 0.20, 2.22, 0.06, bx2 - 0.07, yFloor + 1.25, bCz, doorFrameMat, false, false);
+
+        // Interior cutaway floor slab preserved for floor-selection mode
+        addFloorSlabAndRim(f, bx1, bx2, bz1, bz2, 0xb4a599);
+
+        // On 2F, continue the tile-clad portal pier side cheeks up from 2F parapet top to 3F soffit on 本館 side
+        if (f === 2) {
+          const gapBottom = yFloor + 0.08 + parapetH;
+          const gapTop = 2 * FLOOR_H - slabT + 0.08;
+          const gapH = Math.max(0.2, gapTop - gapBottom);
+          const gapMidY = (gapBottom + gapTop) * 0.5;
+          [bz1 + wallT * 0.5, bz2 - wallT * 0.5].forEach((pz) => {
+            const cheek = new THREE.Mesh(
+              new THREE.BoxGeometry(pierW, gapH, wallT),
+              [rawConcMat, pierTileMat, soffitConcMat, soffitConcMat, pierTileMat, pierTileMat]
+            );
+            cheek.position.set(pierCx, gapMidY, pz);
+            cheek.castShadow = true;
+            cheek.receiveShadow = true;
+            shellGrp.add(cheek);
+          });
+        }
+
+        // On 3F, add the slim brushed stainless-steel top pipe handrail along the Media Center half (photos 2 & 3)
+        if (f === 3) {
+          const railX1 = bx1 + 3.1, railX2 = bx2 - 0.15;
+          const railLen = railX2 - railX1, railCx = (railX1 + railX2) * 0.5;
+          const railTopY = yFloor + 0.08 + parapetH + 0.42;
+          [bz1 + wallT * 0.5, bz2 - wallT * 0.5].forEach((rz) => {
+            const topPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, railLen, 8), steelMat);
+            topPipe.rotation.z = Math.PI / 2;
+            topPipe.position.set(railCx, railTopY, rz);
+            shellGrp.add(topPipe);
+            for (let i = 0; i < 4; i++) {
+              const px = railX1 + 0.25 + (i / 3) * (railLen - 0.5);
+              const post = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.42, 6), steelMat);
+              post.position.set(px, railTopY - 0.21, rz);
+              shellGrp.add(post);
+            }
+          });
+        }
+      });
+    }
 
     // Atrium glass guardrail on 2F & 3F
     [2, 3].forEach((f) => {
@@ -2347,7 +2513,6 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     addMappedBox(roofLayers[3], MCX, MCZ, 34.7, 38.3, mcRoofY, mcRoofY + 2.2, 18.5, 22.6, new THREE.MeshStandardMaterial({ color: COLORS.mediaAccent, roughness: 0.68 }));
     addMappedBox(roofLayers[3], MCX, MCZ, 34.6, 38.4, mcRoofY + 2.2, mcRoofY + 2.5, 18.4, 22.7, roofMat);
     addMappedBox(roofLayers[3], MCX, MCZ, 38.3, 43.4, mcRoofY, mcRoofY + 0.42, 18.5, 22.2, roofMat);
-    addBox(roofLayers[3], MCX(25.0) - MX(20.0) - 0.1, 0.34, 3.6, (MX(20.0) + MCX(25.0)) / 2, mcRoofY + 0.17, 16.6, roofMat);
 
     // =========================================================================
     // 9. CREATE INTERACTIVE ROOM BLOCKS
