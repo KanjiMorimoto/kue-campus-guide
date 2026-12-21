@@ -589,8 +589,51 @@ body.theme-evening .time-tab.active {
 .time-slider-row {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 0 4px;
+  gap: 8px;
+  padding: 0 2px;
+  min-width: 0;
+}
+
+.date-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--surface-divider);
+  background: var(--glass-bg-subtle);
+  color: var(--text-primary);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.date-trigger-btn svg {
+  width: 11.5px;
+  height: 11.5px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+
+.date-trigger-btn:hover,
+.date-trigger-btn[aria-expanded="true"] {
+  background: var(--accent-soft);
+  border-color: rgba(29, 78, 216, 0.28);
+  color: var(--accent);
+}
+
+body.theme-evening .date-trigger-btn:hover,
+body.theme-evening .date-trigger-btn[aria-expanded="true"] {
+  border-color: rgba(245, 158, 11, 0.42);
 }
 
 .time-clock {
@@ -598,16 +641,24 @@ body.theme-evening .time-tab.active {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
-  min-width: 38px;
+  min-width: 34px;
+  flex-shrink: 0;
+}
+
+.time-phase-label {
+  min-width: 64px;
+  text-align: right;
+  white-space: nowrap;
 }
 
 .time-range {
   -webkit-appearance: none;
   appearance: none;
   flex: 1;
+  min-width: 60px;
   height: 5px;
   border-radius: var(--radius-pill);
-  background: linear-gradient(90deg, #60a5fa 0%, #7dd3fc 63.6%, #fbbf24 79%, #ea580c 90.9%, #1e1b4b 100%);
+  background: linear-gradient(90deg, #1e1b4b 0%, #ea580c 12%, #60a5fa 24%, #7dd3fc 70%, #fbbf24 80%, #ea580c 88%, #1e1b4b 100%);
   outline: none;
   cursor: pointer;
 }
@@ -635,6 +686,221 @@ body.theme-evening .time-tab.active {
   background: #ffffff;
   border: 2.5px solid var(--accent);
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.25);
+}
+
+/* ============================================================================
+   Floating Upward Solar Date/Time Popover (Zero backdrop-filter, Mobile-Safe)
+   ============================================================================ */
+.solar-popover {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  transform: translateX(-50%);
+  width: min(336px, calc(100vw - 20px));
+  border-radius: 16px;
+  padding: 11px 12px 12px;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 32;
+}
+
+.solar-popover.is-open {
+  display: flex;
+}
+
+body.mode-bousai .solar-popover {
+  display: none !important;
+}
+
+.solar-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.solar-pop-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: 0.02em;
+}
+
+.solar-pop-close {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--surface-divider);
+  background: var(--glass-bg-subtle);
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.solar-pop-close:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.solar-preset-row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+
+.solar-preset-btn {
+  height: 28px;
+  padding: 0 4px;
+  border-radius: 8px;
+  border: 1px solid var(--surface-divider);
+  background: var(--glass-bg-subtle);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.solar-preset-btn:hover {
+  background: var(--surface-hover);
+}
+
+.solar-preset-btn.active {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.solar-date-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.solar-date-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.solar-date-label strong {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  margin-left: 4px;
+}
+
+.solar-date-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--surface-divider);
+  background: var(--glass-bg-subtle);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-family: inherit;
+  outline: none;
+}
+
+.solar-date-input:focus {
+  border-color: var(--accent);
+}
+
+.solar-info-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: var(--glass-bg-subtle);
+  border: 1px solid var(--surface-divider);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.solar-info-row strong {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.solar-info-dot {
+  color: var(--text-muted);
+}
+
+.solar-pop-time-row {
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--surface-divider);
+}
+
+body.mode-staff .solar-pop-time-row {
+  display: flex;
+}
+
+.solar-pop-time-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.solar-quick-times {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.solar-qtime-btn {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--surface-divider);
+  background: var(--glass-bg-subtle);
+  color: var(--text-primary);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.solar-qtime-btn:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.staff-btn-solar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.staff-btn-solar svg {
+  width: 12px;
+  height: 12px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.staff-btn-solar[aria-expanded="true"] {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: transparent;
 }
 
 /* ============================================================================
@@ -1574,11 +1840,12 @@ body.mode-staff .staff-bar { display: flex; }
   .brand-plaque {
     top: 10px;
     left: 10px;
-    padding: 7px 12px 7px 8px;
-    max-width: calc(100vw - 120px);
+    padding: 7px 11px 7px 8px;
+    max-width: calc(100vw - 156px);
   }
-  .brand-crest { width: 26px; height: 26px; }
-  .brand-title { font-size: 12px; }
+  .brand-text { min-width: 0; overflow: hidden; }
+  .brand-crest { width: 26px; height: 26px; flex-shrink: 0; }
+  .brand-title { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
   .brand-sub   { font-size: 8.5px; }
 
   .top-right-controls {
@@ -1598,6 +1865,11 @@ body.mode-staff .staff-bar { display: flex; }
   .time-tab { padding: 5px 4px; }
   .time-tab-head { font-size: 11px; }
   .time-tab-sub  { font-size: 9px; }
+  .time-slider-row { gap: 6px; padding: 0; }
+  .date-trigger-btn { height: 23px; padding: 0 7px; font-size: 10px; }
+  .time-clock { font-size: 10.5px; min-width: 32px; }
+  .solar-popover { width: calc(100vw - 16px); max-width: 344px; padding: 10px; }
+  .solar-preset-btn { height: 27px; font-size: 10.5px; }
 
   /* Mobile Bottom Sheet for Spot / PDF Viewer */
   .spot-sheet {
@@ -1627,4 +1899,8 @@ body.mode-staff .staff-bar { display: flex; }
 
   .map-pin-badge { padding: 5px 9px 5px 6px; }
   .map-pin-text { font-size: 10.5px; }
+}
+
+@media (max-width: 520px) {
+  .time-phase-label { display: none; }
 }

@@ -8,6 +8,17 @@
  */
 import { createCampusMap } from './campus-scene.js';
 import { PamphletPdfViewer } from './pdf-viewer.js';
+import {
+  getTodayJstParts,
+  SEASON_PRESETS,
+  SOLAR_MIN_START,
+  SOLAR_MIN_END,
+  formatMinutesHHMM,
+  formatDateISO,
+  parseDateISO,
+  isSameDateParts,
+  getDateBadgeLabel
+} from './solar-engine.js';
 
 const urlParams = new URLSearchParams(window.location.search);
 const modeParam = urlParams.get('mode');
@@ -35,7 +46,7 @@ const PHASE_ACCENTS = {
   evening: '#ea580c'
 };
 
-// Deferred UI sync hook invoked whenever 3D scene time (in minutes) changes
+// Deferred UI sync hook invoked whenever 3D scene solar date/time changes
 let onTimeUIUpdate = null;
 
 // Initialize 3D Campus Scene
@@ -44,9 +55,9 @@ const campus = createCampusMap({
   labelsLayer: document.getElementById('labels-layer'),
   pinsLayer: document.getElementById('pins-layer'),
   compassDial: document.getElementById('compass-dial'),
-  onTimeChange: (minutes) => {
-    if (!isBousaiMode && !isStaffMode && onTimeUIUpdate) {
-      onTimeUIUpdate(minutes);
+  onTimeChange: (solarState) => {
+    if (!isBousaiMode && onTimeUIUpdate) {
+      onTimeUIUpdate(solarState);
     }
   }
 });
@@ -228,12 +239,27 @@ btnBousaiShelter.addEventListener('click', () => {
 });
 
 // ============================================================================
-// 3-Phase Time Slider Logic (Normal Mode: Kyoto Vernal Equinox 8:00 - 19:00)
+// SunCalc True Solar Date & Time Controller (Normal & Staff Modes)
 // ============================================================================
 const timeSlider = document.getElementById('time-slider');
 const timeClockEl = document.getElementById('time-clock');
 const timePhaseNameEl = document.getElementById('time-phase-name');
 const timeTabButtons = Array.from(document.querySelectorAll('.time-tab'));
+
+const solarPopover = document.getElementById('solar-popover');
+const btnDatePicker = document.getElementById('btn-date-picker');
+const dateTriggerLabel = document.getElementById('date-trigger-label');
+const staffBtnSolar = document.getElementById('staff-btn-solar');
+const staffSolarLabel = document.getElementById('staff-solar-label');
+const btnCloseSolarPop = document.getElementById('btn-close-solar-pop');
+const solarDateInput = document.getElementById('solar-date-input');
+const solarPresetButtons = Array.from(document.querySelectorAll('.solar-preset-btn'));
+const solarSunriseEl = document.getElementById('solar-sunrise');
+const solarNoonEl = document.getElementById('solar-noon');
+const solarSunsetEl = document.getElementById('solar-sunset');
+const staffSolarClockEl = document.getElementById('staff-solar-clock');
+const staffTimeSlider = document.getElementById('staff-time-slider');
+const staffQuickTimeButtons = Array.from(document.querySelectorAll('.solar-qtime-btn'));
 
 const PHASE_FALLBACK_SUBLABELS = {
   morning: '授業・学び',
@@ -243,18 +269,59 @@ const PHASE_FALLBACK_SUBLABELS = {
 
 let isScrubbingTime = false;
 let lastRenderedClockMin = -1;
+let lastRenderedDateKey = '';
 
-function formatClock(minutes) {
-  const clamped = Math.max(480, Math.min(1140, Math.round(minutes)));
-  const hh = Math.floor(clamped / 60);
-  const mm = clamped % 60;
-  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+function setSolarPopoverOpen(open) {
+  if (isBousaiMode) open = false;
+  solarPopover.classList.toggle('is-open', open);
+  solarPopover.setAttribute('aria-hidden', String(!open));
+  if (btnDatePicker) btnDatePicker.setAttribute('aria-expanded', String(open));
+  if (staffBtnSolar) staffBtnSolar.setAttribute('aria-expanded', String(open));
 }
 
-function phaseFromMinutes(minutes) {
-  if (minutes < 900) return 'morning';       // 08:00 - 14:59
-  if (minutes < 1035) return 'afterschool';  // 15:00 - 17:14
-  return 'evening';                          // 17:15 - 19:00
+btnDatePicker?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setSolarPopoverOpen(!solarPopover.classList.contains('is-open'));
+});
+staffBtnSolar?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setSolarPopoverOpen(!solarPopover.classList.contains('is-open'));
+});
+btnCloseSolarPop?.addEventListener('click', () => setSolarPopoverOpen(false));
+
+// Close popover when tapping/clicking outside or pressing Escape
+document.addEventListener('pointerdown', (e) => {
+  if (!solarPopover.classList.contains('is-open')) return;
+  if (solarPopover.contains(e.target)) return;
+  if (btnDatePicker && btnDatePicker.contains(e.target)) return;
+  if (staffBtnSolar && staffBtnSolar.contains(e.target)) return;
+  setSolarPopoverOpen(false);
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && solarPopover.classList.contains('is-open')) {
+    setSolarPopoverOpen(false);
+  }
+});
+
+// Dynamically align slider gradient stops with the selected date's true sunrise & sunset
+function updateSliderGradient(sunTimes) {
+  const span = SOLAR_MIN_END - SOLAR_MIN_START;
+  const pct = (m) => Math.max(0, Math.min(100, ((m - SOLAR_MIN_START) / span) * 100)).toFixed(1);
+  const riseP = pct(sunTimes.sunriseMin);
+  const mornP = pct(sunTimes.sunriseMin + 55);
+  const aftP = pct(sunTimes.sunsetMin - 65);
+  const goldP = pct(sunTimes.sunsetMin - 15);
+  const duskP = pct(sunTimes.sunsetMin + 28);
+  const grad = `linear-gradient(90deg, #1e1b4b 0%, #ea580c ${riseP}%, #60a5fa ${mornP}%, #7dd3fc ${aftP}%, #fbbf24 ${goldP}%, #ea580c ${pct(sunTimes.sunsetMin)}%, #1e1b4b ${duskP}%)`;
+  if (timeSlider) timeSlider.style.background = grad;
+  if (staffTimeSlider) staffTimeSlider.style.background = grad;
+}
+
+function phaseFromSolarState(minutes, sunTimes) {
+  const eveningStart = Math.max(930, Math.round(sunTimes.sunsetMin - 45));
+  if (minutes < 900) return 'morning';
+  if (minutes < eveningStart) return 'afterschool';
+  return 'evening';
 }
 
 function renderPhasePins(phaseKey) {
@@ -274,53 +341,152 @@ function renderPhasePins(phaseKey) {
   campus.setOverlayPins(pins, (pin) => openSpotDetail(pin.raw));
 }
 
-function syncTimeUI(minutes) {
-  const roundedMin = Math.max(480, Math.min(1140, Math.round(minutes)));
-  const nextPhase = phaseFromMinutes(roundedMin);
+function syncSolarDateUI(dateParts, sunTimes) {
+  const todayParts = getTodayJstParts();
+  const iso = formatDateISO(dateParts);
+  const badge = getDateBadgeLabel(dateParts, todayParts);
 
-  if (roundedMin !== lastRenderedClockMin) {
+  if (dateTriggerLabel) dateTriggerLabel.textContent = badge;
+  if (solarDateInput && solarDateInput.value !== iso) solarDateInput.value = iso;
+  if (solarSunriseEl) solarSunriseEl.textContent = sunTimes.sunriseText;
+  if (solarNoonEl) solarNoonEl.textContent = sunTimes.solarNoonText;
+  if (solarSunsetEl) solarSunsetEl.textContent = sunTimes.sunsetText;
+
+  // Highlight matching quick-preset button (今日 / 春分 / 夏至 / 秋分 / 冬至)
+  const isToday = isSameDateParts(dateParts, todayParts);
+  solarPresetButtons.forEach((btn) => {
+    const key = btn.dataset.season;
+    let matched = false;
+    if (key === 'today') {
+      matched = isToday;
+    } else if (!isToday && SEASON_PRESETS[key]) {
+      const p = SEASON_PRESETS[key];
+      matched = dateParts.month === p.month && dateParts.day === p.day;
+    }
+    btn.classList.toggle('active', matched);
+  });
+
+  updateSliderGradient(sunTimes);
+}
+
+function syncTimeUI(solarState) {
+  if (!solarState || isBousaiMode) return;
+  const { minutes, dateParts, sunTimes, sunPos } = solarState;
+  const roundedMin = Math.max(SOLAR_MIN_START, Math.min(SOLAR_MIN_END, Math.round(minutes)));
+  const clockStr = formatMinutesHHMM(roundedMin);
+  const dateKey = formatDateISO(dateParts);
+
+  if (dateKey !== lastRenderedDateKey) {
+    lastRenderedDateKey = dateKey;
+    syncSolarDateUI(dateParts, sunTimes);
+  }
+
+  if (roundedMin !== lastRenderedClockMin || isStaffMode) {
     lastRenderedClockMin = roundedMin;
-    timeClockEl.textContent = formatClock(roundedMin);
+    if (timeClockEl) timeClockEl.textContent = clockStr;
+    if (staffSolarClockEl) staffSolarClockEl.textContent = clockStr;
+    if (staffSolarLabel) {
+      const badge = getDateBadgeLabel(dateParts, getTodayJstParts());
+      staffSolarLabel.textContent = `${badge} ${clockStr}`;
+    }
     if (!isScrubbingTime) {
-      timeSlider.value = String(roundedMin);
+      if (timeSlider) timeSlider.value = String(roundedMin);
+      if (staffTimeSlider) staffTimeSlider.value = String(roundedMin);
     }
   }
 
-  const meta = spotsData?.phases?.[nextPhase];
-  timePhaseNameEl.textContent = meta ? meta.sublabel : PHASE_FALLBACK_SUBLABELS[nextPhase];
+  // Apply twilight dark UI theme smoothly whenever solar altitude drops into sunset/night
+  const isTwilight = sunPos ? (sunPos.altitudeDeg < 3.0) : false;
+  document.body.classList.toggle('theme-evening', isTwilight);
 
-  timeTabButtons.forEach((btn) => {
-    const isAct = btn.dataset.phase === nextPhase;
-    btn.classList.toggle('active', isAct);
-    btn.setAttribute('aria-selected', String(isAct));
-  });
+  if (!isStaffMode) {
+    const nextPhase = phaseFromSolarState(roundedMin, sunTimes);
+    const meta = spotsData?.phases?.[nextPhase];
+    if (timePhaseNameEl) {
+      timePhaseNameEl.textContent = meta ? meta.sublabel : PHASE_FALLBACK_SUBLABELS[nextPhase];
+    }
 
-  // Switch glass UI to twilight dark theme only around sunset/twilight (17:45+)
-  document.body.classList.toggle('theme-evening', roundedMin >= 1065);
+    timeTabButtons.forEach((btn) => {
+      const isAct = btn.dataset.phase === nextPhase;
+      btn.classList.toggle('active', isAct);
+      btn.setAttribute('aria-selected', String(isAct));
+    });
 
-  if (nextPhase !== activePhase) {
-    activePhase = nextPhase;
-    renderPhasePins(activePhase);
+    if (nextPhase !== activePhase) {
+      activePhase = nextPhase;
+      renderPhasePins(activePhase);
+    }
   }
 }
 
 onTimeUIUpdate = syncTimeUI;
 
+// Normal Mode: 3-phase tab buttons (Evening automatically targets golden hour ~18 min before real sunset)
 timeTabButtons.forEach((btn) => {
   btn.addEventListener('click', () => {
-    const targetMin = Number(btn.dataset.min);
+    const sunTimes = campus.getSunTimes();
+    const phase = btn.dataset.phase;
+    let targetMin = 660; // 11:00 morning
+    if (phase === 'afterschool') targetMin = sunTimes.afterschoolJumpMin;
+    else if (phase === 'evening') targetMin = sunTimes.goldenJumpMin;
     campus.setTimeMinutes(targetMin, false);
   });
 });
 
-timeSlider.addEventListener('pointerdown', () => { isScrubbingTime = true; });
+// Seasonal preset buttons (今日 / 春分 / 夏至 / 秋分 / 冬至)
+solarPresetButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const today = getTodayJstParts();
+    const key = btn.dataset.season;
+    let nextDate;
+    if (key === 'today') {
+      nextDate = today;
+    } else {
+      const p = SEASON_PRESETS[key];
+      nextDate = { year: today.year, month: p.month, day: p.day };
+    }
+    const wasEveningTab = !isStaffMode && activePhase === 'evening';
+    campus.setDateParts(nextDate, true);
+    if (wasEveningTab) {
+      // Keep the user at the newly selected season's golden sunset hour (~18 min before sunset)
+      campus.setTimeMinutes(campus.getSunTimes().goldenJumpMin, false);
+    }
+  });
+});
+
+// Arbitrary date input
+solarDateInput?.addEventListener('change', () => {
+  const parsed = parseDateISO(solarDateInput.value);
+  if (!parsed) return;
+  const wasEveningTab = !isStaffMode && activePhase === 'evening';
+  campus.setDateParts(parsed, true);
+  if (wasEveningTab) {
+    campus.setTimeMinutes(campus.getSunTimes().goldenJumpMin, false);
+  }
+});
+
+// Staff Mode quick time jumps inside solar popover (南中 / 15:00 / 日没前)
+staffQuickTimeButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const sunTimes = campus.getSunTimes();
+    const q = btn.dataset.staffTime;
+    if (q === 'noon') campus.setTimeMinutes(Math.round(sunTimes.solarNoonMin), true);
+    else if (q === '15') campus.setTimeMinutes(900, true);
+    else if (q === 'golden') campus.setTimeMinutes(sunTimes.goldenJumpMin, true);
+  });
+});
+
+const bindSliderScrub = (el) => {
+  if (!el) return;
+  el.addEventListener('pointerdown', () => { isScrubbingTime = true; });
+  el.addEventListener('input', () => {
+    campus.setTimeMinutes(Number(el.value), true);
+  });
+};
+bindSliderScrub(timeSlider);
+bindSliderScrub(staffTimeSlider);
 window.addEventListener('pointerup', () => { isScrubbingTime = false; });
 window.addEventListener('pointercancel', () => { isScrubbingTime = false; });
-
-timeSlider.addEventListener('input', () => {
-  const minVal = Number(timeSlider.value);
-  campus.setTimeMinutes(minVal, true);
-});
 
 // ============================================================================
 // Bousai Filter Logic (?mode=bousai)
@@ -682,13 +848,16 @@ async function bootstrap() {
     drawerModeLabel.textContent = '実務・測定モード';
     campus.setOverlayPins([], null);
     campus.setBousaiVisible(false);
-    campus.setStaffDaylightMode();
+    campus.setDateParts(getTodayJstParts(), false);
+    campus.setTimeMinutes(720, true);
   } else if (isBousaiMode) {
     document.body.classList.add('mode-bousai');
     document.title = '京都教育大学附属高等学校 防災・避難マップ';
     brandSubEl.textContent = '防災・避難マップモード';
     drawerModeLabel.textContent = '防災モード';
     syncLabelsUI(false);
+    setSolarPopoverOpen(false);
+    campus.setBousaiFixedLighting();
 
     try {
       const res = await fetch('./data/bousai.json');
@@ -704,6 +873,8 @@ async function bootstrap() {
     }
   } else {
     drawerModeLabel.textContent = '広報モード';
+    campus.setDateParts(getTodayJstParts(), false);
+    campus.setTimeMinutes(660, true);
     try {
       const res = await fetch('./data/spots.json');
       if (res.ok) {
