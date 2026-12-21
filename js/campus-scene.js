@@ -2329,6 +2329,105 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     const corridorPillarMat = new THREE.MeshStandardMaterial({ color: COLORS.corridorWall, roughness: 0.74 });
     const corridorRecessMat = new THREE.MeshStandardMaterial({ map: corridorWinTex, roughness: 0.76 });
 
+    // Lightweight exterior corridor soffit fluorescent lights (white emissive tubes + radial soffit/floor wash quads, zero PointLights)
+    const corridorLampMat = new THREE.MeshStandardMaterial({
+      color: 0xe6ebf2,
+      roughness: 0.30,
+      emissive: 0xf7fbff,
+      emissiveIntensity: 0.0
+    });
+    corridorLampMat.userData.isCorridorLamp = true;
+    const corridorLampMats = [corridorLampMat];
+    function createCorridorGlowTexture() {
+      const c = document.createElement('canvas');
+      c.width = 64;
+      c.height = 64;
+      const g = c.getContext('2d');
+      const grad = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+      grad.addColorStop(0.0, 'rgba(255, 250, 232, 0.96)');
+      grad.addColorStop(0.34, 'rgba(255, 236, 196, 0.54)');
+      grad.addColorStop(0.72, 'rgba(248, 218, 168, 0.14)');
+      grad.addColorStop(1.0, 'rgba(248, 218, 168, 0.0)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 64, 64);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+    const corridorGlowWashMat = new THREE.MeshBasicMaterial({
+      map: createCorridorGlowTexture(),
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.FrontSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
+    });
+    corridorGlowWashMat.userData.isCorridorGlowWash = true;
+    const corridorGlowWashMats = [corridorGlowWashMat];
+    const corridorGlowPlaneGeo = new THREE.PlaneGeometry(1, 1);
+    const corridorGlowMeshes = [];
+    const _lampDummy = new THREE.Object3D();
+    const _lampSoffitCol = new THREE.Color(0xffecc8);
+    const _lampFloorCol = new THREE.Color(0x524c42);
+
+    function addCorridorCeilingLamps(floorNum, x1, x2, wallZ, dirZ) {
+      const len = x2 - x1;
+      if (len < 2.2) return;
+      const grp = floorLayers[floorNum] && floorLayers[floorNum].shell;
+      if (!grp) return;
+
+      const y0 = (floorNum - 1) * FLOOR_H;
+      const yCeil = floorNum * FLOOR_H;
+      const lampZ = wallZ + dirZ * 0.62;
+      const colStep = 6.6;
+      const nBays = Math.max(1, Math.round(len / colStep));
+
+      const lampBoxes = [];
+      const glowEntries = [];
+      for (let i = 0; i < nBays; i++) {
+        const lx = x1 + ((i + 0.5) / nBays) * len;
+        // Crisp white rectangular fluorescent fixture mounted flush against ceiling soffit
+        lampBoxes.push({ x: lx, y: yCeil - 0.042, z: lampZ, w: 1.28, h: 0.075, d: 0.17 });
+        // Soft warm-white radial glow pool on ceiling soffit (faces downward -Y)
+        glowEntries.push({
+          x: lx, y: yCeil - 0.012, z: lampZ + dirZ * 0.08,
+          sx: Math.min(3.6, (len / nBays) * 0.82), sy: 1.72,
+          rx: Math.PI / 2, color: _lampSoffitCol
+        });
+        // Subtle bounce light pool on corridor floor below (faces upward +Y)
+        const floorY = floorNum === 1 ? 0.22 : (y0 + 0.456);
+        glowEntries.push({
+          x: lx, y: floorY, z: lampZ + dirZ * 0.22,
+          sx: Math.min(3.8, (len / nBays) * 0.85), sy: 1.76,
+          rx: -Math.PI / 2, color: _lampFloorCol
+        });
+      }
+
+      addInstancedBoxes(grp, corridorLampMat, lampBoxes, false, false);
+      if (glowEntries.length > 0) {
+        const inst = new THREE.InstancedMesh(corridorGlowPlaneGeo, corridorGlowWashMat, glowEntries.length);
+        inst.castShadow = false;
+        inst.receiveShadow = false;
+        inst.visible = false;
+        for (let i = 0; i < glowEntries.length; i++) {
+          const g = glowEntries[i];
+          _lampDummy.position.set(g.x, g.y, g.z);
+          _lampDummy.rotation.set(g.rx, 0, 0);
+          _lampDummy.scale.set(g.sx, g.sy, 1);
+          _lampDummy.updateMatrix();
+          inst.setMatrixAt(i, _lampDummy.matrix);
+          inst.setColorAt(i, g.color);
+        }
+        inst.instanceMatrix.needsUpdate = true;
+        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+        grp.add(inst);
+        corridorGlowMeshes.push(inst);
+      }
+    }
+
     function addOpenCorridor(floorNum, x1, x2, wallZ, dirZ, { showOuterPosts = false, closeWest = false, closeEast = false } = {}) {
       const len = x2 - x1;
       if (len < 1.0) return;
@@ -2426,6 +2525,9 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       addInstancedBoxes(grp, corridorPillarMat, pierBoxes, true, true);
       addInstancedBoxes(grp, corridorSlabMat, slabDetailBoxes, false, true);
       addInstancedBoxes(grp, corridorRailBarMat, railBarBoxes, false, false);
+
+      // 5) Ceiling soffit fluorescent lamps (emissive white tubes + soft soffit/floor glow washes at dusk)
+      addCorridorCeilingLamps(floorNum, x1, x2, wallZ, dirZ);
     }
 
     function addOpenCorridorEave(roofFloorNum, x1, x2, wallZ, dirZ, roofRailRange = null, extraDepth = 0.0) {
@@ -2991,7 +3093,13 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       // - West (Ground-side) dead-ends on 2F, 3F, 4F are CLOSED with L-return safety railings.
       // - 2F & 3F East ends stay completely OPEN at X=27.5 to join flush into the 2F & 3F Media Center skybridges!
       // - 4F East end has no skybridge and is CLOSED with an L-return safety railing.
-      if (f === 2) {
+      if (f === 1) {
+        // 1F courtyard-side recessed walkway ceiling fluorescent lights under 2F corridor slab & west terrace
+        addCorridorCeilingLamps(1, -55.4, -46.8, MZ(10), -1);
+        addCorridorCeilingLamps(1, -46.4, -37.3, MZ(10), -1);
+        addCorridorCeilingLamps(1, -33.5, 11.9, MZ(10), -1);
+        addCorridorCeilingLamps(1, 20.1, 27.5, MZ(10), -1);
+      } else if (f === 2) {
         addOpenCorridor(2, -46.4, -37.3, MZ(10), -1, { closeWest: true });
         addOpenCorridor(2, -33.5, 11.9, MZ(10), -1);
         addOpenCorridor(2, 20.1, 27.5, MZ(10), -1);
@@ -3113,7 +3221,10 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       // Exterior Open Corridors on South (Courtyard-facing) side of 特別教室棟 (2F〜3F, as seen in DSC01655)
       // - Dead-end gable edges (2F East, 3F West, 3F East) are CLOSED with L-return safety railings.
       // - Passages joining 2F West Walkway & 3F Rooftop Walkway stay OPEN.
-      if (f === 2) {
+      if (f === 1) {
+        addCorridorCeilingLamps(1, -33.5, 11.9, SZ(-8), +1);
+        addCorridorCeilingLamps(1, 20.1, 34.4, SZ(-8), +1);
+      } else if (f === 2) {
         addOpenCorridor(2, -33.5, 11.9, SZ(-8), +1);
         addOpenCorridor(2, 20.1, 34.4, SZ(-8), +1, { closeEast: true });
       } else if (f === 3) {
@@ -3838,17 +3949,30 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     });
     isolateLayerMaterials(athletic1FGroup);
     isolateLayerMaterials(athleticRoofGroup);
-    // Re-collect unique cloned window materials so evening window glow mutates active mesh materials once each
+    // Re-collect unique cloned window, corridor fluorescent lamp & soffit glow materials so evening illumination mutates active mesh materials
     windowEmissiveMats.length = 0;
+    corridorLampMats.length = 0;
+    corridorGlowWashMats.length = 0;
     const seenWinEmissive = new Set();
+    const seenCorridorLamps = new Set();
+    const seenCorridorGlows = new Set();
     [1, 2, 3, 4].forEach((f) => {
       floorLayers[f].shell.traverse((obj) => {
         if (!obj.isMesh || !obj.material) return;
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         mats.forEach((m) => {
-          if (m && m.emissiveMap && !seenWinEmissive.has(m)) {
+          if (!m) return;
+          if (m.emissiveMap && !seenWinEmissive.has(m)) {
             seenWinEmissive.add(m);
             windowEmissiveMats.push(m);
+          }
+          if (m.userData && m.userData.isCorridorLamp && !seenCorridorLamps.has(m)) {
+            seenCorridorLamps.add(m);
+            corridorLampMats.push(m);
+          }
+          if (m.userData && m.userData.isCorridorGlowWash && !seenCorridorGlows.has(m)) {
+            seenCorridorGlows.add(m);
+            corridorGlowWashMats.push(m);
           }
         });
       });
@@ -4087,7 +4211,11 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       uHorizon: { value: new THREE.Color(0xdce8f4) },
       uSunDir: { value: new THREE.Vector3(0.45, 0.72, 0.45).normalize() },
       uSunGlowColor: { value: new THREE.Color(0xfff5dc) },
-      uSunGlowStrength: { value: 0.25 }
+      uSunGlowStrength: { value: 0.25 },
+      uBandGlowColor: { value: new THREE.Color(0xf07838) },
+      uBandAccentColor: { value: new THREE.Color(0xf7a668) },
+      uBandGlowStrength: { value: 0.0 },
+      uTwilightMode: { value: 0.0 }
     };
     const skyDome = new THREE.Mesh(
       new THREE.SphereGeometry(860, 32, 20),
@@ -4111,14 +4239,46 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
           uniform vec3 uSunDir;
           uniform vec3 uSunGlowColor;
           uniform float uSunGlowStrength;
+          uniform vec3 uBandGlowColor;
+          uniform vec3 uBandAccentColor;
+          uniform float uBandGlowStrength;
+          uniform float uTwilightMode;
           varying vec3 vWorldPos;
           void main() {
             vec3 dir = normalize(vWorldPos);
             float h = clamp(dir.y, 0.0, 1.0);
-            vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.28, h));
-            col = mix(col, uZenith, smoothstep(0.22, 0.85, h));
-            float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
-            float glow = pow(sunDot, 10.0) * uSunGlowStrength + pow(sunDot, 96.0) * (uSunGlowStrength * 1.15);
+            vec3 sunNorm = normalize(uSunDir);
+
+            // Base 3-tier vertical gradient:
+            // Daytime: horizon -> mid -> zenith
+            // Magic hour (uTwilightMode -> 1): cool steel-blue horizon -> translucent pale blue mid -> deep twilight navy zenith
+            float midTop = mix(0.28, 0.19, uTwilightMode);
+            float zenStart = mix(0.22, 0.15, uTwilightMode);
+            float zenEnd = mix(0.85, 0.56, uTwilightMode);
+            vec3 col = mix(uHorizon, uMid, smoothstep(0.0, midTop, h));
+            col = mix(col, uZenith, smoothstep(zenStart, zenEnd, h));
+
+            // Directional low horizon glow ribbon anchored to the sunset/sunrise azimuth (West in evening)
+            // Keeps upper sky pure twilight navy -> pale steel blue while lighting ONLY the narrow band above the West ridge!
+            if (uBandGlowStrength > 0.001) {
+              vec2 dirXZ = normalize(dir.xz + vec2(1e-5, 0.0));
+              vec2 sunXZ = normalize(sunNorm.xz + vec2(1e-5, 0.0));
+              float azAlign = clamp(dot(dirXZ, sunXZ), -1.0, 1.0);
+              float westFan = pow(clamp(azAlign * 0.5 + 0.5, 0.0, 1.0), 2.35);
+              float westCore = pow(max(azAlign, 0.0), 3.2);
+
+              // Narrow crisp golden-orange -> apricot ribbon hugging h = 0.015..0.115 right above the gentle West ridge
+              float lowRibbon = exp(-pow(max(h - 0.016, 0.0) / 0.072, 1.55));
+              float upperApricot = exp(-pow(max(h - 0.026, 0.0) / 0.135, 1.45));
+              float bandAmt = (lowRibbon * 0.90 * westFan + upperApricot * 0.28 * westCore) * uBandGlowStrength;
+
+              vec3 ribbonCol = mix(uBandGlowColor, uBandAccentColor, smoothstep(0.015, 0.105, h));
+              col = mix(col, ribbonCol, clamp(bandAmt * 0.92, 0.0, 0.94));
+              col += uBandAccentColor * (lowRibbon * westCore * uBandGlowStrength * 0.24);
+            }
+
+            float sunDot = max(dot(dir, sunNorm), 0.0);
+            float glow = pow(sunDot, 12.0) * uSunGlowStrength + pow(sunDot, 108.0) * (uSunGlowStrength * 1.10);
             col += uSunGlowColor * glow;
             gl_FragColor = vec4(col, 1.0);
           }
@@ -4313,56 +4473,126 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
 
     const OPENWORLD_ALTITUDE_PRESETS = [
       {
-        altDeg: -10.0, // Deep anime indigo twilight / night
-        zenith: new THREE.Color(0x0b163d),
-        mid: new THREE.Color(0x1b326e),
-        horizon: new THREE.Color(0x465b9c),
-        fog: new THREE.Color(0x2d3f75),
-        sunColor: new THREE.Color(0x7ca2f2),
-        sunInt: 0.24,
-        sunGlowColor: new THREE.Color(0x7694e8),
-        sunGlowStrength: 0.14,
-        hemiSky: new THREE.Color(0x5274cc),
-        hemiGround: new THREE.Color(0x2a3154),
-        hemiInt: 0.62,
-        ambientColor: new THREE.Color(0x5d72bd),
+        altDeg: -10.0, // Deep clear twilight night
+        zenith: new THREE.Color(0x101c33),
+        mid: new THREE.Color(0x203557),
+        horizon: new THREE.Color(0x2e4568),
+        bandGlowColor: new THREE.Color(0xb85830),
+        bandAccentColor: new THREE.Color(0xd17e4f),
+        bandGlowStrength: 0.14,
+        twilightMode: 1.0,
+        fog: new THREE.Color(0x1e2c44),
+        sunColor: new THREE.Color(0x7ca2de),
+        sunInt: 0.16,
+        sunGlowColor: new THREE.Color(0x6b85bd),
+        sunGlowStrength: 0.06,
+        hemiSky: new THREE.Color(0x415b8c),
+        hemiGround: new THREE.Color(0x212838),
+        hemiInt: 0.66,
+        ambientColor: new THREE.Color(0x4d648f),
         ambientInt: 0.50,
-        fillColor: new THREE.Color(0x7f9be8),
-        fillInt: 0.34,
+        fillColor: new THREE.Color(0x526fa3),
+        fillInt: 0.30,
         exposure: 0.98,
         domeGlow: 1.0,
-        windowGlow: 1.0,
-        cloudCol: new THREE.Color(0x5c72ad),
-        cloudEmissive: new THREE.Color(0x2e4078)
+        windowGlow: 1.30,
+        lampGlow: 1.0,
+        cloudCol: new THREE.Color(0x47536b),
+        cloudEmissive: new THREE.Color(0x1f283d)
       },
       {
-        altDeg: 0.5, // Vivid Pokémon-style anime sunset / golden-crimson magic hour
-        zenith: new THREE.Color(0x28276e),
-        mid: new THREE.Color(0xe65f7a),
-        horizon: new THREE.Color(0xffb154),
-        fog: new THREE.Color(0xf29f6d),
-        sunColor: new THREE.Color(0xffb562),
-        sunInt: 1.92,
-        sunGlowColor: new THREE.Color(0xff9c4a),
-        sunGlowStrength: 0.88,
-        hemiSky: new THREE.Color(0x9a8cff),
-        hemiGround: new THREE.Color(0xd18a6c),
-        hemiInt: 0.78,
-        ambientColor: new THREE.Color(0x7d6ec4), // Transparent violet-blue anime shadow fill
+        altDeg: -1.8, // October Post-Sunset Magic Hour (exact photo: deep navy zenith -> translucent pale steel blue -> West golden-orange ribbon)
+        zenith: new THREE.Color(0x233b5e),
+        mid: new THREE.Color(0x7d9ec2),
+        horizon: new THREE.Color(0x6d8aa6),
+        bandGlowColor: new THREE.Color(0xf4823c),
+        bandAccentColor: new THREE.Color(0xf9b474),
+        bandGlowStrength: 1.00,
+        twilightMode: 1.0,
+        fog: new THREE.Color(0x3f5470),
+        sunColor: new THREE.Color(0xd98a5a),
+        sunInt: 0.34,
+        sunGlowColor: new THREE.Color(0xf49d62),
+        sunGlowStrength: 0.14,
+        hemiSky: new THREE.Color(0x5c7ca8),
+        hemiGround: new THREE.Color(0x2f3646),
+        hemiInt: 0.80,
+        ambientColor: new THREE.Color(0x6079a0),
+        ambientInt: 0.56,
+        fillColor: new THREE.Color(0x6482b0),
+        fillInt: 0.34,
+        exposure: 1.04,
+        domeGlow: 0.90,
+        windowGlow: 1.18,
+        lampGlow: 1.0,
+        cloudCol: new THREE.Color(0x768094),
+        cloudEmissive: new THREE.Color(0x394258)
+      },
+      {
+        altDeg: 2.2, // Sunset / Early Magic Hour (default 夕方 button target: clear 3-tier twilight blue + glowing apricot West horizon)
+        zenith: new THREE.Color(0x2d4a75),
+        mid: new THREE.Color(0x8ba8c4),
+        horizon: new THREE.Color(0x8fa3b6),
+        bandGlowColor: new THREE.Color(0xf4853e),
+        bandAccentColor: new THREE.Color(0xf9b778),
+        bandGlowStrength: 0.88,
+        twilightMode: 0.90,
+        fog: new THREE.Color(0x73869c),
+        sunColor: new THREE.Color(0xeaa46c),
+        sunInt: 1.08,
+        sunGlowColor: new THREE.Color(0xf7ad6d),
+        sunGlowStrength: 0.24,
+        hemiSky: new THREE.Color(0x7295bf),
+        hemiGround: new THREE.Color(0x54545e),
+        hemiInt: 0.82,
+        ambientColor: new THREE.Color(0x6e84ab),
         ambientInt: 0.54,
-        fillColor: new THREE.Color(0xa694f5),
-        fillInt: 0.40,
-        exposure: 1.09,
-        domeGlow: 0.75,
-        windowGlow: 0.58,
-        cloudCol: new THREE.Color(0xffd7b8),
-        cloudEmissive: new THREE.Color(0xff9266)
+        fillColor: new THREE.Color(0x7c98c2),
+        fillInt: 0.34,
+        exposure: 1.06,
+        domeGlow: 0.62,
+        windowGlow: 0.90,
+        lampGlow: 0.85,
+        cloudCol: new THREE.Color(0xa2a7b4),
+        cloudEmissive: new THREE.Color(0x585b6e)
+      },
+      {
+        altDeg: 7.5, // Late afternoon transition into twilight
+        zenith: new THREE.Color(0x2d66b2),
+        mid: new THREE.Color(0x7caee0),
+        horizon: new THREE.Color(0xc2d5e6),
+        bandGlowColor: new THREE.Color(0xf4a05c),
+        bandAccentColor: new THREE.Color(0xf9c790),
+        bandGlowStrength: 0.30,
+        twilightMode: 0.30,
+        fog: new THREE.Color(0xb8cde0),
+        sunColor: new THREE.Color(0xffdfa8),
+        sunInt: 1.65,
+        sunGlowColor: new THREE.Color(0xffce8a),
+        sunGlowStrength: 0.34,
+        hemiSky: new THREE.Color(0x7db2eb),
+        hemiGround: new THREE.Color(0xb89f86),
+        hemiInt: 0.82,
+        ambientColor: new THREE.Color(0x738ec4),
+        ambientInt: 0.54,
+        fillColor: new THREE.Color(0x8eb8eb),
+        fillInt: 0.35,
+        exposure: 1.10,
+        domeGlow: 0.0,
+        windowGlow: 0.0,
+        lampGlow: 0.0,
+        cloudCol: new THREE.Color(0xe6e7ec),
+        cloudEmissive: new THREE.Color(0xa6b4cc)
       },
       {
         altDeg: 14.0, // Vibrant warm afterschool afternoon sky
         zenith: new THREE.Color(0x236fd8),
         mid: new THREE.Color(0x6ebeff),
         horizon: new THREE.Color(0xffe9c8),
+        bandGlowColor: new THREE.Color(0xffe1b0),
+        bandAccentColor: new THREE.Color(0xfff0d4),
+        bandGlowStrength: 0.0,
+        twilightMode: 0.0,
         fog: new THREE.Color(0xdceeff),
         sunColor: new THREE.Color(0xfff1d4),
         sunInt: 2.02,
@@ -4378,6 +4608,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         exposure: 1.13,
         domeGlow: 0.0,
         windowGlow: 0.0,
+        lampGlow: 0.0,
         cloudCol: new THREE.Color(0xfffaf0),
         cloudEmissive: new THREE.Color(0xdcebff)
       },
@@ -4386,6 +4617,10 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         zenith: new THREE.Color(0x1678e6),
         mid: new THREE.Color(0x58b8ff),
         horizon: new THREE.Color(0xd8f3ff),
+        bandGlowColor: new THREE.Color(0xffffff),
+        bandAccentColor: new THREE.Color(0xffffff),
+        bandGlowStrength: 0.0,
+        twilightMode: 0.0,
         fog: new THREE.Color(0xd4eeff),
         sunColor: new THREE.Color(0xfff8e8),
         sunInt: 2.12,
@@ -4401,6 +4636,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         exposure: 1.15,
         domeGlow: 0.0,
         windowGlow: 0.0,
+        lampGlow: 0.0,
         cloudCol: new THREE.Color(0xffffff),
         cloudEmissive: new THREE.Color(0xd4ecff)
       }
@@ -4548,20 +4784,21 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     openWorldEnvGroup.add(breezeMotes);
 
     // 3) Distant Kyoto Basin Horizon Silhouettes (strictly inside openWorldEnvGroup, castShadow/receiveShadow = false)
-    //    - Far Range (R=720m): West Nishiyama/Tennozan (240°–310°) + East Daigo/Higashiyama (35°–150°), backlit sunset rim!
-    //    - Mid Range (R=540m): Deeper indigo-violet foreground foothills for multi-layer atmospheric depth
-    //    - Minimal Fushimi Low-Rise Townscape Ring (1 single InstancedMesh, ~150 low-poly blocks outside campus/Kyokyo Road)
+    //    - Far Range (R=720m): Gentle, authentic low Nishiyama/Tennozan ridge (240°–310°) + East Daigo/Higashiyama
+    //    - Mid Foothills (R=545m): Subtle lower dark foothill profile
+    //    - Midground West Apartments & Fushimi Low-Rise Townscape + Twinkling Evening Window/Street Lights (InstancedMesh)
     const horizonUniforms = {
       uFarColor: { value: new THREE.Color(0x6e8cb8) },
       uMidColor: { value: new THREE.Color(0x56709a) },
       uHazeColor: { value: new THREE.Color(0xd8f3ff) },
+      uHazeScale: { value: 1.0 },
       uSunDir: skyUniforms.uSunDir,
       uSunGlowColor: skyUniforms.uSunGlowColor,
       uBacklitStrength: { value: 0.25 }
     };
 
     function buildMountainRingMesh(radius, baseY, heightFn, colorUniformKey, hazeMix, renderOrderVal) {
-      const segs = 144;
+      const segs = 180;
       const positions = [];
       const uvs = [];
       const indices = [];
@@ -4598,6 +4835,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         uniforms: {
           uBaseColor: horizonUniforms[colorUniformKey],
           uHazeColor: horizonUniforms.uHazeColor,
+          uHazeScale: horizonUniforms.uHazeScale,
           uSunDir: horizonUniforms.uSunDir,
           uSunGlowColor: horizonUniforms.uSunGlowColor,
           uBacklitStrength: horizonUniforms.uBacklitStrength,
@@ -4616,6 +4854,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         fragmentShader: `
           uniform vec3 uBaseColor;
           uniform vec3 uHazeColor;
+          uniform float uHazeScale;
           uniform vec3 uSunDir;
           uniform vec3 uSunGlowColor;
           uniform float uBacklitStrength;
@@ -4624,13 +4863,15 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
           varying vec3 vWorldPos;
           void main() {
             vec3 dir = normalize(vWorldPos);
-            float sunAlign = max(dot(dir, normalize(uSunDir)), 0.0);
-            // Deep backlit silhouette darkening when facing low sun + luminous golden/crimson crest rim
-            float backlit = pow(sunAlign, 5.0) * uBacklitStrength;
-            vec3 ridgeCol = mix(uBaseColor, uBaseColor * 0.42, clamp(backlit * 0.85, 0.0, 0.78));
-            float hazeFactor = pow(1.0 - clamp(vUv.y, 0.0, 1.0), 1.65) * uHazeMix;
+            vec2 dirXZ = normalize(dir.xz + vec2(1e-5, 0.0));
+            vec2 sunXZ = normalize(uSunDir.xz + vec2(1e-5, 0.0));
+            float azAlign = max(dot(dirXZ, sunXZ), 0.0);
+            // Crisp dark silhouette facing the West sunset glow with only a delicate atmospheric rim along the crest
+            float backlit = pow(azAlign, 4.0) * uBacklitStrength;
+            vec3 ridgeCol = mix(uBaseColor, uBaseColor * 0.72, clamp(backlit * 0.55, 0.0, 0.48));
+            float hazeFactor = pow(1.0 - clamp(vUv.y, 0.0, 1.0), 1.85) * uHazeMix * uHazeScale;
             vec3 col = mix(ridgeCol, uHazeColor, hazeFactor);
-            float rimBand = smoothstep(0.82, 1.0, vUv.y) * pow(sunAlign, 6.0) * uBacklitStrength * 0.65;
+            float rimBand = smoothstep(0.92, 1.0, vUv.y) * pow(azAlign, 5.0) * uBacklitStrength * 0.22;
             col += uSunGlowColor * rimBand;
             gl_FragColor = vec4(col, 1.0);
           }
@@ -4651,60 +4892,136 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       return amp * Math.exp(-(diff * diff) / (2 * width * width));
     };
 
-    // Far Kyoto Mountain Range (R=720m): iconic West Nishiyama/Atago/Tennozan peaks (240°–315°) + East Daigo/Higashiyama
-    buildMountainRingMesh(720, -16, (deg) => {
+    // Far Kyoto Mountain Range (R=720m): gentle, realistic low West Nishiyama/Tennozan skyline (~2.2°–3.6° elevation, matching dusk photo)
+    buildMountainRingMesh(720, -14, (deg) => {
       const r = THREE.MathUtils.degToRad(deg);
-      let h = 24
-        // West: Tennozan (245°), Nishiyama (272°), Arashiyama/Atago (302°) — sunset backlit hero silhouette!
-        + peakBell(deg, 244, 15, 52)
-        + peakBell(deg, 272, 20, 74)
-        + peakBell(deg, 300, 18, 66)
+      let h = 19
+        // West: Tennozan (244°), Nishiyama/Nagaokakyo rolling ridge (262°–284°), gentle saddle & Arashiyama/Atago shoulder (304°)
+        + peakBell(deg, 242, 14, 20)
+        + peakBell(deg, 260, 13, 25)
+        + peakBell(deg, 276, 15, 22)
+        + peakBell(deg, 294, 12, 18)
+        + peakBell(deg, 312, 14, 14)
         // North: Kitayama / Hiei-zan distant crest
-        + peakBell(deg, 18, 22, 48)
-        // East: Higashiyama / Daigo-san gentle range (55°–135°)
-        + peakBell(deg, 66, 20, 54)
-        + peakBell(deg, 108, 24, 62)
-        + peakBell(deg, 144, 18, 36)
-        // Natural undulating ridge harmonics
-        + Math.sin(r * 9.0) * 5.5 + Math.cos(r * 17.0 + 1.2) * 3.2 + Math.sin(r * 29.0) * 1.6;
+        + peakBell(deg, 18, 22, 32)
+        // East: Higashiyama / Daigo-san gentle range (55°–140°)
+        + peakBell(deg, 66, 20, 34)
+        + peakBell(deg, 108, 24, 38)
+        + peakBell(deg, 144, 18, 22)
+        // Fine natural rolling ridge harmonics (no artificial steep spikes)
+        + Math.sin(r * 11.0) * 3.1 + Math.cos(r * 21.0 + 1.1) * 1.9 + Math.sin(r * 37.0) * 1.1;
       return h;
-    }, 'uFarColor', 0.56, -4);
+    }, 'uFarColor', 0.48, -4);
 
-    // Mid Foothill Layer (R=545m): closer deeper blue-violet layer for crisp 2-layer mountain parallax
+    // Mid Foothill Layer (R=545m): low subtle foothills tucked gently beneath the far Nishiyama skyline
     buildMountainRingMesh(545, -14, (deg) => {
       const r = THREE.MathUtils.degToRad(deg);
-      let h = 15
-        + peakBell(deg, 255, 18, 36)
-        + peakBell(deg, 286, 17, 42)
-        + peakBell(deg, 82, 22, 34)
-        + peakBell(deg, 122, 20, 32)
-        + peakBell(deg, 345, 22, 22)
-        + Math.cos(r * 11.0 + 0.7) * 4.0 + Math.sin(r * 23.0) * 2.0;
+      let h = 13
+        + peakBell(deg, 248, 16, 12)
+        + peakBell(deg, 278, 16, 11)
+        + peakBell(deg, 82, 22, 20)
+        + peakBell(deg, 122, 20, 18)
+        + peakBell(deg, 345, 22, 14)
+        + Math.cos(r * 13.0 + 0.7) * 2.1 + Math.sin(r * 27.0) * 1.1;
       return h;
-    }, 'uMidColor', 0.42, -3);
+    }, 'uMidColor', 0.36, -3);
 
-    // Minimal Fushimi Low-Rise Townscape Silhouette Ring (1 single InstancedMesh, strictly outside campus & Kyokyo Road)
-    const fushimiTownMat = new THREE.MeshLambertMaterial({ color: 0x9aaec2, fog: true });
+    // Midground West Apartments, Fushimi Low-Rise Townscape & Twinkling Evening Window/Street Lights
+    // (1 InstancedMesh for dark silhouettes + 2 ultra-lightweight InstancedMeshes for warm/cool window & street dots)
+    const fushimiTownMat = new THREE.MeshLambertMaterial({ color: 0x98adc4, fog: true });
+    const townLightWarmMat = new THREE.MeshBasicMaterial({ color: 0xffd78c, transparent: true, opacity: 0.0, fog: false });
+    const townLightCoolMat = new THREE.MeshBasicMaterial({ color: 0xebf5ff, transparent: true, opacity: 0.0, fog: false });
+    let townLightWarmMesh = null;
+    let townLightCoolMesh = null;
     {
       const townTransforms = [];
+      const warmLightBoxes = [];
+      const coolLightBoxes = [];
       let seed = 1337;
       const rand = () => {
         seed = (seed * 16807) % 2147483647;
         return (seed - 1) / 2147483646;
       };
-      for (let i = 0; i < 180; i++) {
-        const ang = (i / 180) * Math.PI * 2 + (rand() - 0.5) * 0.04;
-        const dist = 265 + rand() * 145;
+
+      const addAptWindows = (cx, cz, bw, bh, bd, { stairwellZ = null, density = 0.24 } = {}) => {
+        const eastFaceX = cx + bw * 0.5 + 0.16;
+        const floors = Math.max(2, Math.floor((bh - 1.5) / 3.0));
+        const cols = Math.max(3, Math.floor((bd - 2.4) / 3.6));
+        for (let fl = 0; fl < floors; fl++) {
+          const wy = 2.6 + fl * 3.0;
+          if (wy > bh - 1.2) break;
+          for (let cl = 0; cl < cols; cl++) {
+            const wz = cz - bd * 0.5 + 2.0 + (cl + 0.5) * ((bd - 4.0) / cols);
+            if (rand() < density) {
+              const target = rand() < 0.52 ? warmLightBoxes : coolLightBoxes;
+              target.push({ x: eastFaceX, y: wy, z: wz, w: 0.28, h: 0.85, d: 1.45 });
+            }
+          }
+          // Bright vertical illuminated apartment stairwell / hallway lights (matching center-west apartment in photo)
+          if (stairwellZ !== null) {
+            coolLightBoxes.push({ x: eastFaceX + 0.06, y: wy, z: stairwellZ, w: 0.34, h: 1.15, d: 2.0 });
+          }
+        }
+      };
+
+      // A) Hero West Midground Apartments right beyond the athletic field (X < -218, matching photo silhouette)
+      // 1) Left-west iconic wide horizontal apartment block + rooftop elevator penthouse (left side of photo)
+      townTransforms.push({ x: -244, y: 10.5, z: 54, w: 14.5, h: 21.5, d: 48.0, ry: 0.04 });
+      townTransforms.push({ x: -242, y: 23.2, z: 31.5, w: 6.2, h: 4.4, d: 5.4, ry: 0.04 }); // Rooftop elevator penthouse
+      addAptWindows(-244, 54, 14.5, 21.5, 48.0, { density: 0.22 });
+
+      // 2) Center-west mid-rise apartment cluster (including vertical bright stairwell column matching center of photo)
+      const westMidApts = [
+        { x: -272, z: -6,  w: 13.5, h: 20.5, d: 28.0, stairZ: -4.5, dens: 0.26 },
+        { x: -295, z: 22,  w: 15.0, h: 18.0, d: 34.0, stairZ: null, dens: 0.20 },
+        { x: -264, z: -42, w: 12.5, h: 16.5, d: 24.0, stairZ: -40.0, dens: 0.22 },
+        { x: -318, z: -26, w: 15.5, h: 19.0, d: 30.0, stairZ: null, dens: 0.18 },
+        { x: -252, z: 98,  w: 13.5, h: 16.5, d: 26.0, stairZ: null, dens: 0.18 },
+        { x: -308, z: 68,  w: 14.5, h: 17.5, d: 28.0, stairZ: null, dens: 0.16 }
+      ];
+      westMidApts.forEach((ap) => {
+        townTransforms.push({ x: ap.x, y: ap.h * 0.5 - 0.2, z: ap.z, w: ap.w, h: ap.h, d: ap.d, ry: 0 });
+        addAptWindows(ap.x, ap.z, ap.w, ap.h, ap.d, { stairwellZ: ap.stairZ, density: ap.dens });
+      });
+
+      // B) Dense low-rise residential blocks right beyond the West athletic field (X: -222..-375, Z: -115..+125)
+      for (let i = 0; i < 95; i++) {
+        const tx = -224 - rand() * 150;
+        const tz = -115 + rand() * 240;
+        const bw = 7.5 + rand() * 9.5;
+        const bd = 7.5 + rand() * 10.5;
+        const bh = 4.5 + rand() * 6.2;
+        townTransforms.push({ x: tx, y: bh * 0.5 - 0.25, z: tz, w: bw, h: bh, d: bd, ry: (rand() - 0.5) * 0.25 });
+        // Scattered house window / streetlamp pinpoints facing campus
+        if (rand() < 0.62) {
+          const target = rand() < 0.62 ? warmLightBoxes : coolLightBoxes;
+          const ly = 1.6 + rand() * Math.max(1.8, bh - 2.2);
+          target.push({ x: tx + bw * 0.5 + 0.18, y: ly, z: tz + (rand() - 0.5) * (bd * 0.6), w: 0.35, h: 0.72, d: 1.05 });
+        }
+      }
+
+      // C) Surrounding Fushimi basin low-rise townscape ring (strictly outside campus & Kyokyo Road)
+      for (let i = 0; i < 165; i++) {
+        const ang = (i / 165) * Math.PI * 2 + (rand() - 0.5) * 0.04;
+        const dist = 265 + rand() * 155;
         const tx = Math.cos(ang) * dist - 20;
         const tz = Math.sin(ang) * dist + 25;
-        // Keep clear of campus footprint & full Kyokyo Road approach
         if (tx > -225 && tx < 95 && tz > -135 && tz < 275) continue;
-        const bw = 9 + rand() * 14;
-        const bd = 9 + rand() * 14;
-        const bh = 4.2 + rand() * 8.5;
+        const bw = 9 + rand() * 13;
+        const bd = 9 + rand() * 13;
+        const bh = 4.2 + rand() * 8.0;
         townTransforms.push({ x: tx, y: bh * 0.5 - 0.25, z: tz, w: bw, h: bh, d: bd, ry: rand() * Math.PI });
+        if (rand() < 0.32) {
+          const target = rand() < 0.65 ? warmLightBoxes : coolLightBoxes;
+          target.push({ x: tx, y: 2.0 + rand() * (bh - 2.4), z: tz, w: 0.9, h: 0.75, d: 0.9 });
+        }
       }
+
       addInstancedBoxes(openWorldEnvGroup, fushimiTownMat, townTransforms, false, false);
+      townLightWarmMesh = addInstancedBoxes(openWorldEnvGroup, townLightWarmMat, warmLightBoxes, false, false);
+      townLightCoolMesh = addInstancedBoxes(openWorldEnvGroup, townLightCoolMat, coolLightBoxes, false, false);
+      if (townLightWarmMesh) townLightWarmMesh.visible = false;
+      if (townLightCoolMesh) townLightCoolMesh.visible = false;
     }
 
     // 4) Four-Season Foliage & Atmosphere Controller (zero mesh rebuilds; restores cleanly outside Walk Mode)
@@ -4837,7 +5154,9 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         jokoanSeasonalMats.mapleOlive,
         jokoanSeasonalMats.mapleAutumn,
         jokoanSeasonalMats.camelliaDark,
-        jokoanSeasonalMats.camelliaMid
+        jokoanSeasonalMats.camelliaMid,
+        ...corridorLampMats,
+        ...corridorGlowWashMats
       ].filter(Boolean));
 
       const processed = new Set();
@@ -4878,10 +5197,21 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       applyOpenWorldMaterialBoost(next);
       applyWalkSeasonVisuals(next ? activeWalkSeason : null);
       if (!next) {
-        // Reset swaying tree canopies cleanly to exact vertical rest pose
+        // Reset swaying tree canopies & corridor fluorescent glow washes cleanly outside Walk Mode
         for (let i = 0; i < swayingFoliage.length; i++) {
           swayingFoliage[i].node.rotation.set(0, 0, 0);
         }
+        for (let i = 0; i < corridorLampMats.length; i++) {
+          corridorLampMats[i].emissiveIntensity = 0.0;
+        }
+        for (let i = 0; i < corridorGlowWashMats.length; i++) {
+          corridorGlowWashMats[i].opacity = 0.0;
+        }
+        for (let i = 0; i < corridorGlowMeshes.length; i++) {
+          corridorGlowMeshes[i].visible = false;
+        }
+        skyUniforms.uBandGlowStrength.value = 0.0;
+        skyUniforms.uTwilightMode.value = 0.0;
       }
       applyTimeLighting(currentTimeMin);
       markShadowDirty();
@@ -4923,6 +5253,17 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       skyUniforms.uSunGlowColor.value.lerpColors(a.sunGlowColor, b.sunGlowColor, s);
       skyUniforms.uSunGlowStrength.value = THREE.MathUtils.lerp(a.sunGlowStrength, b.sunGlowStrength, s);
 
+      // 3-tier Magic Hour directional low-horizon glow band (Campus Walk only; 0 in PR/Staff/Bousai)
+      if (openWorldVisualMode && a.bandGlowColor && b.bandGlowColor) {
+        skyUniforms.uBandGlowColor.value.lerpColors(a.bandGlowColor, b.bandGlowColor, s);
+        skyUniforms.uBandAccentColor.value.lerpColors(a.bandAccentColor, b.bandAccentColor, s);
+        skyUniforms.uBandGlowStrength.value = THREE.MathUtils.lerp(a.bandGlowStrength || 0, b.bandGlowStrength || 0, s);
+        skyUniforms.uTwilightMode.value = THREE.MathUtils.lerp(a.twilightMode || 0, b.twilightMode || 0, s);
+      } else {
+        skyUniforms.uBandGlowStrength.value = 0.0;
+        skyUniforms.uTwilightMode.value = 0.0;
+      }
+
       // Summer vibrant deep-azure sky boost in Campus Walk Mode when sun is high
       if (openWorldVisualMode && altDeg > 14 && activeWalkSeason === 'summer') {
         const summerF = Math.min(1, (altDeg - 14) / 26);
@@ -4945,40 +5286,59 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       sunLight.color.lerpColors(a.sunColor, b.sunColor, s);
       sunLight.intensity = THREE.MathUtils.lerp(a.sunInt, b.sunInt, s);
 
-      // Sync lightweight 1-quad Additive anime sun halo sprite & Kyoto distant horizon silhouettes (Campus Walk only)
+      // Sync lightweight 1-quad Additive sun halo sprite, Kyoto distant silhouettes & townscape window lights (Campus Walk only)
       if (openWorldVisualMode) {
-        const sunVis = altDeg > -3.5;
+        // Keep sun halo subtle and fade cleanly as the sun drops into magic hour so the smooth sky glow band leads
+        const sunVis = altDeg > 0.6;
         openWorldSunSprite.visible = sunVis;
         if (sunVis) {
           openWorldSunSprite.position.copy(skyUniforms.uSunDir.value).multiplyScalar(430);
           openWorldSunSpriteMat.color.copy(skyUniforms.uSunGlowColor.value);
-          const goldenBoost = altDeg < 14 ? 0.62 : 0.34;
-          const horizonFade = altDeg < 0 ? Math.max(0, 1 + altDeg / 3.5) : 1.0;
-          openWorldSunSpriteMat.opacity = goldenBoost * horizonFade;
-          const haloSz = altDeg < 14 ? 210 : 145;
+          const lowFade = Math.min(1, (altDeg - 0.6) / 6.0);
+          const baseOp = altDeg < 14 ? 0.38 : 0.32;
+          openWorldSunSpriteMat.opacity = baseOp * lowFade;
+          const haloSz = altDeg < 14 ? 165 : 140;
           openWorldSunSprite.scale.set(haloSz, haloSz, 1);
         }
 
-        // Sync Kyoto Nishiyama/Higashiyama mountain ridge colors & backlit sunset silhouette intensity
+        // Sync Kyoto Nishiyama/Tennozan mountain silhouette colors & midground apartment darkness
         horizonUniforms.uHazeColor.value.copy(skyUniforms.uHorizon.value);
-        if (altDeg < -3.0) {
-          horizonUniforms.uFarColor.value.setHex(0x131b3a);
-          horizonUniforms.uMidColor.value.setHex(0x0d142c);
-          horizonUniforms.uBacklitStrength.value = 0.25;
-          fushimiTownMat.color.setHex(0x232d4b);
-        } else if (altDeg < 11.0) {
-          // Dramatic golden-hour / sunset backlit violet-indigo ridges!
-          const gT = Math.max(0, Math.min(1, (altDeg + 3.0) / 14.0));
-          horizonUniforms.uFarColor.value.setHex(0x2b2754).lerp(tmpColA.setHex(0x5b6c9e), gT);
-          horizonUniforms.uMidColor.value.setHex(0x1d1c40).lerp(tmpColA.setHex(0x455885), gT);
-          horizonUniforms.uBacklitStrength.value = 1.15 - gT * 0.55;
-          fushimiTownMat.color.setHex(0x484468).lerp(tmpColA.setHex(0x7c8ca4), gT);
+        if (altDeg < -3.5) {
+          horizonUniforms.uFarColor.value.setHex(0x131a26);
+          horizonUniforms.uMidColor.value.setHex(0x0f1520);
+          horizonUniforms.uHazeScale.value = 0.16;
+          horizonUniforms.uBacklitStrength.value = 0.12;
+          fushimiTownMat.color.setHex(0x141b26);
+        } else if (altDeg < 9.5) {
+          // Photographic Magic Hour: dark charcoal-navy (#1a2230) West silhouette cleanly slicing the orange glow band
+          const gT = Math.max(0, Math.min(1, (altDeg + 2.5) / 12.0));
+          const easeT = gT * gT * (3 - 2 * gT);
+          horizonUniforms.uFarColor.value.setHex(0x1a2230).lerp(tmpColA.setHex(0x637fa8), easeT);
+          horizonUniforms.uMidColor.value.setHex(0x141b27).lerp(tmpColA.setHex(0x4b658e), easeT);
+          horizonUniforms.uHazeScale.value = 0.14 + easeT * 0.86;
+          horizonUniforms.uBacklitStrength.value = 0.24;
+          fushimiTownMat.color.setHex(0x171e29).lerp(tmpColA.setHex(0x8a9eb5), easeT);
         } else {
-          // Crisp daytime atmospheric blue-violet Kyoto mountain layers
+          // Crisp daytime atmospheric blue-gray Kyoto mountain layers
           horizonUniforms.uFarColor.value.setHex(0x6f8fbf);
           horizonUniforms.uMidColor.value.setHex(0x5571a2);
-          horizonUniforms.uBacklitStrength.value = 0.28;
+          horizonUniforms.uHazeScale.value = 1.0;
+          horizonUniforms.uBacklitStrength.value = 0.22;
           fushimiTownMat.color.setHex(0x98adc4);
+        }
+
+        // Fade in distant apartment & neighborhood window/street lights during dusk & night
+        const townLightAlpha = isEveningHalf
+          ? Math.max(0, Math.min(1, (5.5 - altDeg) / 6.5))
+          : Math.max(0, Math.min(0.65, (1.0 - altDeg) / 5.0));
+        const showTownLights = townLightAlpha > 0.02;
+        if (townLightWarmMesh) {
+          townLightWarmMesh.visible = showTownLights;
+          townLightWarmMat.opacity = townLightAlpha * 0.92;
+        }
+        if (townLightCoolMesh) {
+          townLightCoolMesh.visible = showTownLights;
+          townLightCoolMat.opacity = townLightAlpha * 0.95;
         }
       }
 
@@ -5003,11 +5363,15 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       fillLight.intensity = THREE.MathUtils.lerp(a.fillInt, b.fillInt, s);
       renderer.toneMappingExposure = THREE.MathUtils.lerp(a.exposure, b.exposure, s);
 
-      // Observatory Dome & warm classroom windows glow at evening golden hour / twilight / pre-dawn night
+      // Observatory Dome, warm classroom windows & exterior corridor ceiling fluorescent tubes at evening / twilight
       const rawDomeGlow = THREE.MathUtils.lerp(a.domeGlow, b.domeGlow, s);
       const rawWinGlow = THREE.MathUtils.lerp(a.windowGlow, b.windowGlow, s);
+      const rawLampGlow = THREE.MathUtils.lerp(a.lampGlow || 0, b.lampGlow || 0, s);
       currentDomeGlow = isEveningHalf ? rawDomeGlow : (altDeg < -1.0 ? rawDomeGlow * 0.7 : 0.0);
       const winGlow = isEveningHalf ? rawWinGlow : (altDeg < 0.0 ? rawWinGlow * 0.45 : 0.0);
+      const lampGlow = openWorldVisualMode
+        ? (isEveningHalf ? rawLampGlow : (altDeg < -0.5 ? rawLampGlow * 0.55 : 0.0))
+        : 0.0;
 
       const glowVisible = currentDomeGlow > 0.02;
       if (domeCap && domeCap.material) {
@@ -5020,6 +5384,20 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
 
       for (let i = 0; i < windowEmissiveMats.length; i++) {
         windowEmissiveMats[i].emissiveIntensity = winGlow;
+      }
+
+      // Crisp white exterior corridor fluorescent tubes + soft soffit/floor glow washes (all cloned per-floor mats)
+      const lampEmissive = lampGlow * 3.1;
+      for (let i = 0; i < corridorLampMats.length; i++) {
+        corridorLampMats[i].emissiveIntensity = lampEmissive;
+      }
+      const washOpacity = lampGlow * 0.62;
+      for (let i = 0; i < corridorGlowWashMats.length; i++) {
+        corridorGlowWashMats[i].opacity = washOpacity;
+      }
+      const showLampWash = lampGlow > 0.02;
+      for (let i = 0; i < corridorGlowMeshes.length; i++) {
+        corridorGlowMeshes[i].visible = showLampWash;
       }
 
       if (onTimeChange) {
