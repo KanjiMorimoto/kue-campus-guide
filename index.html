@@ -71,6 +71,73 @@
     <div class="measure-ref">目安: ドッジボール標準 10×20m ／ 人工芝 78×107m ／ 土 56×107m</div>
   </section>
 
+  <!-- Staff Mode Only (?mode=staff): Collapsible 5-Year × ±3-Day Historical Weather Card -->
+  <section id="weather-card" class="weather-card glass" aria-label="例年の気象傾向（スタッフモード専用）">
+    <button id="weather-toggle" class="weather-toggle" type="button" aria-expanded="false" aria-controls="weather-body">
+      <span class="weather-toggle-left">
+        <span class="weather-icon-badge" aria-hidden="true">📊</span>
+        <span id="weather-title-text" class="weather-title-text">例年の気象傾向（前後3日・過去5年）</span>
+      </span>
+      <span id="weather-chevron" class="weather-chevron" aria-hidden="true">▾</span>
+    </button>
+    <div id="weather-body" class="weather-body" aria-hidden="true">
+      <div id="weather-status" class="weather-status">日付を選択すると過去5年・35日分の気象実績を表示します。</div>
+      <div id="weather-content" class="weather-content hidden">
+        <!-- 35-Day Statistical Summary -->
+        <div class="weather-bar-track" aria-label="天気割合バー">
+          <div id="wbar-sunny" class="weather-bar-seg seg-sunny" style="width:0%"></div>
+          <div id="wbar-cloudy" class="weather-bar-seg seg-cloudy" style="width:0%"></div>
+          <div id="wbar-rain" class="weather-bar-seg seg-rain" style="width:0%"></div>
+        </div>
+        <div class="weather-pct-row">
+          <span class="wpct wpct-sunny">☀️ 晴れ <strong id="wpct-sunny">--%</strong></span>
+          <span class="wpct wpct-cloudy">☁️ 曇り <strong id="wpct-cloudy">--%</strong></span>
+          <span class="wpct wpct-rain">🌧️ 雨 <strong id="wpct-rain">--%</strong></span>
+        </div>
+        <div class="weather-stats-grid">
+          <div class="wstat-chip">
+            <span class="wstat-label">平均最高</span>
+            <strong id="wstat-tmax">--.-℃</strong>
+          </div>
+          <div class="wstat-chip">
+            <span class="wstat-label">平均最低</span>
+            <strong id="wstat-tmin">--.-℃</strong>
+          </div>
+          <div class="wstat-chip">
+            <span class="wstat-label">平均湿度</span>
+            <strong id="wstat-hum">--%</strong>
+          </div>
+          <div class="wstat-chip">
+            <span class="wstat-label">降水1mm+</span>
+            <strong id="wstat-precip">--%</strong>
+          </div>
+        </div>
+
+        <!-- 5-Year × 7-Day Compact Weather Matrix -->
+        <div class="weather-matrix-wrap">
+          <table class="weather-matrix" aria-label="過去5年の前後3日間天気推移">
+            <thead>
+              <tr>
+                <th class="wm-yr">年</th>
+                <th>-3</th>
+                <th>-2</th>
+                <th>-1</th>
+                <th class="wm-center">当日</th>
+                <th>+1</th>
+                <th>+2</th>
+                <th>+3</th>
+                <th class="wm-meta">当日実績</th>
+              </tr>
+            </thead>
+            <tbody id="weather-matrix-body"></tbody>
+          </table>
+        </div>
+        <div id="weather-day-tip" class="weather-day-tip" aria-live="polite">各アイコンをタップ／ホバーすると詳細を表示します</div>
+        <div class="weather-footnote">出典: Open-Meteo Historical Weather（34.94°N, 135.76°E・有効 <span id="wstat-valid">--</span>/35日）</div>
+      </div>
+    </div>
+  </section>
+
   <!-- Compact Room Info Toast (shown when a room is picked from search/cutaway) -->
   <aside id="info-card" class="info-toast glass" aria-live="polite">
     <div class="info-toast-top">

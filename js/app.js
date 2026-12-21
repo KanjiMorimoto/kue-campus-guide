@@ -19,6 +19,7 @@ import {
   isSameDateParts,
   getDateBadgeLabel
 } from './solar-engine.js';
+import { fetchCampusHistoricalWeather } from './weather-archive.js';
 
 const urlParams = new URLSearchParams(window.location.search);
 const modeParam = urlParams.get('mode');
@@ -367,6 +368,9 @@ function syncSolarDateUI(dateParts, sunTimes) {
   });
 
   updateSliderGradient(sunTimes);
+  if (isStaffMode) {
+    scheduleStaffWeatherUpdate(dateParts);
+  }
 }
 
 function syncTimeUI(solarState) {
@@ -489,6 +493,173 @@ window.addEventListener('pointerup', () => { isScrubbingTime = false; });
 window.addEventListener('pointercancel', () => { isScrubbingTime = false; });
 
 // ============================================================================
+// Staff Mode Only (?mode=staff): 5-Year × ±3-Day Historical Weather Accordion
+// ============================================================================
+const weatherCard = document.getElementById('weather-card');
+const weatherToggleBtn = document.getElementById('weather-toggle');
+const weatherBodyEl = document.getElementById('weather-body');
+const weatherTitleEl = document.getElementById('weather-title-text');
+const weatherStatusEl = document.getElementById('weather-status');
+const weatherContentEl = document.getElementById('weather-content');
+const weatherMatrixBody = document.getElementById('weather-matrix-body');
+const weatherDayTipEl = document.getElementById('weather-day-tip');
+
+let weatherDebounceTimer = null;
+let weatherAbortCtrl = null;
+let pendingWeatherDate = null;
+let lastLoadedWeatherMD = '';
+
+function setWeatherCardOpen(open) {
+  if (!isStaffMode || !weatherCard) return;
+  weatherCard.classList.toggle('is-open', open);
+  weatherToggleBtn?.setAttribute('aria-expanded', String(open));
+  weatherBodyEl?.setAttribute('aria-hidden', String(!open));
+  if (open && window.innerWidth <= 768) {
+    setToolsDrawerOpen(false);
+    setSolarPopoverOpen(false);
+  }
+  if (open && pendingWeatherDate) {
+    const md = `${pendingWeatherDate.month}-${pendingWeatherDate.day}`;
+    if (md !== lastLoadedWeatherMD) {
+      triggerStaffWeatherFetch(pendingWeatherDate);
+    }
+  }
+}
+
+weatherToggleBtn?.addEventListener('click', () => {
+  setWeatherCardOpen(!weatherCard.classList.contains('is-open'));
+});
+
+function formatDayDetailTip(year, dayRec) {
+  const rel = dayRec.offset === 0 ? '当日' : (dayRec.offset > 0 ? `+${dayRec.offset}日` : `${dayRec.offset}日`);
+  const tmax = dayRec.tMax != null ? `${dayRec.tMax.toFixed(1)}℃` : '--';
+  const tmin = dayRec.tMin != null ? `${dayRec.tMin.toFixed(1)}℃` : '--';
+  const hum = dayRec.humidity != null ? `${Math.round(dayRec.humidity)}%` : '--';
+  const prc = dayRec.precip != null ? `${dayRec.precip.toFixed(1)}mm` : '--';
+  return `${dayRec.iso}（${rel}）: ${dayRec.icon} ${dayRec.label} ／ ${tmax} / ${tmin}・湿度 ${hum}・降水 ${prc}`;
+}
+
+function renderStaffWeatherSummary(data) {
+  if (!data) return;
+  weatherStatusEl.classList.add('hidden');
+  weatherContentEl.classList.remove('hidden');
+
+  document.getElementById('wbar-sunny').style.width = `${data.sunnyPct}%`;
+  document.getElementById('wbar-cloudy').style.width = `${data.cloudyPct}%`;
+  document.getElementById('wbar-rain').style.width = `${data.rainPct}%`;
+
+  document.getElementById('wpct-sunny').textContent = `${data.sunnyPct}%`;
+  document.getElementById('wpct-cloudy').textContent = `${data.cloudyPct}%`;
+  document.getElementById('wpct-rain').textContent = `${data.rainPct}%`;
+
+  document.getElementById('wstat-tmax').textContent = data.avgTempMax != null ? `${data.avgTempMax.toFixed(1)}℃` : '--.-℃';
+  document.getElementById('wstat-tmin').textContent = data.avgTempMin != null ? `${data.avgTempMin.toFixed(1)}℃` : '--.-℃';
+  document.getElementById('wstat-hum').textContent = data.avgHumidity != null ? `${data.avgHumidity}%` : '--%';
+  document.getElementById('wstat-precip').textContent = `${data.precip1mmPct}%`;
+  document.getElementById('wstat-valid').textContent = String(data.validWeatherDays);
+
+  weatherMatrixBody.innerHTML = '';
+  let defaultTip = '各アイコンをタップ／ホバーすると詳細を表示します';
+
+  data.yearRows.forEach((row, rIdx) => {
+    const tr = document.createElement('tr');
+    const yrTd = document.createElement('td');
+    yrTd.className = 'wm-yr-cell';
+    yrTd.textContent = String(row.year);
+    tr.appendChild(yrTd);
+
+    row.days.forEach((d) => {
+      const td = document.createElement('td');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'wm-day-btn' + (d.offset === 0 ? ' is-center' : '');
+      btn.textContent = d.icon;
+      const tipText = formatDayDetailTip(row.year, d);
+      btn.title = tipText;
+      btn.setAttribute('aria-label', tipText);
+
+      const showTip = () => {
+        weatherMatrixBody.querySelectorAll('.wm-day-btn.is-selected').forEach((el) => el.classList.remove('is-selected'));
+        btn.classList.add('is-selected');
+        if (weatherDayTipEl) weatherDayTipEl.textContent = tipText;
+      };
+      btn.addEventListener('mouseenter', showTip);
+      btn.addEventListener('click', showTip);
+
+      if (rIdx === 0 && d.offset === 0) {
+        defaultTip = tipText;
+      }
+
+      td.appendChild(btn);
+      tr.appendChild(td);
+    });
+
+    const cd = row.centerDay;
+    const metaTd = document.createElement('td');
+    metaTd.className = 'wm-meta-cell';
+    const hi = cd.tMax != null ? cd.tMax.toFixed(0) : '-';
+    const lo = cd.tMin != null ? cd.tMin.toFixed(0) : '-';
+    const hm = cd.humidity != null ? `${Math.round(cd.humidity)}%` : '--';
+    const pr = cd.precip != null && cd.precip >= 0.5 ? ` ${cd.precip.toFixed(0)}mm` : '';
+    metaTd.textContent = `${hi}/${lo}° ${hm}${pr}`;
+    metaTd.title = formatDayDetailTip(row.year, cd);
+    tr.appendChild(metaTd);
+
+    weatherMatrixBody.appendChild(tr);
+  });
+
+  if (weatherDayTipEl) weatherDayTipEl.textContent = defaultTip;
+}
+
+async function triggerStaffWeatherFetch(dateParts) {
+  if (!isStaffMode || !dateParts) return;
+  const { month, day } = dateParts;
+  const mdKey = `${month}-${day}`;
+
+  if (weatherAbortCtrl) {
+    weatherAbortCtrl.abort();
+  }
+  const ctrl = new AbortController();
+  weatherAbortCtrl = ctrl;
+
+  weatherStatusEl.classList.remove('hidden');
+  weatherStatusEl.textContent = `${month}/${day} 前後3日・過去5年分の気象実績を取得中…`;
+
+  try {
+    const data = await fetchCampusHistoricalWeather(month, day, { signal: ctrl.signal });
+    if (ctrl.signal.aborted) return;
+    lastLoadedWeatherMD = mdKey;
+    renderStaffWeatherSummary(data);
+  } catch (err) {
+    if (ctrl.signal.aborted || err?.name === 'AbortError') return;
+    weatherContentEl.classList.add('hidden');
+    weatherStatusEl.classList.remove('hidden');
+    weatherStatusEl.innerHTML = `<span>気象実績データを取得できませんでした（オフラインまたは通信制限）。</span>`;
+    const retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.className = 'weather-retry-btn';
+    retryBtn.textContent = '再試行';
+    retryBtn.addEventListener('click', () => triggerStaffWeatherFetch(dateParts));
+    weatherStatusEl.appendChild(retryBtn);
+  }
+}
+
+function scheduleStaffWeatherUpdate(dateParts) {
+  if (!isStaffMode || !dateParts) return;
+  pendingWeatherDate = { ...dateParts };
+  if (weatherTitleEl) {
+    weatherTitleEl.textContent = `例年の気象傾向（${dateParts.month}/${dateParts.day} 前後3日・過去5年）`;
+  }
+  const mdKey = `${dateParts.month}-${dateParts.day}`;
+  if (mdKey === lastLoadedWeatherMD) return;
+
+  if (weatherDebounceTimer) clearTimeout(weatherDebounceTimer);
+  weatherDebounceTimer = setTimeout(() => {
+    triggerStaffWeatherFetch(pendingWeatherDate);
+  }, 300);
+}
+
+// ============================================================================
 // Bousai Filter Logic (?mode=bousai)
 // ============================================================================
 function renderBousaiPins(filterKey = 'all') {
@@ -602,7 +773,10 @@ function syncMeasureUI(on) {
     staffMeasureToggleBtn.classList.toggle('measure-on', on);
     staffMeasureToggleBtn.textContent = on ? '距離測定: ON' : '距離測定: OFF';
   }
-  if (on) setToolsDrawerOpen(false);
+  if (on) {
+    setToolsDrawerOpen(false);
+    if (window.innerWidth <= 768) setWeatherCardOpen(false);
+  }
 }
 
 measureToggleBtn.addEventListener('click', () => syncMeasureUI(!campus.isMeasureActive()));
