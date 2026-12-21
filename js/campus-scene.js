@@ -1567,8 +1567,9 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     buildSubAthleticBuildings();
 
     // =========================================================================
-    // 7. STYLIZED ILLUSTRATIVE TREES
+    // 7. STYLIZED ILLUSTRATIVE TREES (with gentle breeze sway registry for Campus Walk Mode)
     // =========================================================================
+    const swayingFoliage = [];
     function addTree(x, z, scale = 1.0, tone = 0, parent = staticGroup) {
       const tree = new THREE.Group();
       const trunk = new THREE.Mesh(
@@ -1582,16 +1583,22 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       const greens = [COLORS.leaf1, COLORS.leaf2, COLORS.leaf3];
       const leafMat = new THREE.MeshLambertMaterial({ color: greens[tone % greens.length] });
 
+      const crown = new THREE.Group();
+      crown.position.set(0, 2.2 * scale, 0);
+      tree.add(crown);
+
       const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.75 * scale, 1), leafMat);
-      c1.position.set(0, 3.0 * scale, 0);
+      c1.position.set(0, 0.8 * scale, 0);
       c1.castShadow = true;
       c1.receiveShadow = true;
-      tree.add(c1);
+      crown.add(c1);
 
       const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.25 * scale, 1), leafMat);
-      c2.position.set(0.8 * scale, 2.55 * scale, 0.5 * scale);
+      c2.position.set(0.8 * scale, 0.35 * scale, 0.5 * scale);
       c2.castShadow = true;
-      tree.add(c2);
+      crown.add(c2);
+
+      swayingFoliage.push({ node: crown, phase: x * 0.23 + z * 0.17, amp: 0.026 });
 
       tree.position.set(x, 0, z);
       parent.add(tree);
@@ -1935,11 +1942,14 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         tg.add(limb);
 
         // Airy flattened foliage pads (layered woodland canopy + subtle autumn crimson accents)
+        const canopy = new THREE.Group();
+        canopy.position.set(0, 2.0 * scale, 0);
+        tg.add(canopy);
         const pads = [
-          [0.15, 2.95, 0.05, 1.45, 0.62, 1.32, mapleGreenMat],
-          [-0.78, 2.38, 0.25, 1.15, 0.54, 1.05, mapleOliveMat],
-          [0.95, 2.62, -0.18, 1.10, 0.50, 0.98, autumnMix ? mapleAutumnMat : mapleGreenMat],
-          [-0.15, 3.32, -0.25, 0.95, 0.44, 0.90, autumnMix ? mapleOliveMat : mapleGreenMat]
+          [0.15, 0.95, 0.05, 1.45, 0.62, 1.32, mapleGreenMat],
+          [-0.78, 0.38, 0.25, 1.15, 0.54, 1.05, mapleOliveMat],
+          [0.95, 0.62, -0.18, 1.10, 0.50, 0.98, autumnMix ? mapleAutumnMat : mapleGreenMat],
+          [-0.15, 1.32, -0.25, 0.95, 0.44, 0.90, autumnMix ? mapleOliveMat : mapleGreenMat]
         ];
         pads.forEach(([px, py, pz, sx, sy, sz, mat]) => {
           const pad = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 1), mat);
@@ -1947,8 +1957,9 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
           pad.position.set(px * scale, py * scale, pz * scale);
           pad.castShadow = true;
           pad.receiveShadow = true;
-          tg.add(pad);
+          canopy.add(pad);
         });
+        swayingFoliage.push({ node: canopy, phase: x * 0.31 + z * 0.21, amp: 0.032 });
         gardenGroup.add(tg);
       }
 
@@ -4116,6 +4127,263 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       }
     ];
 
+    // =========================================================================
+    // 10B. CAMPUS WALK EXCLUSIVE OPEN-WORLD ANIME ENVIRONMENT
+    //      (Vibrant sky gradients, luminous blue-violet shadows, 3D clouds, breeze motes)
+    //      Completely hidden & reverted when in PR / Staff / Bousai modes!
+    // =========================================================================
+    let openWorldVisualMode = false;
+    const origMatVisuals = new WeakMap();
+    const tmpHsl = { h: 0, s: 0, l: 0 };
+
+    const OPENWORLD_ALTITUDE_PRESETS = [
+      {
+        altDeg: -10.0, // Deep anime indigo twilight / night
+        zenith: new THREE.Color(0x0b163d),
+        mid: new THREE.Color(0x1b326e),
+        horizon: new THREE.Color(0x465b9c),
+        fog: new THREE.Color(0x2d3f75),
+        sunColor: new THREE.Color(0x7ca2f2),
+        sunInt: 0.24,
+        sunGlowColor: new THREE.Color(0x7694e8),
+        sunGlowStrength: 0.14,
+        hemiSky: new THREE.Color(0x5274cc),
+        hemiGround: new THREE.Color(0x2a3154),
+        hemiInt: 0.62,
+        ambientColor: new THREE.Color(0x5d72bd),
+        ambientInt: 0.50,
+        fillColor: new THREE.Color(0x7f9be8),
+        fillInt: 0.34,
+        exposure: 0.98,
+        domeGlow: 1.0,
+        windowGlow: 1.0,
+        cloudCol: new THREE.Color(0x5c72ad),
+        cloudEmissive: new THREE.Color(0x2e4078)
+      },
+      {
+        altDeg: 0.5, // Vivid Pokémon-style anime sunset / golden-crimson magic hour
+        zenith: new THREE.Color(0x28276e),
+        mid: new THREE.Color(0xe65f7a),
+        horizon: new THREE.Color(0xffb154),
+        fog: new THREE.Color(0xf29f6d),
+        sunColor: new THREE.Color(0xffb562),
+        sunInt: 1.92,
+        sunGlowColor: new THREE.Color(0xff9c4a),
+        sunGlowStrength: 0.88,
+        hemiSky: new THREE.Color(0x9a8cff),
+        hemiGround: new THREE.Color(0xd18a6c),
+        hemiInt: 0.78,
+        ambientColor: new THREE.Color(0x7d6ec4), // Transparent violet-blue anime shadow fill
+        ambientInt: 0.54,
+        fillColor: new THREE.Color(0xa694f5),
+        fillInt: 0.40,
+        exposure: 1.09,
+        domeGlow: 0.75,
+        windowGlow: 0.58,
+        cloudCol: new THREE.Color(0xffd7b8),
+        cloudEmissive: new THREE.Color(0xff9266)
+      },
+      {
+        altDeg: 14.0, // Vibrant warm afterschool afternoon sky
+        zenith: new THREE.Color(0x236fd8),
+        mid: new THREE.Color(0x6ebeff),
+        horizon: new THREE.Color(0xffe9c8),
+        fog: new THREE.Color(0xdceeff),
+        sunColor: new THREE.Color(0xfff1d4),
+        sunInt: 2.02,
+        sunGlowColor: new THREE.Color(0xffe1a6),
+        sunGlowStrength: 0.42,
+        hemiSky: new THREE.Color(0x80c6ff),
+        hemiGround: new THREE.Color(0xe8cba8),
+        hemiInt: 0.82,
+        ambientColor: new THREE.Color(0x7490df), // Luminous airy periwinkle shadow fill
+        ambientInt: 0.56,
+        fillColor: new THREE.Color(0x9ac6ff),
+        fillInt: 0.36,
+        exposure: 1.13,
+        domeGlow: 0.0,
+        windowGlow: 0.0,
+        cloudCol: new THREE.Color(0xfffaf0),
+        cloudEmissive: new THREE.Color(0xdcebff)
+      },
+      {
+        altDeg: 40.0, // Luminous azure cerulean anime open-world midday sky
+        zenith: new THREE.Color(0x1678e6),
+        mid: new THREE.Color(0x58b8ff),
+        horizon: new THREE.Color(0xd8f3ff),
+        fog: new THREE.Color(0xd4eeff),
+        sunColor: new THREE.Color(0xfff8e8),
+        sunInt: 2.12,
+        sunGlowColor: new THREE.Color(0xfff5d6),
+        sunGlowStrength: 0.24,
+        hemiSky: new THREE.Color(0x74c2ff),
+        hemiGround: new THREE.Color(0xebd8b8),
+        hemiInt: 0.86,
+        ambientColor: new THREE.Color(0x6e8ee4), // Transparent periwinkle-ultramarine bright shadow
+        ambientInt: 0.58,
+        fillColor: new THREE.Color(0x9ecaff),
+        fillInt: 0.38,
+        exposure: 1.15,
+        domeGlow: 0.0,
+        windowGlow: 0.0,
+        cloudCol: new THREE.Color(0xffffff),
+        cloudEmissive: new THREE.Color(0xd4ecff)
+      }
+    ];
+
+    const openWorldEnvGroup = new THREE.Group();
+    openWorldEnvGroup.name = 'OpenWorldAnimeEnv';
+    openWorldEnvGroup.visible = false;
+    scene.add(openWorldEnvGroup);
+
+    // 1) Stylized Fluffy 3D Anime Cumulus Clouds (18 lightweight multi-puff clusters)
+    const cloudMat = new THREE.MeshLambertMaterial({
+      color: 0xffffff,
+      emissive: 0xd4ecff,
+      emissiveIntensity: 0.26,
+      fog: false
+    });
+    const openWorldClouds = [];
+    {
+      const puffGeo = new THREE.SphereGeometry(1, 10, 8);
+      const cloudSeeds = [
+        [-170, 74, -145, 1.35, 1.1], [-90, 84, -180, 1.60, 0.85], [15, 76, -195, 1.45, 0.95],
+        [120, 86, -165, 1.55, 1.05], [195, 72, -95, 1.30, 1.2], [205, 80, 20, 1.50, 0.9],
+        [165, 74, 130, 1.35, 1.15], [65, 88, 175, 1.65, 0.8], [-55, 78, 180, 1.40, 1.0],
+        [-165, 82, 135, 1.50, 0.92], [-210, 72, 25, 1.35, 1.12], [-190, 80, -70, 1.45, 0.88],
+        [-35, 96, -95, 1.20, 0.72], [88, 94, -60, 1.25, 0.78], [40, 98, 95, 1.18, 0.75],
+        [-110, 92, 60, 1.22, 0.82], [150, 90, -15, 1.15, 0.96], [-135, 68, -25, 1.12, 1.08]
+      ];
+      cloudSeeds.forEach(([cx, cy, cz, sc, speed], idx) => {
+        const cg = new THREE.Group();
+        cg.position.set(cx, cy, cz);
+        cg.userData.speed = speed;
+        const puffs = [
+          [0, 0, 0, 10.5, 5.2, 7.2],
+          [-7.5, -0.8, 1.2, 7.4, 4.0, 5.8],
+          [7.8, -0.6, -1.0, 8.0, 4.2, 6.0],
+          [2.4, 2.8, 0.5, 6.8, 4.6, 5.4],
+          [-3.6, 2.0, -1.6, 6.2, 4.0, 5.0]
+        ];
+        puffs.forEach(([px, py, pz, sx, sy, sz]) => {
+          const m = new THREE.Mesh(puffGeo, cloudMat);
+          m.position.set(px * sc, py * sc, pz * sc);
+          m.scale.set(sx * sc, sy * sc, sz * sc);
+          cg.add(m);
+        });
+        cg.rotation.y = (idx * 0.7) % Math.PI;
+        openWorldEnvGroup.add(cg);
+        openWorldClouds.push(cg);
+      });
+    }
+
+    // 2) Floating Sunlight Motes & Breeze Blossom/Leaf Particles (150 lightweight Points)
+    const MOTE_COUNT = 150;
+    const motePositions = new Float32Array(MOTE_COUNT * 3);
+    const moteVelocities = new Float32Array(MOTE_COUNT * 3);
+    const moteColors = new Float32Array(MOTE_COUNT * 3);
+    const motePalette = [
+      new THREE.Color(0xfff9db), // Warm sunlit light mote
+      new THREE.Color(0xffffff), // Bright airy sparkle
+      new THREE.Color(0xffe3ec), // Delicate pale blossom petal
+      new THREE.Color(0xb7f4c8)  // Fresh spring breeze leaf fleck
+    ];
+    for (let i = 0; i < MOTE_COUNT; i++) {
+      motePositions[i * 3] = -52 + Math.random() * 112;      // X: -52..+60
+      motePositions[i * 3 + 1] = 1.2 + Math.random() * 14.5; // Y: 1.2..15.7
+      motePositions[i * 3 + 2] = -84 + Math.random() * 128;  // Z: -84..+44
+      moteVelocities[i * 3] = 0.45 + Math.random() * 0.55;
+      moteVelocities[i * 3 + 1] = -0.10 + Math.random() * 0.22;
+      moteVelocities[i * 3 + 2] = -0.25 + Math.random() * 0.50;
+      const col = motePalette[i % motePalette.length];
+      moteColors[i * 3] = col.r;
+      moteColors[i * 3 + 1] = col.g;
+      moteColors[i * 3 + 2] = col.b;
+    }
+    const moteGeo = new THREE.BufferGeometry();
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
+    moteGeo.setAttribute('color', new THREE.BufferAttribute(moteColors, 3));
+    const moteSpriteCanvas = document.createElement('canvas');
+    moteSpriteCanvas.width = 32;
+    moteSpriteCanvas.height = 32;
+    {
+      const mctx = moteSpriteCanvas.getContext('2d');
+      const g = mctx.createRadialGradient(16, 16, 1, 16, 16, 14);
+      g.addColorStop(0, 'rgba(255,255,255,0.95)');
+      g.addColorStop(0.55, 'rgba(255,255,255,0.55)');
+      g.addColorStop(1, 'rgba(255,255,255,0.0)');
+      mctx.fillStyle = g;
+      mctx.fillRect(0, 0, 32, 32);
+    }
+    const moteTex = new THREE.CanvasTexture(moteSpriteCanvas);
+    moteTex.colorSpace = THREE.SRGBColorSpace;
+    const moteMat = new THREE.PointsMaterial({
+      size: 0.42,
+      map: moteTex,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      sizeAttenuation: true
+    });
+    const breezeMotes = new THREE.Points(moteGeo, moteMat);
+    breezeMotes.frustumCulled = false;
+    openWorldEnvGroup.add(breezeMotes);
+
+    function applyOpenWorldMaterialBoost(active) {
+      const targetRoots = [staticGroup, kyokyoRoadGroup];
+      for (let f = 1; f <= 4; f++) {
+        if (floorLayers[f]) {
+          targetRoots.push(floorLayers[f].shell, floorLayers[f].interior);
+        }
+        if (roofLayers[f]) {
+          targetRoots.push(roofLayers[f]);
+        }
+      }
+      const processed = new Set();
+      targetRoots.forEach((rootObj) => {
+        if (!rootObj) return;
+        rootObj.traverse((obj) => {
+          if (!obj.isMesh || !obj.material) return;
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((mat) => {
+            if (!mat || !mat.color || processed.has(mat)) return;
+            processed.add(mat);
+            if (!origMatVisuals.has(mat)) {
+              origMatVisuals.set(mat, { colorHex: mat.color.getHex() });
+            }
+            const orig = origMatVisuals.get(mat);
+            if (active) {
+              mat.color.setHex(orig.colorHex);
+              mat.color.getHSL(tmpHsl);
+              // Gentle anime background palette lift: crisp fresh saturation & luminous daylight bounce
+              const nextS = tmpHsl.s > 0.04 ? Math.min(0.90, tmpHsl.s + 0.13) : tmpHsl.s;
+              const nextL = Math.min(0.94, tmpHsl.l + 0.025);
+              mat.color.setHSL(tmpHsl.h, nextS, nextL);
+            } else {
+              mat.color.setHex(orig.colorHex);
+            }
+          });
+        });
+      });
+    }
+
+    function setOpenWorldVisualMode(active) {
+      const next = !!active;
+      if (openWorldVisualMode === next) return;
+      openWorldVisualMode = next;
+      openWorldEnvGroup.visible = next;
+      applyOpenWorldMaterialBoost(next);
+      if (!next) {
+        // Reset swaying tree canopies cleanly to exact vertical rest pose
+        for (let i = 0; i < swayingFoliage.length; i++) {
+          swayingFoliage[i].node.rotation.set(0, 0, 0);
+        }
+      }
+      applyTimeLighting(currentTimeMin);
+      markShadowDirty();
+    }
+
     let currentDateParts = getTodayJstParts();
     let currentSunTimes = getCampusSunTimes(currentDateParts);
     let currentTimeMin = 660; // Default 11:00 JST
@@ -4130,14 +4398,15 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       const altDeg = sunPos.altitudeDeg;
       const isEveningHalf = m >= currentSunTimes.solarNoonMin;
 
-      // Interpolate atmospheric palette by true solar altitude
-      let a = ALTITUDE_PRESETS[0];
-      let b = ALTITUDE_PRESETS[ALTITUDE_PRESETS.length - 1];
+      // Interpolate atmospheric palette by true solar altitude (vibrant anime palette in Campus Walk Mode)
+      const activePresets = openWorldVisualMode ? OPENWORLD_ALTITUDE_PRESETS : ALTITUDE_PRESETS;
+      let a = activePresets[0];
+      let b = activePresets[activePresets.length - 1];
       let u = 0;
-      for (let i = 0; i < ALTITUDE_PRESETS.length - 1; i++) {
-        if (altDeg <= ALTITUDE_PRESETS[i + 1].altDeg || i === ALTITUDE_PRESETS.length - 2) {
-          a = ALTITUDE_PRESETS[i];
-          b = ALTITUDE_PRESETS[i + 1];
+      for (let i = 0; i < activePresets.length - 1; i++) {
+        if (altDeg <= activePresets[i + 1].altDeg || i === activePresets.length - 2) {
+          a = activePresets[i];
+          b = activePresets[i + 1];
           u = Math.max(0, Math.min(1, (altDeg - a.altDeg) / Math.max(0.001, b.altDeg - a.altDeg)));
           break;
         }
@@ -4149,6 +4418,11 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       skyUniforms.uHorizon.value.lerpColors(a.horizon, b.horizon, s);
       skyUniforms.uSunGlowColor.value.lerpColors(a.sunGlowColor, b.sunGlowColor, s);
       skyUniforms.uSunGlowStrength.value = THREE.MathUtils.lerp(a.sunGlowStrength, b.sunGlowStrength, s);
+
+      if (openWorldVisualMode && a.cloudCol && b.cloudCol) {
+        cloudMat.color.lerpColors(a.cloudCol, b.cloudCol, s);
+        cloudMat.emissive.lerpColors(a.cloudEmissive, b.cloudEmissive, s);
+      }
 
       tmpColA.lerpColors(a.fog, b.fog, s);
       scene.background.copy(tmpColA);
@@ -5340,6 +5614,38 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         highlightBoxMat.opacity = 0.22 + 0.16 * Math.sin(now * 0.006);
       }
 
+      // Open-World Anime Atmosphere Animation (runs ONLY in Campus Walk Mode)
+      if (openWorldVisualMode) {
+        const tSec = now * 0.001;
+        // 1) Lazy drifting cumulus clouds across the sky dome
+        for (let i = 0; i < openWorldClouds.length; i++) {
+          const cg = openWorldClouds[i];
+          cg.position.x += cg.userData.speed * dt * 1.4;
+          if (cg.position.x > 250) cg.position.x = -250;
+        }
+        // 2) Gentle breeze sway on campus & Joko-an maple tree canopies
+        for (let i = 0; i < swayingFoliage.length; i++) {
+          const sf = swayingFoliage[i];
+          sf.node.rotation.z = Math.sin(tSec * 1.45 + sf.phase) * sf.amp;
+          sf.node.rotation.x = Math.cos(tSec * 1.10 + sf.phase * 1.3) * sf.amp * 0.7;
+        }
+        // 3) Floating sunlight motes & drifting petals/leaves on the breeze
+        const posAttr = moteGeo.attributes.position;
+        const arr = posAttr.array;
+        for (let i = 0; i < MOTE_COUNT; i++) {
+          const i3 = i * 3;
+          arr[i3] += moteVelocities[i3] * dt;
+          arr[i3 + 1] += (moteVelocities[i3 + 1] + Math.sin(tSec * 1.6 + i) * 0.14) * dt;
+          arr[i3 + 2] += moteVelocities[i3 + 2] * dt;
+          if (arr[i3] > 60) arr[i3] = -52;
+          if (arr[i3 + 1] < 0.9) arr[i3 + 1] = 15.2;
+          if (arr[i3 + 1] > 16.0) arr[i3 + 1] = 1.2;
+          if (arr[i3 + 2] > 45) arr[i3 + 2] = -84;
+          if (arr[i3 + 2] < -86) arr[i3 + 2] = 44;
+        }
+        posAttr.needsUpdate = true;
+      }
+
       renderer.render(scene, camera);
       if (!externalCameraActive) {
         updateLabelsProjection();
@@ -5463,6 +5769,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         markShadowDirty
       }),
       setExternalCameraControl,
+      setOpenWorldVisualMode,
       setWalkFrameCallback: (fn) => { walkFrameCallback = typeof fn === 'function' ? fn : null; },
       // Route navigation bindings
       computeShortestRoute,

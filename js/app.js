@@ -33,7 +33,8 @@ const urlParams = new URLSearchParams(window.location.search);
 const modeParam = urlParams.get('mode');
 const planParam = urlParams.get('plan');
 const isBousaiMode = modeParam === 'bousai';
-const isStaffMode = modeParam === 'staff' || (!isBousaiMode && !!planParam);
+const isWalkMode = modeParam === 'walk';
+const isStaffMode = modeParam === 'staff' || (!isBousaiMode && !isWalkMode && !!planParam);
 
 // Crisp minimal inline SVG icons for 3D-projected map pins
 const PIN_ICONS = {
@@ -1338,15 +1339,26 @@ renderRoomList();
 
 // ============================================================================
 // Bootstrap: Load Separated JSON Data & Activate Selected URL Mode
+//   4 Modes: PR (./) | Campus Walk (?mode=walk) | Staff (?mode=staff) | Bousai (?mode=bousai)
 // ============================================================================
 async function bootstrap() {
   const brandSubEl = document.getElementById('brand-sub');
   const drawerModeLabel = document.getElementById('drawer-mode-label');
-  const currentModeKey = isBousaiMode ? 'bousai' : (isStaffMode ? 'staff' : 'normal');
+  const currentModeKey = isBousaiMode ? 'bousai' : (isStaffMode ? 'staff' : (isWalkMode ? 'walk' : 'normal'));
 
-  document.querySelectorAll('.mode-switch-link').forEach((link) => {
-    link.classList.toggle('is-current', link.dataset.modeLink === currentModeKey);
-  });
+  const syncModeBadges = (key) => {
+    document.querySelectorAll('.mode-switch-link').forEach((link) => {
+      link.classList.toggle('is-current', link.dataset.modeLink === key);
+    });
+    if (key === 'walk') {
+      document.title = '京都教育大学附属高等学校 キャンパスウォーク';
+      drawerModeLabel.textContent = 'キャンパスウォーク';
+    } else if (key === 'normal') {
+      document.title = '京都教育大学附属高等学校 3Dキャンパスガイド';
+      drawerModeLabel.textContent = '広報モード';
+    }
+  };
+  syncModeBadges(currentModeKey);
 
   if (isStaffMode) {
     document.body.classList.add('mode-staff');
@@ -1356,6 +1368,7 @@ async function bootstrap() {
     campus.setOverlayPins([], null);
     campus.setBousaiVisible(false);
     campus.setBousaiGhostMode(false);
+    campus.setOpenWorldVisualMode(false);
     campus.setHighResShadows(true);
     initStaffEventPlanner();
 
@@ -1370,7 +1383,6 @@ async function bootstrap() {
       eventPlanner.importCompactData(restored);
       setStaffPanelOpen(true);
       switchStaffTab('setup');
-      // If items exist, smoothly focus near their centroid so restored setup is immediately visible
       if (eventPlanner.items.length > 0) {
         let sx = 0, sz = 0;
         eventPlanner.items.forEach((it) => { sx += it.x; sz += it.z; });
@@ -1390,6 +1402,7 @@ async function bootstrap() {
     drawerModeLabel.textContent = '防災モード';
     syncLabelsUI(false);
     setSolarPopoverOpen(false);
+    campus.setOpenWorldVisualMode(false);
     campus.setBousaiFixedLighting();
     campus.setBousaiGhostMode(true);
     syncBousaiGhostBtn(true);
@@ -1398,33 +1411,59 @@ async function bootstrap() {
     campus.setBousaiFloor('all');
     renderBousaiAedPins('all');
   } else {
-    drawerModeLabel.textContent = '広報モード';
+    // PR Mode (./) & Independent Campus Walk Mode (?mode=walk)
     campus.setBousaiGhostMode(false);
     campus.setDateParts(getTodayJstParts(), false);
     campus.setTimeMinutes(660, true);
 
-    // Initialize Cinematic New Uniform Walk Mode (strictly PR Mode only)
+    const enterCampusWalk = (updateUrl = true) => {
+      if (!walkController) return;
+      closeSpotSheet();
+      setToolsDrawerOpen(false);
+      setSolarPopoverOpen(false);
+      campus.selectRoom(null, false);
+      if (updateUrl && window.history && typeof window.history.replaceState === 'function') {
+        window.history.replaceState(null, '', '?mode=walk');
+      }
+      syncModeBadges('walk');
+      walkController.enter({ initialLocation: 'f3' });
+    };
+
     walkController = new CampusWalkController({
       campus,
+      onExit: () => {
+        if (window.history && typeof window.history.replaceState === 'function') {
+          window.history.replaceState(null, '', window.location.pathname);
+        }
+        syncModeBadges('normal');
+      },
       onTimePhaseClick: (phase) => jumpToTimePhase(phase),
       onTimeSliderInput: (mins) => campus.setTimeMinutes(mins, true)
     });
     walkController.syncTimeDisplay(campus.getTimeMinutes(), activePhase);
 
+    // If opened directly via ?mode=walk, enter Campus Walk immediately before loading spots.json
+    if (isWalkMode) {
+      enterCampusWalk(false);
+    }
+
     const btnStartWalk = document.getElementById('btn-start-walk');
     btnStartWalk?.addEventListener('click', () => {
-      if (isStaffMode || isBousaiMode || !walkController) return;
-      closeSpotSheet();
-      setToolsDrawerOpen(false);
-      setSolarPopoverOpen(false);
-      campus.selectRoom(null, false);
-      walkController.enter();
+      if (isStaffMode || isBousaiMode) return;
+      enterCampusWalk(true);
     });
 
-    // Ensure walk mode automatically exits on mode switch navigation
+    // Smooth in-page transition for Walk <-> PR menu links, clean exit on Staff/Bousai navigation
     document.querySelectorAll('.mode-switch-link').forEach((link) => {
-      link.addEventListener('click', () => {
-        if (walkController && walkController.isActive()) {
+      link.addEventListener('click', (e) => {
+        const target = link.dataset.modeLink;
+        if (target === 'walk') {
+          e.preventDefault();
+          enterCampusWalk(true);
+        } else if (target === 'normal' && walkController && walkController.isActive()) {
+          e.preventDefault();
+          walkController.exit();
+        } else if (walkController && walkController.isActive()) {
           walkController.exit({ skipCameraRestore: true });
         }
       });

@@ -14,7 +14,8 @@
     {
       "imports": {
         "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/",
+        "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.1.2/lib/three-vrm.module.js"
       }
     }
   </script>
@@ -55,10 +56,10 @@
     </button>
   </div>
 
-  <!-- PR Mode Only: Refined Pill Launcher for Cinematic New Uniform Walk -->
-  <button id="btn-start-walk" class="walk-launch-btn glass" type="button" title="2027年春の新制服で校内を歩く">
+  <!-- PR Mode Only: Refined Pill Launcher into Independent Campus Walk Mode (?mode=walk) -->
+  <button id="btn-start-walk" class="walk-launch-btn glass" type="button" title="キャンパスウォークモードで校内を歩く">
     <span class="walk-launch-icon" aria-hidden="true">🚶</span>
-    <span>新制服で歩く</span>
+    <span>キャンパスウォークへ</span>
   </button>
 
   <!-- Floating Distance Measurement Bar (shown only when Measurement Mode is active) -->
@@ -580,26 +581,27 @@
       <span id="drawer-mode-label">広報モード</span>
       <div class="mode-links">
         <a class="mode-switch-link" data-mode-link="normal" href="./">広報</a>
+        <a class="mode-switch-link" data-mode-link="walk" href="?mode=walk">ウォーク</a>
         <a class="mode-switch-link" data-mode-link="staff" href="?mode=staff">実務・測定</a>
         <a class="mode-switch-link" data-mode-link="bousai" href="?mode=bousai">防災</a>
       </div>
     </div>
   </aside>
 
-  <!-- Cinematic New Uniform Walk Mode Overlays (PR Mode Only; visible solely during walk-active) -->
+  <!-- Independent Campus Walk Mode Overlays (?mode=walk — Open-World TPS Dedicated) -->
   <div id="walk-signs-layer" class="walk-signs-layer" aria-hidden="true"></div>
 
   <div id="walk-hud" class="walk-hud" aria-hidden="true">
-    <div class="walk-hud-bar" role="toolbar" aria-label="新制服ウォーク操作">
-      <button id="walk-btn-config" class="walk-circle-btn" type="button" aria-expanded="false" aria-controls="walk-popover" title="制服・場所・時間帯を変更" aria-label="制服・場所・時間帯設定">
+    <div class="walk-hud-bar" role="toolbar" aria-label="キャンパスウォーク操作">
+      <button id="walk-btn-config" class="walk-circle-btn" type="button" aria-expanded="false" aria-controls="walk-popover" title="制服・エリア・時間帯を変更" aria-label="制服・エリア・時間帯設定">
         <span aria-hidden="true">👔</span>
       </button>
-      <button id="walk-btn-exit" class="walk-circle-btn walk-circle-exit" type="button" title="鳥瞰ビューへ戻る (Esc)" aria-label="ウォークを終了">
-        <span aria-hidden="true">✕</span>
+      <button id="walk-btn-exit" class="walk-circle-btn walk-circle-exit" type="button" title="広報（全体鳥瞰マップ）へ戻る (Esc)" aria-label="全体鳥瞰マップへ戻る">
+        <span aria-hidden="true">🗺️</span>
       </button>
     </div>
 
-    <div id="walk-popover" class="walk-popover" role="dialog" aria-label="新制服・場所・時間帯設定" aria-hidden="true">
+    <div id="walk-popover" class="walk-popover" role="dialog" aria-label="新制服・エリア・時間帯設定" aria-hidden="true">
       <div class="walk-pop-section">
         <span class="walk-pop-label">NEW 京教スタイル</span>
         <div class="walk-pop-row">
@@ -613,15 +615,20 @@
       </div>
 
       <div class="walk-pop-section">
-        <span class="walk-pop-label">場所ジャンプ</span>
-        <div class="walk-pop-row">
+        <span class="walk-pop-label">エリアジャンプ</span>
+        <div class="walk-pop-row walk-pop-row-3">
           <button class="walk-chip" type="button" data-walk-loc="courtyard">1F 中庭</button>
-          <button class="walk-chip" type="button" data-walk-loc="gymway">体育館への道</button>
+          <button class="walk-chip" type="button" data-walk-loc="jokoan">常香庵</button>
+          <button class="walk-chip" type="button" data-walk-loc="gymway">体育館道</button>
         </div>
         <div class="walk-pop-row walk-pop-row-3">
-          <button class="walk-chip" type="button" data-walk-loc="f2">2F</button>
-          <button class="walk-chip active" type="button" data-walk-loc="f3">3F</button>
-          <button class="walk-chip" type="button" data-walk-loc="f4">4F</button>
+          <button class="walk-chip" type="button" data-walk-loc="f2">本館 2F</button>
+          <button class="walk-chip active" type="button" data-walk-loc="f3">本館 3F</button>
+          <button class="walk-chip" type="button" data-walk-loc="f4">本館 4F</button>
+        </div>
+        <div class="walk-pop-row">
+          <button class="walk-chip" type="button" data-walk-loc="skybridge">渡り廊下</button>
+          <button class="walk-chip" type="button" data-walk-loc="special">特別教室棟</button>
         </div>
       </div>
 
