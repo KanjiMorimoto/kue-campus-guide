@@ -10,8 +10,10 @@ import * as THREE from 'three';
 
 export const MAX_SHADES = 30;
 export const SHADE_SIZE_M = 3.0;
-export const SHADE_LEG_H = 1.82;
 export const SHADE_PEAK_H = 2.30;
+export const SHADE_ARCH_H = 1.83;
+export const SHADE_CORNER_H = 0.90;
+export const SHADE_LEG_H = SHADE_ARCH_H; // Legacy export alias
 
 export const DEFAULT_COURT_LEN = 20.0;
 export const DEFAULT_COURT_WID = 10.0;
@@ -51,73 +53,172 @@ function createCourtLabelTexture(labelText, lenM, widM) {
 }
 
 /**
- * Builds a lightweight, realistic Coleman Party Shade Light / 300+ (3.0m × 3.0m × 2.3m) 3D mesh.
- * Casts true SunCalc solar shadows onto the ground!
+ * Evaluates a point on the Coleman Party Shade Light / 300+ dome canopy surface.
+ * Normalized coords u, v ∈ [-1, +1] map to footprint x, z ∈ [-1.5m, +1.5m]:
+ *   - Center peak (0, 0)          : y = 2.30m
+ *   - 4 arch apexes (±1, 0)/(0,±1): y = 1.83m
+ *   - 4 corner tips (±1, ±1)      : y = 0.90m (full 3.00m × 3.00m footprint)
+ * Subtle height-based inward taper produces the taut trapezoidal silhouette of the real dome frame.
  */
-function buildShadeMeshGroup(sharedMats) {
-  const grp = new THREE.Group();
-  const half = SHADE_SIZE_M * 0.5; // 1.5m
+function evalShadeCanopyPoint(u, v) {
+  const half = SHADE_SIZE_M * 0.5; // 1.50m
+  const u2 = u * u;
+  const v2 = v * v;
+  const y = SHADE_PEAK_H - 0.47 * (u2 + v2) - 0.46 * (u2 * v2);
+  const hNorm = Math.max(0, (y - SHADE_CORNER_H) / (SHADE_PEAK_H - SHADE_CORNER_H));
+  const taper = 1.0 - 0.075 * hNorm;
+  return {
+    x: u * half * taper,
+    y,
+    z: v * half * taper
+  };
+}
 
-  // 4 corner steel legs (splayed subtly at base for authentic Party Shade look)
-  const legGeo = new THREE.CylinderGeometry(0.036, 0.042, SHADE_LEG_H, 6);
+/**
+ * Builds all shared BufferGeometries for the Coleman Party Shade Light / 300+ once so up to 30
+ * placed shades reuse identical GPU buffers with minimal draw & memory overhead.
+ */
+function createSharedShadeGeometries() {
+  const half = SHADE_SIZE_M * 0.5;
+  const segs = 16;
+
+  // 1) 16×16 biquadratic dome canopy with 4 crisp parabolic arch openings
+  const canopyGeo = new THREE.PlaneGeometry(SHADE_SIZE_M, SHADE_SIZE_M, segs, segs);
+  canopyGeo.rotateX(-Math.PI / 2);
+  const posAttr = canopyGeo.attributes.position;
+  for (let i = 0; i < posAttr.count; i++) {
+    const u = Math.max(-1, Math.min(1, posAttr.getX(i) / half));
+    const v = Math.max(-1, Math.min(1, posAttr.getZ(i) / half));
+    const pt = evalShadeCanopyPoint(u, v);
+    posAttr.setXYZ(i, pt.x, pt.y, pt.z);
+  }
+  canopyGeo.computeVertexNormals();
+  canopyGeo.computeBoundingBox();
+  canopyGeo.computeBoundingSphere();
+
+  // 2) Top ventilation cap (diameter ~0.56m) + dark vent collar slightly raised over the 2.30m apex
+  const ventCapGeo = new THREE.ConeGeometry(0.28, 0.075, 16);
+  const ventCollarGeo = new THREE.CylinderGeometry(0.16, 0.21, 0.045, 16);
+
+  // 3) Dark-red arch trim piping along all 4 arch edges (TubeGeometry along exact canopy border)
+  const buildEdgeTube = (fixedAxis, fixedVal) => {
+    const pts = [];
+    const steps = 16;
+    for (let i = 0; i <= steps; i++) {
+      const t = -1 + (2 * i) / steps;
+      const u = fixedAxis === 'u' ? fixedVal : t;
+      const v = fixedAxis === 'v' ? fixedVal : t;
+      const p = evalShadeCanopyPoint(u, v);
+      pts.push(new THREE.Vector3(p.x * 1.003, p.y - 0.005, p.z * 1.003));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    return new THREE.TubeGeometry(curve, 18, 0.017, 5, false);
+  };
+  const pipingGeos = [
+    buildEdgeTube('v', -1),
+    buildEdgeTube('v', 1),
+    buildEdgeTube('u', -1),
+    buildEdgeTube('u', 1)
+  ];
+
+  // 4) Corner frame poles (0.0m -> 0.91m, 3.6cm diameter), base foot caps, and black fabric buckles
+  const legGeo = new THREE.CylinderGeometry(0.018, 0.018, SHADE_CORNER_H + 0.02, 8);
+  const footGeo = new THREE.CylinderGeometry(0.036, 0.042, 0.025, 8);
+  const buckleGeo = new THREE.BoxGeometry(0.058, 0.095, 0.058);
+
+  // 5) Shared hit-proxy volume & selection wireframe outline
+  const hitGeo = new THREE.BoxGeometry(SHADE_SIZE_M + 0.16, SHADE_PEAK_H + 0.08, SHADE_SIZE_M + 0.16);
+  const selGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(SHADE_SIZE_M + 0.14, SHADE_PEAK_H + 0.10, SHADE_SIZE_M + 0.14));
+
+  return {
+    canopyGeo,
+    ventCapGeo,
+    ventCollarGeo,
+    pipingGeos,
+    legGeo,
+    footGeo,
+    buckleGeo,
+    hitGeo,
+    selGeo
+  };
+}
+
+/**
+ * Instantiates a lightweight Coleman Party Shade Light / 300+ (Darkroom) mesh group from shared
+ * geometries & materials.
+ * - Outer silver-gray (#cfd4d8) FrontSide with shadowSide: DoubleSide for true arched shadows
+ * - Inner Darkroom matte-black (#181a1c) BackSide visible under the 4 arch openings
+ * - Dark-red (#a62629) arch piping, floating top vent cap, 4 silver corner poles & black buckles
+ */
+function buildShadeMeshGroup(sharedMats, sharedGeos) {
+  const grp = new THREE.Group();
+  const half = SHADE_SIZE_M * 0.5; // 1.50m
+  const tagShared = (obj) => {
+    obj.userData.isSharedGeometry = true;
+    return obj;
+  };
+
+  // Outer canopy (silver-gray FrontSide, casts double-sided shadow onto ground)
+  const canopyOuter = tagShared(new THREE.Mesh(sharedGeos.canopyGeo, sharedMats.canopyOuter));
+  canopyOuter.castShadow = true;
+  canopyOuter.receiveShadow = true;
+  grp.add(canopyOuter);
+
+  // Inner canopy (Darkroom matte-black BackSide — zero Z-fighting against FrontSide)
+  const canopyInner = tagShared(new THREE.Mesh(sharedGeos.canopyGeo, sharedMats.canopyInner));
+  canopyInner.castShadow = false;
+  canopyInner.receiveShadow = true;
+  grp.add(canopyInner);
+
+  // Top ventilation cap & dark recessed vent collar at peak y = 2.30m
+  const ventCollar = tagShared(new THREE.Mesh(sharedGeos.ventCollarGeo, sharedMats.darkAccent));
+  ventCollar.position.set(0, SHADE_PEAK_H + 0.005, 0);
+  grp.add(ventCollar);
+
+  const ventCap = tagShared(new THREE.Mesh(sharedGeos.ventCapGeo, sharedMats.canopyOuter));
+  ventCap.position.set(0, SHADE_PEAK_H + 0.048, 0);
+  ventCap.castShadow = true;
+  ventCap.receiveShadow = true;
+  grp.add(ventCap);
+
+  // Dark-red arch edge piping on all 4 openings
+  for (let i = 0; i < sharedGeos.pipingGeos.length; i++) {
+    const pipe = tagShared(new THREE.Mesh(sharedGeos.pipingGeos[i], sharedMats.redPiping));
+    pipe.castShadow = false;
+    grp.add(pipe);
+  }
+
+  // 4 corner silver poles (ground y=0 to corner hem y=0.90m), foot caps, and black corner buckles
+  const cornerOff = half - 0.015;
   [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
-    const leg = new THREE.Mesh(legGeo, sharedMats.leg);
-    leg.position.set(sx * (half - 0.08), SHADE_LEG_H * 0.5, sz * (half - 0.08));
+    const lx = sx * cornerOff;
+    const lz = sz * cornerOff;
+
+    const leg = tagShared(new THREE.Mesh(sharedGeos.legGeo, sharedMats.leg));
+    leg.position.set(lx, (SHADE_CORNER_H + 0.02) * 0.5, lz);
     leg.castShadow = true;
     leg.receiveShadow = true;
     grp.add(leg);
+
+    const foot = tagShared(new THREE.Mesh(sharedGeos.footGeo, sharedMats.darkAccent));
+    foot.position.set(lx, 0.0125, lz);
+    grp.add(foot);
+
+    const buckle = tagShared(new THREE.Mesh(sharedGeos.buckleGeo, sharedMats.darkAccent));
+    buckle.position.set(lx, SHADE_CORNER_H - 0.02, lz);
+    buckle.castShadow = true;
+    grp.add(buckle);
   });
 
-  // Gentle arched/domed 3.0m x 3.0m roof canopy (lightweight 4x4 subdivided plane displaced into smooth arch)
-  const roofGeo = new THREE.PlaneGeometry(SHADE_SIZE_M, SHADE_SIZE_M, 4, 4);
-  roofGeo.rotateX(-Math.PI / 2);
-  const posAttr = roofGeo.attributes.position;
-  for (let i = 0; i < posAttr.count; i++) {
-    const x = posAttr.getX(i);
-    const z = posAttr.getZ(i);
-    const nx = x / half;
-    const nz = z / half;
-    // Arch rises smoothly from eave height (1.82m) at corners up to 2.30m peak at center
-    const archX = 1 - nx * nx;
-    const archZ = 1 - nz * nz;
-    const archHeight = (SHADE_PEAK_H - SHADE_LEG_H) * (0.55 * archX * archZ + 0.225 * (archX + archZ));
-    posAttr.setY(i, SHADE_LEG_H + archHeight);
-  }
-  roofGeo.computeVertexNormals();
-  const canopy = new THREE.Mesh(roofGeo, sharedMats.canopy);
-  canopy.castShadow = true;
-  canopy.receiveShadow = true;
-  grp.add(canopy);
-
-  // Subtle side valance skirt strips on all 4 edges (characteristic Party Shade arch trim)
-  const skirtH = 0.22;
-  const skirtN = new THREE.Mesh(new THREE.BoxGeometry(SHADE_SIZE_M, skirtH, 0.04), sharedMats.valance);
-  skirtN.position.set(0, SHADE_LEG_H + skirtH * 0.35, -half + 0.02);
-  skirtN.castShadow = true;
-  const skirtS = skirtN.clone();
-  skirtS.position.z = half - 0.02;
-  const skirtW = new THREE.Mesh(new THREE.BoxGeometry(0.04, skirtH, SHADE_SIZE_M), sharedMats.valance);
-  skirtW.position.set(-half + 0.02, SHADE_LEG_H + skirtH * 0.35, 0);
-  skirtW.castShadow = true;
-  const skirtE = skirtW.clone();
-  skirtE.position.x = half - 0.02;
-  grp.add(skirtN, skirtS, skirtW, skirtE);
-
   // Invisible hit-box volume for effortless click/tap & drag selection
-  const hitMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(SHADE_SIZE_M + 0.2, SHADE_PEAK_H + 0.1, SHADE_SIZE_M + 0.2),
-    sharedMats.hitProxy
-  );
-  hitMesh.position.y = SHADE_PEAK_H * 0.5;
+  const hitMesh = tagShared(new THREE.Mesh(sharedGeos.hitGeo, sharedMats.hitProxy));
+  hitMesh.position.y = (SHADE_PEAK_H + 0.08) * 0.5;
   hitMesh.userData.isEventHitProxy = true;
   grp.add(hitMesh);
 
-  // Selection highlight ground frame + vertical wireframe outline (visible only when selected)
-  const selOutline = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.BoxGeometry(SHADE_SIZE_M + 0.18, SHADE_PEAK_H + 0.12, SHADE_SIZE_M + 0.18)),
-    sharedMats.selectLine
-  );
-  selOutline.position.y = (SHADE_PEAK_H + 0.12) * 0.5;
+  // Selection highlight wireframe outline (visible only when selected)
+  const selOutline = tagShared(new THREE.LineSegments(sharedGeos.selGeo, sharedMats.selectLine));
+  selOutline.position.y = (SHADE_PEAK_H + 0.10) * 0.5;
   selOutline.visible = false;
   selOutline.userData.isSelectionOutline = true;
   grp.add(selOutline);
@@ -220,23 +321,36 @@ export class CampusEventPlanner {
     this.defaultCourtLength = DEFAULT_COURT_LEN;
     this.defaultCourtWidth = DEFAULT_COURT_WID;
 
-    // Shared lightweight materials (zero redundant shaders)
+    // Shared lightweight materials & geometries (built once, reused across up to 30 shades)
+    this.sharedShadeGeos = createSharedShadeGeometries();
     this.sharedMats = {
-      canopy: new THREE.MeshStandardMaterial({
-        color: 0xd8dfe6, // Coleman 300+ silver/light-gray shade top
-        roughness: 0.52,
-        metalness: 0.14,
-        side: THREE.DoubleSide
+      canopyOuter: new THREE.MeshStandardMaterial({
+        color: 0xcfd4d8, // Coleman Darkroom bright silver-gray exterior
+        roughness: 0.70,
+        metalness: 0.08,
+        side: THREE.FrontSide,
+        shadowSide: THREE.DoubleSide
       }),
-      valance: new THREE.MeshStandardMaterial({
-        color: 0xc2cbd4,
-        roughness: 0.58,
-        metalness: 0.12
+      canopyInner: new THREE.MeshStandardMaterial({
+        color: 0x181a1c, // Darkroom Technology matte-black interior lining
+        roughness: 0.88,
+        metalness: 0.04,
+        side: THREE.BackSide
+      }),
+      redPiping: new THREE.MeshStandardMaterial({
+        color: 0xa62629, // Coleman signature dark-red arch piping
+        roughness: 0.55,
+        metalness: 0.06
       }),
       leg: new THREE.MeshStandardMaterial({
-        color: 0x64748b,
-        roughness: 0.42,
-        metalness: 0.45
+        color: 0xd0d5dd, // Slim silver aluminum corner frame legs
+        roughness: 0.35,
+        metalness: 0.55
+      }),
+      darkAccent: new THREE.MeshStandardMaterial({
+        color: 0x181a1c, // Corner buckles, foot caps & top vent collar
+        roughness: 0.75,
+        metalness: 0.12
       }),
       courtLine: new THREE.MeshBasicMaterial({
         color: 0xffffff,
@@ -401,7 +515,7 @@ export class CampusEventPlanner {
     if (this.getShadeCount() >= MAX_SHADES) return null;
     const pt = (x === undefined || z === undefined) ? this._getPlacementPoint() : { x, z };
     const id = `ev-shade-${this.nextIdSeq++}`;
-    const group = buildShadeMeshGroup(this.sharedMats);
+    const group = buildShadeMeshGroup(this.sharedMats, this.sharedShadeGeos);
     const rx = Math.round(pt.x * 10) / 10;
     const rz = Math.round(pt.z * 10) / 10;
     const rDeg = ((Math.round(rotDeg) % 360) + 360) % 360;
@@ -486,7 +600,7 @@ export class CampusEventPlanner {
 
   _disposeGroup(grp) {
     grp.traverse((obj) => {
-      if (obj.geometry) obj.geometry.dispose();
+      if (obj.geometry && !obj.userData.isSharedGeometry) obj.geometry.dispose();
       if (obj.isSprite && obj.material?.map) {
         obj.material.map.dispose();
         obj.material.dispose();

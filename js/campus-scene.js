@@ -111,7 +111,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     }
 
     // Projects SunCalc true-cardinal sun vector into DirectionalLight & Sky Shader coordinates (aligned with 15° True North)
-    function applySunCalcVector(sunPos, outLightPos, outSkyDir) {
+    function applySunCalcVector(sunPos, outLightPos, outSkyDir, targetPos = null) {
       const skyUp = Math.max(-0.08, sunPos.up);
       cardinalToScenePos(sunPos.east, skyUp, sunPos.south, outSkyDir).normalize();
 
@@ -131,6 +131,9 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         sunPos.south * SUN_ORBIT_DIST,
         outLightPos
       );
+      if (targetPos) {
+        outLightPos.add(targetPos);
+      }
     }
 
     const CATEGORY_COLORS = {
@@ -392,20 +395,35 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     scene.add(hemiLight);
 
     const sunLight = new THREE.DirectionalLight(LIGHTING.sunColor, LIGHTING.sunInt);
-    sunLight.position.set(...LIGHTING.sunPos);
+    sunLight.target.position.set(-58, 0, -10);
+    scene.add(sunLight.target);
+    sunLight.position.set(...LIGHTING.sunPos).add(sunLight.target.position);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.width = 1024;
     sunLight.shadow.mapSize.height = 1024;
-    sunLight.shadow.camera.near = 25;
-    sunLight.shadow.camera.far = 560;
-    const d = 230;
+    sunLight.shadow.camera.near = 40;
+    sunLight.shadow.camera.far = 480;
+    const d = 175;
     sunLight.shadow.camera.left = -d;
     sunLight.shadow.camera.right = d;
     sunLight.shadow.camera.top = d;
     sunLight.shadow.camera.bottom = -d;
-    sunLight.shadow.bias = -0.0006;
-    sunLight.shadow.normalBias = 0.08;
+    sunLight.shadow.bias = -0.0003;
+    sunLight.shadow.normalBias = 0.03;
     scene.add(sunLight);
+
+    // Optional high-resolution shadow map for Staff Mode shade simulation (zero per-frame cost since autoUpdate=false)
+    function setHighResShadows(enabled) {
+      const nextSize = enabled ? 2048 : 1024;
+      if (sunLight.shadow.mapSize.width === nextSize) return;
+      sunLight.shadow.mapSize.width = nextSize;
+      sunLight.shadow.mapSize.height = nextSize;
+      if (sunLight.shadow.map) {
+        sunLight.shadow.map.dispose();
+        sunLight.shadow.map = null;
+      }
+      markShadowDirty();
+    }
 
     const fillLight = new THREE.DirectionalLight(LIGHTING.fillColor, LIGHTING.fillInt);
     fillLight.position.set(...LIGHTING.fillPos);
@@ -3145,16 +3163,16 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         horizon: new THREE.Color(0xe9e7df),
         fog: new THREE.Color(0xe2e4e4),
         sunColor: new THREE.Color(0xfff2d6),
-        sunInt: 1.64,
+        sunInt: 1.84,
         sunGlowColor: new THREE.Color(0xffebc2),
         sunGlowStrength: 0.28,
         hemiSky: new THREE.Color(0xe8f1fa),
         hemiGround: new THREE.Color(0x9da797),
-        hemiInt: 0.64,
+        hemiInt: 0.56,
         ambientColor: new THREE.Color(0xfffcf6),
-        ambientInt: 0.56,
+        ambientInt: 0.42,
         fillColor: new THREE.Color(0xc4daf0),
-        fillInt: 0.35,
+        fillInt: 0.28,
         exposure: 1.07,
         domeGlow: 0.0,
         windowGlow: 0.0
@@ -3166,16 +3184,16 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         horizon: new THREE.Color(0xd8e9f8),
         fog: new THREE.Color(0xdbe7f2),
         sunColor: new THREE.Color(0xfffdf5),
-        sunInt: 1.60,
+        sunInt: 1.80,
         sunGlowColor: new THREE.Color(0xfff9e6),
         sunGlowStrength: 0.18,
         hemiSky: new THREE.Color(0xe6f2ff),
         hemiGround: new THREE.Color(0xa3b39f),
-        hemiInt: 0.68,
+        hemiInt: 0.58,
         ambientColor: new THREE.Color(0xffffff),
-        ambientInt: 0.60,
+        ambientInt: 0.44,
         fillColor: new THREE.Color(0xd0e2f5),
-        fillInt: 0.36,
+        fillInt: 0.28,
         exposure: 1.08,
         domeGlow: 0.0,
         windowGlow: 0.0
@@ -3221,7 +3239,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       scene.fog.color.copy(tmpColA);
 
       // Update DirectionalLight & Sky Sun direction from SunCalc with 15° True North alignment
-      applySunCalcVector(sunPos, sunLight.position, skyUniforms.uSunDir.value);
+      applySunCalcVector(sunPos, sunLight.position, skyUniforms.uSunDir.value, sunLight.target.position);
       sunLight.color.lerpColors(a.sunColor, b.sunColor, s);
       sunLight.intensity = THREE.MathUtils.lerp(a.sunInt, b.sunInt, s);
 
@@ -4465,6 +4483,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       getSunTimes: () => currentSunTimes,
       setBousaiFixedLighting,
       setStaffDaylightMode,
+      setHighResShadows,
       setOverlayPins,
       setActivePinId,
       buildBousai3D,

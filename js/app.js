@@ -1347,6 +1347,7 @@ async function bootstrap() {
     campus.setOverlayPins([], null);
     campus.setBousaiVisible(false);
     campus.setBousaiGhostMode(false);
+    campus.setHighResShadows(true);
     initStaffEventPlanner();
 
     const restored = planParam ? decodePlanFromBase64Url(planParam) : null;
