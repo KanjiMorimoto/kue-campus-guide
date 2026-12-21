@@ -458,6 +458,10 @@ class SingleVrmStudentAvatar {
           const alphaTestVal = isTransparent ? 0.0 : (orig.alphaTest > 0 ? orig.alphaTest : 0.0);
           const baseColor = orig.color ? orig.color.clone() : new THREE.Color(0xffffff);
           const mapTex = orig.map || null;
+          if (mapTex) {
+            mapTex.anisotropy = 1;
+            mapTex.needsUpdate = true;
+          }
           const lite = new THREE.MeshLambertMaterial({
             name: orig.name || "VrmLiteLambert",
             color: baseColor,
@@ -539,9 +543,10 @@ class SingleVrmStudentAvatar {
         this.vrm = vrm;
         this.wrapper = wrapper;
         this.bones = vrm.humanoid ? this._cacheHumanoidBones(vrm.humanoid) : null;
+        this._idlePoseApplied = false;
         this._applyRelaxedFingers();
 
-        // Apply relaxed Idle pose + single humanoid.update() BEFORE making visible (zero T-pose flash!)
+        // Apply relaxed static Idle pose + single humanoid.update() BEFORE making visible (zero T-pose flash!)
         this.updatePose(0, 0);
         wrapper.visible = true;
         this.root.add(wrapper);
@@ -557,24 +562,30 @@ class SingleVrmStudentAvatar {
 
   updatePose(dt, speedRatio) {
     if (!this.vrm || !this.vrm.humanoid || !this.bones) return;
-    const safeDelta = Math.min(Math.max(dt, 0), 0.05);
+    const targetStride = Math.min(1, Math.max(0, speedRatio));
+
+    // Skip ALL bone math & vrm.humanoid.update() when standing still (zero idle breathing overhead)
+    if (this.stride === 0 && targetStride === 0 && this._idlePoseApplied) {
+      return;
+    }
+
+    const safeDelta = Math.min(Math.max(dt, 0), 0.1);
     const d = this.vrmDir;
     const b = this.bones;
 
     // Frame-rate-independent crisp exponential smoothing for walk/idle transition
-    const targetStride = Math.min(1, Math.max(0, speedRatio));
     const strideAlpha = safeDelta > 0 ? (1 - Math.exp(-18.0 * safeDelta)) : 1;
     this.stride += (targetStride - this.stride) * strideAlpha;
-    this.idlePhase += safeDelta * 1.9;
     if (this.stride > 0.008) {
       this.walkPhase += safeDelta * (5.4 + 3.5 * this.stride);
+      this._idlePoseApplied = false;
     } else {
       this.stride = 0;
+      this._idlePoseApplied = true;
     }
 
     const stride = this.stride;
     const wp = this.walkPhase;
-    const breath = Math.sin(this.idlePhase);
 
     // Step 1: Set all normalized bone rotations strictly on cached normalized bone nodes
     // 1) Legs: Smooth sine-wave stride + natural backward knee flexion + subtle ankle roll
@@ -591,11 +602,11 @@ class SingleVrmStudentAvatar {
     if (b.lFoot) b.lFoot.rotation.set(d * lAnkle, 0, 0);
     if (b.rFoot) b.rFoot.rotation.set(d * rAnkle, 0, 0);
 
-    // 2) Arms & Hands: Relaxed close-to-body drop (no T-pose, no outward-splayed hands) + opposite walk swing
+    // 2) Arms & Hands: Relaxed close-to-body drop (no T-pose, no idle breathing jitter) + opposite walk swing
     const armSwing = Math.sin(wp) * 0.34 * stride;
-    const idleArmDrop = 1.40 + breath * 0.014 * (1 - stride);
-    if (b.lShoulder) b.lShoulder.rotation.set(0, 0, d * (0.055 - breath * 0.010));
-    if (b.rShoulder) b.rShoulder.rotation.set(0, 0, -d * (0.055 - breath * 0.010));
+    const idleArmDrop = 1.40;
+    if (b.lShoulder) b.lShoulder.rotation.set(0, 0, d * 0.055);
+    if (b.rShoulder) b.rShoulder.rotation.set(0, 0, -d * 0.055);
     if (b.lUpArm) b.lUpArm.rotation.set(d * (0.04 - armSwing), 0, d * idleArmDrop);
     if (b.rUpArm) b.rUpArm.rotation.set(d * (0.04 + armSwing), 0, -d * idleArmDrop);
 
@@ -607,21 +618,20 @@ class SingleVrmStudentAvatar {
     if (b.lHand) b.lHand.rotation.set(0, 0, d * 0.06);
     if (b.rHand) b.rHand.rotation.set(0, 0, -d * 0.06);
 
-    // 3) Torso: Gentle breathing idle + subtle forward walking lean & natural counter-twist
-    const idleBreathPitch = breath * 0.013 * (1 - stride * 0.7);
+    // 3) Torso: Clean neutral stance when still, subtle forward lean & natural counter-twist while walking
     if (b.hips) b.hips.rotation.set(0, -Math.sin(wp) * 0.042 * stride, Math.sin(wp) * 0.014 * stride);
-    if (b.spine) b.spine.rotation.set(-d * (0.040 * stride - idleBreathPitch), Math.sin(wp) * 0.042 * stride, 0);
-    if (b.chest) b.chest.rotation.set(d * (idleBreathPitch * 1.1), Math.sin(wp) * 0.032 * stride, 0);
-    if (b.upperChest) b.upperChest.rotation.set(d * (idleBreathPitch * 0.7), 0, 0);
-    if (b.neck) b.neck.rotation.set(d * (0.014 * stride - idleBreathPitch * 0.5), 0, 0);
-    if (b.head) b.head.rotation.set(0, -Math.sin(wp) * 0.022 * stride, Math.sin(this.idlePhase * 0.5) * 0.008 * (1 - stride));
+    if (b.spine) b.spine.rotation.set(-d * 0.040 * stride, Math.sin(wp) * 0.042 * stride, 0);
+    if (b.chest) b.chest.rotation.set(0, Math.sin(wp) * 0.032 * stride, 0);
+    if (b.upperChest) b.upperChest.rotation.set(0, 0, 0);
+    if (b.neck) b.neck.rotation.set(d * 0.014 * stride, 0, 0);
+    if (b.head) b.head.rotation.set(0, -Math.sin(wp) * 0.022 * stride, 0);
 
     // Subtle vertical stride bounce (ground contact shadow stays anchored flat on floor)
     if (this.wrapper) {
       this.wrapper.position.y = Math.abs(Math.sin(wp)) * 0.022 * stride;
     }
 
-    // Step 2: Update humanoid skeleton ONCE per frame (skips SpringBone & Expression overhead)
+    // Step 2: Update humanoid skeleton ONCE per active frame (skips SpringBone & Expression overhead)
     this.vrm.humanoid.update();
   }
 }
@@ -694,6 +704,7 @@ export class CampusWalkController {
     this.controls = ctx.controls;
     this.domElement = ctx.domElement;
     this.markShadowDirty = ctx.markShadowDirty;
+    this.wakeWalkRender = typeof ctx.wakeWalkRender === 'function' ? ctx.wakeWalkRender : () => {};
 
     this.active = false;
     this.floor = 1;
@@ -726,8 +737,8 @@ export class CampusWalkController {
     this._rayDir = new THREE.Vector3();
     this._fwdVec = new THREE.Vector3();
     this._rightVec = new THREE.Vector3();
-    this._lastHudInteract = performance.now();
     this._hudDimmed = false;
+    this._hudDimTimer = null;
     this._portalBtnVisible = false;
     this._viewW = window.innerWidth || 1280;
     this._viewH = window.innerHeight || 720;
@@ -736,6 +747,8 @@ export class CampusWalkController {
     this._nearestPortal = null;
     this._portalCooldownUntil = 0;
     this._lastPortalId = null;
+    this._camSettling = false;
+    this._signAnimating = false;
 
     // Input states (Keyboard + 360° Mouse Orbit + Disappearing Touch Joystick)
     this.keys = new Set();
@@ -836,11 +849,29 @@ export class CampusWalkController {
   }
 
   _touchHudActivity() {
-    this._lastHudInteract = performance.now();
     if (this._hudDimmed) {
       this._hudDimmed = false;
       if (this.elHud) this.elHud.classList.remove('is-dimmed');
     }
+    clearTimeout(this._hudDimTimer);
+    if (this.active && !this._popoverOpen) {
+      this._hudDimTimer = setTimeout(() => {
+        if (this.active && !this._popoverOpen && this.elHud) {
+          this._hudDimmed = true;
+          this.elHud.classList.add('is-dimmed');
+        }
+      }, 3500);
+    }
+  }
+
+  isIdleReady() {
+    if (!this.active) return true;
+    if (this.keys.size > 0 || this.mouseDragging || this.touchMoveId !== null || this.touchLookId !== null) {
+      return false;
+    }
+    if (this.avatar && this.avatar.stride > 0.001) return false;
+    if (this._camSettling || this._signAnimating) return false;
+    return true;
   }
 
   _setPopoverOpen(open) {
@@ -853,7 +884,8 @@ export class CampusWalkController {
       this.elBtnConfig.setAttribute('aria-expanded', String(this._popoverOpen));
       this.elBtnConfig.classList.toggle('is-active', this._popoverOpen);
     }
-    if (this._popoverOpen) this._touchHudActivity();
+    this._touchHudActivity();
+    if (this.active) this.wakeWalkRender();
   }
 
   _inferLocationKey() {
@@ -882,7 +914,7 @@ export class CampusWalkController {
     if (!silentCallback && typeof this.onSeasonChange === 'function') {
       this.onSeasonChange(cfg);
     }
-    this.markShadowDirty();
+    this.wakeWalkRender();
   }
 
   _syncPopoverState() {
@@ -936,12 +968,14 @@ export class CampusWalkController {
       this.elPopover.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
         this._touchHudActivity();
+        this.wakeWalkRender();
       });
 
       this.elPopover.querySelectorAll('[data-walk-calendar]').forEach((btn) => {
         btn.addEventListener('click', () => {
           this.setCalendarSeason(btn.dataset.walkCalendar);
           this._touchHudActivity();
+          this.wakeWalkRender();
         });
       });
 
@@ -949,6 +983,7 @@ export class CampusWalkController {
         btn.addEventListener('click', () => {
           this.jumpToLocation(btn.dataset.walkLoc);
           this._setPopoverOpen(false);
+          this.wakeWalkRender();
         });
       });
 
@@ -958,6 +993,7 @@ export class CampusWalkController {
             this.onTimePhaseClick(btn.dataset.walkPhase);
           }
           this._touchHudActivity();
+          this.wakeWalkRender();
         });
       });
     }
@@ -969,6 +1005,7 @@ export class CampusWalkController {
           this.onTimeSliderInput(mins);
         }
         this._touchHudActivity();
+        this.wakeWalkRender();
       });
     }
 
@@ -997,11 +1034,13 @@ export class CampusWalkController {
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
         this.keys.add(code);
         if (this._popoverOpen) this._setPopoverOpen(false);
+        this.wakeWalkRender();
       }
     });
 
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
+      if (this.active) this.wakeWalkRender();
     });
 
     window.addEventListener('blur', () => {
@@ -1012,6 +1051,7 @@ export class CampusWalkController {
     window.addEventListener('resize', () => {
       this._viewW = window.innerWidth || 1280;
       this._viewH = window.innerHeight || 720;
+      if (this.active) this.wakeWalkRender();
     }, { passive: true });
 
     const canvas = this.domElement;
@@ -1021,7 +1061,12 @@ export class CampusWalkController {
       this.mouseDragging = true;
       this.mouseLastX = e.clientX;
       this.mouseLastY = e.clientY;
+      this.wakeWalkRender();
     });
+
+    canvas.addEventListener('wheel', () => {
+      if (this.active) this.wakeWalkRender();
+    }, { passive: true });
 
     window.addEventListener('mousemove', (e) => {
       if (!this.active || !this.mouseDragging) return;
@@ -1030,10 +1075,14 @@ export class CampusWalkController {
       this.mouseLastX = e.clientX;
       this.mouseLastY = e.clientY;
       this._applyLookDelta(dx, dy, 0.0062);
+      this.wakeWalkRender();
     });
 
     window.addEventListener('mouseup', () => {
-      this.mouseDragging = false;
+      if (this.mouseDragging) {
+        this.mouseDragging = false;
+        if (this.active) this.wakeWalkRender();
+      }
     });
 
     // Split-Screen Disappearing Touch Controls
@@ -1056,6 +1105,7 @@ export class CampusWalkController {
           this.touchLookLast.y = t.clientY;
         }
       }
+      this.wakeWalkRender();
     }, { passive: true });
 
     canvas.addEventListener('touchmove', (e) => {
@@ -1082,6 +1132,7 @@ export class CampusWalkController {
           this._applyLookDelta(dx, dy, 0.0076);
         }
       }
+      this.wakeWalkRender();
     }, { passive: true });
 
     const endTouch = (e) => {
@@ -1096,6 +1147,7 @@ export class CampusWalkController {
           this.touchLookId = null;
         }
       }
+      if (this.active) this.wakeWalkRender();
     };
     canvas.addEventListener('touchend', endTouch, { passive: true });
     canvas.addEventListener('touchcancel', endTouch, { passive: true });
@@ -1144,6 +1196,8 @@ export class CampusWalkController {
     document.body.classList.add('walk-active', 'mode-walk');
     this._hudDimmed = false;
     this._portalBtnVisible = false;
+    this._camSettling = false;
+    this._signAnimating = false;
     this._viewW = window.innerWidth || 1280;
     this._viewH = window.innerHeight || 720;
     if (this.elHud) {
@@ -1160,10 +1214,15 @@ export class CampusWalkController {
 
     this.campus.setExternalCameraControl(true);
     this.campus.setWalkFrameCallback((dt, now) => this._tick(dt, now));
-    this.markShadowDirty();
+    if (typeof this.campus.setWalkIdleCheck === 'function') {
+      this.campus.setWalkIdleCheck(() => this.isIdleReady());
+    }
+    this.wakeWalkRender();
 
-    // Load single dedicated VRM 0.0 student model (./assets/student_legacy_slacks.vrm) asynchronously
-    this.avatar.load();
+    // Load single dedicated VRM 0.0 student model asynchronously and trigger immediate wake render on arrival
+    this.avatar.load().then(() => {
+      if (this.active) this.wakeWalkRender();
+    });
 
     if (this.elHint) {
       clearTimeout(this._hintTimer);
@@ -1186,6 +1245,7 @@ export class CampusWalkController {
     this._hideTouchRing();
     this._setPopoverOpen(false);
     clearTimeout(this._hintTimer);
+    clearTimeout(this._hudDimTimer);
     if (this.elHint) this.elHint.classList.remove('is-visible');
     if (this._portalBtnVisible && this.elPortalBtn) {
       this.elPortalBtn.classList.remove('is-visible');
@@ -1193,6 +1253,8 @@ export class CampusWalkController {
     this._portalBtnVisible = false;
     this._hudDimmed = false;
     this._lastPortalId = null;
+    this._camSettling = false;
+    this._signAnimating = false;
 
     this.signNodes.forEach((n) => {
       n.visible = false;
@@ -1206,8 +1268,11 @@ export class CampusWalkController {
     document.body.classList.remove('walk-active', 'mode-walk');
     if (this.elHud) this.elHud.setAttribute('aria-hidden', 'true');
 
-    // Completely revert Open-World Anime shaders, clouds, breeze, lighting, seasons & material vibrancy
+    // Completely revert Open-World Anime shaders, breeze, lighting, seasons & material vibrancy
     this.campus.setWalkFrameCallback(null);
+    if (typeof this.campus.setWalkIdleCheck === 'function') {
+      this.campus.setWalkIdleCheck(null);
+    }
     this.campus.setExternalCameraControl(false);
     this.campus.setOpenWorldVisualMode(false);
     this.markShadowDirty();
@@ -1243,6 +1308,7 @@ export class CampusWalkController {
     this.avatar.root.position.copy(this.pos);
     this.avatar.root.rotation.y = this.avatarYaw + Math.PI;
     this._syncPopoverState();
+    this.wakeWalkRender();
   }
 
   usePortal(portal) {
@@ -1270,6 +1336,7 @@ export class CampusWalkController {
     this._portalBtnVisible = false;
     this._nearestPortal = null;
     this._lastPortalId = null;
+    this.wakeWalkRender();
   }
 
   _resolveTpsCamera(targetPos, desiredPos, activeZone, safeDelta) {
@@ -1328,17 +1395,19 @@ export class CampusWalkController {
     const camRate = safeDist < this.currentCamDist ? 48.0 : 24.0;
     const camAlpha = 1 - Math.exp(-camRate * safeDelta);
     this.currentCamDist += (safeDist - this.currentCamDist) * camAlpha;
+    if (Math.abs(safeDist - this.currentCamDist) < 0.003) {
+      this.currentCamDist = safeDist;
+      this._camSettling = false;
+    } else {
+      this._camSettling = true;
+    }
     return this._desiredCamPos.copy(targetPos).addScaledVector(this._rayDir, this.currentCamDist);
   }
 
   _tick(dt, now) {
     if (!this.active) return;
-    const safeDelta = Math.min(Math.max(dt, 0), 0.05);
-
-    if (!this._hudDimmed && this.elHud && !this._popoverOpen && now - this._lastHudInteract > 3500) {
-      this._hudDimmed = true;
-      this.elHud.classList.add('is-dimmed');
-    }
+    // Allow full 30–36fps delta (up to 0.1s) so walk speed is 100% consistent at 33fps cap
+    const safeDelta = Math.min(Math.max(dt, 0), 0.1);
 
     let inFwd = 0;
     let inRight = 0;
@@ -1387,7 +1456,12 @@ export class CampusWalkController {
     }
 
     const targetY = activeZone ? activeZone.y : this.pos.y;
-    this.pos.y += (targetY - this.pos.y) * (1 - Math.exp(-26.0 * safeDelta));
+    const dyFloor = targetY - this.pos.y;
+    if (Math.abs(dyFloor) < 0.001) {
+      this.pos.y = targetY;
+    } else {
+      this.pos.y += dyFloor * (1 - Math.exp(-26.0 * safeDelta));
+    }
 
     this.avatar.root.position.copy(this.pos);
     this.avatar.root.rotation.y = this.avatarYaw + Math.PI;
@@ -1477,6 +1551,7 @@ export class CampusWalkController {
     const refY = this.pos.y + 1.44;
     const maxDist = 9.0;
     const fullDist = 4.8;
+    let anyAnimating = false;
 
     for (let i = 0; i < this.signNodes.length; i++) {
       const node = this.signNodes[i];
@@ -1538,6 +1613,7 @@ export class CampusWalkController {
       // Subtle RPG discovery spring-bounce pop-in
       if (node.popProgress < 1) {
         node.popProgress = Math.min(1, node.popProgress + dt * 4.2);
+        if (node.popProgress < 1) anyAnimating = true;
       }
       const p = node.popProgress;
       const bounce = p < 1 ? (1 - Math.pow(1 - p, 3) + Math.sin(p * Math.PI) * 0.09) : 1.0;
@@ -1561,5 +1637,6 @@ export class CampusWalkController {
         node.el.style.transform = transformStr;
       }
     }
+    this._signAnimating = anyAnimating;
   }
 }
