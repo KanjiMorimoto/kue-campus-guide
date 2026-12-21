@@ -71,72 +71,193 @@
     <div class="measure-ref">目安: ドッジボール標準 10×20m ／ 人工芝 78×107m ／ 土 56×107m</div>
   </section>
 
-  <!-- Staff Mode Only (?mode=staff): Collapsible 5-Year × ±3-Day Historical Weather Card -->
-  <section id="weather-card" class="weather-card glass" aria-label="例年の気象傾向（スタッフモード専用）">
-    <button id="weather-toggle" class="weather-toggle" type="button" aria-expanded="false" aria-controls="weather-body">
-      <span class="weather-toggle-left">
-        <span class="weather-icon-badge" aria-hidden="true">📊</span>
-        <span id="weather-title-text" class="weather-title-text">例年の気象傾向（前後3日・過去5年）</span>
+  <!-- Staff Mode Only (?mode=staff): Unified Collapsible Operations Panel (Setup / Weather+WBGT / Measure) -->
+  <section id="staff-panel" class="staff-panel glass" aria-label="スタッフ実務パネル（設営・気象・距離測定）">
+    <button id="staff-panel-toggle" class="staff-panel-toggle" type="button" aria-expanded="false" aria-controls="staff-panel-body">
+      <span class="staff-panel-toggle-left">
+        <span class="staff-panel-icon" aria-hidden="true">⛺</span>
+        <span id="staff-panel-title" class="staff-panel-title">設営シミュレーター・気象傾向</span>
       </span>
-      <span id="weather-chevron" class="weather-chevron" aria-hidden="true">▾</span>
+      <span id="staff-panel-summary-pill" class="staff-panel-pill">残30張</span>
+      <span id="staff-panel-chevron" class="staff-panel-chevron" aria-hidden="true">▾</span>
     </button>
-    <div id="weather-body" class="weather-body" aria-hidden="true">
-      <div id="weather-status" class="weather-status">日付を選択すると過去5年・35日分の気象実績を表示します。</div>
-      <div id="weather-content" class="weather-content hidden">
-        <!-- 35-Day Statistical Summary -->
-        <div class="weather-bar-track" aria-label="天気割合バー">
-          <div id="wbar-sunny" class="weather-bar-seg seg-sunny" style="width:0%"></div>
-          <div id="wbar-cloudy" class="weather-bar-seg seg-cloudy" style="width:0%"></div>
-          <div id="wbar-rain" class="weather-bar-seg seg-rain" style="width:0%"></div>
+
+    <div id="staff-panel-body" class="staff-panel-body" aria-hidden="true">
+      <div class="staff-tabs" role="tablist" aria-label="実務機能切替">
+        <button class="staff-tab active" type="button" role="tab" data-stab="setup" aria-selected="true">⛺ 設営・コート</button>
+        <button class="staff-tab" type="button" role="tab" data-stab="weather" aria-selected="false">📊 気象・WBGT</button>
+        <button class="staff-tab" type="button" role="tab" data-stab="measure" aria-selected="false">📏 距離測定</button>
+      </div>
+
+      <!-- Tab 1: Event & Sports Day Setup Simulator -->
+      <div id="spane-setup" class="staff-pane active">
+        <div class="setup-stock-row">
+          <div class="setup-stock-info">
+            <span class="setup-stock-name">コールマン パーティーシェード/300+</span>
+            <span class="setup-stock-sub">実寸 3.0×3.0×2.3m・太陽日陰投影</span>
+          </div>
+          <span id="shade-stock-badge" class="setup-stock-badge">残り 30 / 30 張</span>
         </div>
-        <div class="weather-pct-row">
-          <span class="wpct wpct-sunny">☀️ 晴れ <strong id="wpct-sunny">--%</strong></span>
-          <span class="wpct wpct-cloudy">☁️ 曇り <strong id="wpct-cloudy">--%</strong></span>
-          <span class="wpct wpct-rain">🌧️ 雨 <strong id="wpct-rain">--%</strong></span>
+
+        <div class="setup-add-row">
+          <button id="btn-add-shade" class="setup-primary-btn" type="button">＋ シェード追加</button>
+          <button id="btn-add-court" class="setup-secondary-btn" type="button">＋ ドッジコート</button>
+          <button id="btn-setup-ground" class="setup-ghost-btn" type="button" title="グラウンドへカメラを移動">運動場</button>
         </div>
-        <div class="weather-stats-grid">
-          <div class="wstat-chip">
-            <span class="wstat-label">平均最高</span>
-            <strong id="wstat-tmax">--.-℃</strong>
+
+        <div class="setup-court-dims">
+          <span class="setup-dims-label">コート寸法</span>
+          <label class="setup-dim-field">
+            <span>長辺</span>
+            <input id="court-len-input" type="number" min="16" max="24" step="0.5" value="20" aria-label="ドッジボールコート長辺（メートル）" />
+            <span>m</span>
+          </label>
+          <span class="setup-dim-x">×</span>
+          <label class="setup-dim-field">
+            <span>短辺</span>
+            <input id="court-wid-input" type="number" min="8" max="12" step="0.5" value="10" aria-label="ドッジボールコート短辺（メートル）" />
+            <span>m</span>
+          </label>
+        </div>
+
+        <!-- Selected Item Inspector & Manipulation Controls -->
+        <div id="setup-sel-hint" class="setup-sel-hint">
+          配置済みオブジェクトをクリックして選択・地面ドラッグ移動ができます
+        </div>
+        <div id="setup-sel-box" class="setup-sel-box hidden">
+          <div class="setup-sel-head">
+            <strong id="setup-sel-name" class="setup-sel-name">選択中アイテム</strong>
+            <span id="setup-sel-coords" class="setup-sel-coords">0.0, 0.0m</span>
           </div>
-          <div class="wstat-chip">
-            <span class="wstat-label">平均最低</span>
-            <strong id="wstat-tmin">--.-℃</strong>
+          <div class="setup-sel-actions">
+            <button id="btn-sel-dup" class="setup-act-btn accent" type="button">横に複製 (+3m)</button>
+            <button id="btn-sel-rot15" class="setup-act-btn" type="button">15°回転</button>
+            <button id="btn-sel-rot90" class="setup-act-btn" type="button">90°回転</button>
+            <button id="btn-sel-del" class="setup-act-btn danger" type="button">削除</button>
           </div>
-          <div class="wstat-chip">
-            <span class="wstat-label">平均湿度</span>
-            <strong id="wstat-hum">--%</strong>
-          </div>
-          <div class="wstat-chip">
-            <span class="wstat-label">降水1mm+</span>
-            <strong id="wstat-precip">--%</strong>
+          <div class="setup-rot-row">
+            <span class="setup-rot-label">向き</span>
+            <input id="setup-rot-slider" class="setup-rot-slider" type="range" min="0" max="359" step="1" value="0" aria-label="選択アイテムの回転角度" />
+            <span id="setup-rot-deg" class="setup-rot-deg">0°</span>
           </div>
         </div>
 
-        <!-- 5-Year × 7-Day Compact Weather Matrix -->
-        <div class="weather-matrix-wrap">
-          <table class="weather-matrix" aria-label="過去5年の前後3日間天気推移">
-            <thead>
-              <tr>
-                <th class="wm-yr">年</th>
-                <th>-3</th>
-                <th>-2</th>
-                <th>-1</th>
-                <th class="wm-center">当日</th>
-                <th>+1</th>
-                <th>+2</th>
-                <th>+3</th>
-                <th class="wm-meta">当日実績</th>
-              </tr>
-            </thead>
-            <tbody id="weather-matrix-body"></tbody>
-          </table>
+        <div class="setup-footer-row">
+          <span id="setup-count-summary" class="setup-count-summary">シェード 0張 ／ コート 0面</span>
+          <div class="setup-footer-btns">
+            <button id="btn-setup-clear" class="setup-ghost-btn danger-text" type="button">全クリア</button>
+            <button id="btn-share-plan" class="setup-share-btn" type="button">🔗 配置をURLで共有</button>
+          </div>
         </div>
-        <div id="weather-day-tip" class="weather-day-tip" aria-live="polite">各アイコンをタップ／ホバーすると詳細を表示します</div>
-        <div class="weather-footnote">出典: Open-Meteo Historical Weather（34.94°N, 135.76°E・有効 <span id="wstat-valid">--</span>/35日）</div>
+      </div>
+
+      <!-- Tab 2: 5-Year × ±3-Day Historical Weather + Estimated Daytime WBGT -->
+      <div id="spane-weather" class="staff-pane">
+        <div id="weather-title-text" class="weather-subhead">例年の気象傾向（前後3日・過去5年）</div>
+        <div id="weather-status" class="weather-status">日付を選択すると過去5年・35日分の気象実績を表示します。</div>
+        <div id="weather-content" class="weather-content hidden">
+          <!-- Estimated Daytime WBGT Card -->
+          <div id="wbgt-box" class="wbgt-box">
+            <div class="wbgt-top-row">
+              <span class="wbgt-title">推定WBGT（暑さ指数）目安</span>
+              <span class="wbgt-val-group">
+                <strong id="wbgt-value" class="wbgt-value">--.-℃</strong>
+                <span id="wbgt-badge" class="wbgt-badge wbgt-caution">🟢 注意</span>
+              </span>
+            </div>
+            <div class="wbgt-note">気温・湿度からの概算目安（日射・黒球温度により変動）</div>
+          </div>
+
+          <!-- 35-Day Statistical Summary -->
+          <div class="weather-bar-track" aria-label="天気割合バー">
+            <div id="wbar-sunny" class="weather-bar-seg seg-sunny" style="width:0%"></div>
+            <div id="wbar-cloudy" class="weather-bar-seg seg-cloudy" style="width:0%"></div>
+            <div id="wbar-rain" class="weather-bar-seg seg-rain" style="width:0%"></div>
+          </div>
+          <div class="weather-pct-row">
+            <span class="wpct wpct-sunny">☀️ 晴れ <strong id="wpct-sunny">--%</strong></span>
+            <span class="wpct wpct-cloudy">☁️ 曇り <strong id="wpct-cloudy">--%</strong></span>
+            <span class="wpct wpct-rain">🌧️ 雨 <strong id="wpct-rain">--%</strong></span>
+          </div>
+          <div class="weather-stats-grid">
+            <div class="wstat-chip">
+              <span class="wstat-label">平均最高</span>
+              <strong id="wstat-tmax">--.-℃</strong>
+            </div>
+            <div class="wstat-chip">
+              <span class="wstat-label">平均最低</span>
+              <strong id="wstat-tmin">--.-℃</strong>
+            </div>
+            <div class="wstat-chip">
+              <span class="wstat-label">平均湿度</span>
+              <strong id="wstat-hum">--%</strong>
+            </div>
+            <div class="wstat-chip">
+              <span class="wstat-label">降水1mm+</span>
+              <strong id="wstat-precip">--%</strong>
+            </div>
+          </div>
+
+          <!-- 5-Year × 7-Day Compact Weather Matrix -->
+          <div class="weather-matrix-wrap">
+            <table class="weather-matrix" aria-label="過去5年の前後3日間天気推移">
+              <thead>
+                <tr>
+                  <th class="wm-yr">年</th>
+                  <th>-3</th>
+                  <th>-2</th>
+                  <th>-1</th>
+                  <th class="wm-center">当日</th>
+                  <th>+1</th>
+                  <th>+2</th>
+                  <th>+3</th>
+                  <th class="wm-meta">当日実績</th>
+                </tr>
+              </thead>
+              <tbody id="weather-matrix-body"></tbody>
+            </table>
+          </div>
+          <div id="weather-day-tip" class="weather-day-tip" aria-live="polite">各アイコンをタップ／ホバーすると詳細を表示します</div>
+          <div class="weather-footnote">出典: Open-Meteo Historical Weather（34.94°N, 135.76°E・有効 <span id="wstat-valid">--</span>/35日）</div>
+        </div>
+      </div>
+
+      <!-- Tab 3: Distance Measurement Quick Controls -->
+      <div id="spane-measure" class="staff-pane">
+        <div class="measure-tab-note">グラウンドや中庭の2点間を実寸（1:1 メートル）で計測します。</div>
+        <div class="seg-row">
+          <button id="sp-btn-measure-toggle" class="tool-btn active" type="button">距離測定: OFF</button>
+          <button id="sp-btn-measure-ground" class="tool-btn" type="button">真上（グラウンド）</button>
+        </div>
+        <div class="seg-row">
+          <button id="sp-btn-measure-undo" class="tool-btn" type="button">1点戻す</button>
+          <button id="sp-btn-measure-clear" class="tool-btn" type="button">クリア</button>
+        </div>
+        <div class="measure-ref">目安: ドッジボール標準 10×20m ／ 人工芝 78×107m ／ 土 56×107m</div>
       </div>
     </div>
   </section>
+
+  <!-- Bousai Mode Only (?mode=bousai): Compact AED Info Card -->
+  <aside id="aed-card" class="aed-card glass" aria-hidden="true" aria-live="polite" aria-label="AED設置場所詳細">
+    <div class="aed-card-top">
+      <div class="aed-badges">
+        <span class="aed-tag">AED</span>
+        <span id="aed-card-floor" class="aed-floor-badge">1F</span>
+        <span id="aed-card-bldg" class="aed-bldg-badge">本館</span>
+      </div>
+      <button id="aed-card-close" class="icon-close-btn" type="button" aria-label="閉じる">×</button>
+    </div>
+    <h2 id="aed-card-name" class="aed-card-name">AED設置場所名</h2>
+    <p id="aed-card-desc" class="aed-card-desc"></p>
+    <div class="aed-card-foot">
+      <span id="aed-card-coords" class="aed-card-coords">高さ --m</span>
+      <button id="aed-card-focus" class="tool-btn active" type="button">再フォーカス</button>
+    </div>
+  </aside>
+
+  <!-- Lightweight Floating Toast Notification -->
+  <div id="app-toast" class="app-toast" role="status" aria-live="polite"></div>
 
   <!-- Compact Room Info Toast (shown when a room is picked from search/cutaway) -->
   <aside id="info-card" class="info-toast glass" aria-live="polite">
@@ -229,18 +350,20 @@
       </div>
     </div>
 
-    <!-- Bousai Mode (?mode=bousai): Disaster Layer Filter Bar -->
-    <div id="bousai-bar" class="bousai-bar glass" aria-label="防災レイヤー切替">
+    <!-- Bousai Mode (?mode=bousai): AED Vertical Floor & Building Ghost Bar -->
+    <div id="bousai-bar" class="bousai-bar glass" aria-label="AED設置フロア・建物透過切替">
       <div class="bousai-bar-head">
-        <span>防災・避難レイヤー表示</span>
-        <span class="bousai-bar-hint">ピンをクリックして詳細確認</span>
+        <span>❤️ AED 立体配置マップ（階数・高さ表示）</span>
+        <span class="bousai-bar-hint">AEDピンをタップで場所・目印を表示</span>
       </div>
       <div id="bousai-filters" class="bousai-filters">
-        <button class="bousai-chip active" type="button" data-bousai-filter="all" style="--chip-color:#0f172a;">すべて</button>
-        <button class="bousai-chip" type="button" data-bousai-filter="aed" style="--chip-color:#ef4444;"><span class="bousai-dot"></span>AED</button>
-        <button class="bousai-chip" type="button" data-bousai-filter="extinguisher" style="--chip-color:#f97316;"><span class="bousai-dot"></span>消火器</button>
-        <button class="bousai-chip" type="button" data-bousai-filter="storage" style="--chip-color:#8b5cf6;"><span class="bousai-dot"></span>備蓄倉庫</button>
-        <button class="bousai-chip" type="button" data-bousai-filter="shelter" style="--chip-color:#10b981;"><span class="bousai-dot"></span>一次避難場所</button>
+        <button class="bousai-chip active" type="button" data-bousai-floor="all" style="--chip-color:#dc2626;">すべて</button>
+        <button class="bousai-chip" type="button" data-bousai-floor="1" style="--chip-color:#dc2626;">1F</button>
+        <button class="bousai-chip" type="button" data-bousai-floor="2" style="--chip-color:#dc2626;">2F</button>
+        <button class="bousai-chip" type="button" data-bousai-floor="3" style="--chip-color:#dc2626;">3F</button>
+        <button class="bousai-chip" type="button" data-bousai-floor="4" style="--chip-color:#dc2626;">4F</button>
+        <span class="bousai-chip-sep" aria-hidden="true"></span>
+        <button id="btn-bousai-ghost" class="bousai-chip bousai-ghost-chip active" type="button" aria-pressed="true" style="--chip-color:#0284c7;">建物透過: ON</button>
       </div>
     </div>
 

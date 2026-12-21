@@ -2720,6 +2720,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       isolateLayerMaterials(floorLayers[f].shell);
       isolateLayerMaterials(roofLayers[f]);
     });
+    isolateLayerMaterials(athletic1FGroup);
+    isolateLayerMaterials(athleticRoofGroup);
     // Re-collect cloned window materials so evening window glow mutates active mesh materials
     windowEmissiveMats.length = 0;
     [1, 2, 3, 4].forEach((f) => {
@@ -2734,15 +2736,16 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
 
     // Helper: set opacity/transparency on all meshes in a group
     function setGroupVisual(group, mode) {
-      // mode: 'solid' | 'muted' | 'ghost' | 'hidden'
+      // mode: 'solid' | 'muted' | 'ghost' | 'bousaiGhost' | 'hidden'
       if (mode === 'hidden') {
         group.visible = false;
         return;
       }
       group.visible = true;
+      const isGhostLike = mode === 'ghost' || mode === 'bousaiGhost';
       group.traverse((obj) => {
         if (!obj.isMesh) return;
-        obj.castShadow = mode === 'ghost' ? false : (obj.userData.origCastShadow !== false);
+        obj.castShadow = isGhostLike ? false : (obj.userData.origCastShadow !== false);
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         mats.forEach((m) => {
           if (m.userData.origOpacity === undefined) {
@@ -2758,6 +2761,10 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
             m.opacity = 0.88;
             m.transparent = false;
             m.depthWrite = true;
+          } else if (mode === 'bousaiGhost') {
+            m.opacity = Math.min(m.userData.origOpacity, 0.30);
+            m.transparent = true;
+            m.depthWrite = false;
           } else if (mode === 'ghost') {
             m.opacity = 0.16;
             m.transparent = true;
@@ -2773,50 +2780,70 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     let activeRoute = null;
     let routeXray = false;
     let routePlayback = null;
+    let bousaiGhostActive = false;
+
+    function setBousaiGhostMode(on) {
+      bousaiGhostActive = !!on;
+      applyFloorState();
+    }
 
     function applyFloorState() {
       const upperWrap = document.getElementById('upper-mode-wrap');
-      upperWrap.style.opacity = currentFloor === 'all' ? '0.45' : '1';
-      upperWrap.style.pointerEvents = currentFloor === 'all' ? 'none' : 'auto';
+      if (upperWrap) {
+        upperWrap.style.opacity = currentFloor === 'all' ? '0.45' : '1';
+        upperWrap.style.pointerEvents = currentFloor === 'all' ? 'none' : 'auto';
+      }
 
-      if (activeRoute && routeXray) {
-        const tf = currentFloor === 'all' ? null : Number(currentFloor);
+      if (bousaiGhostActive) {
         for (let f = 1; f <= 4; f++) {
-          if (tf === f) {
-            setGroupVisual(floorLayers[f].shell, 'hidden');
-            setGroupVisual(floorLayers[f].interior, 'solid');
-            setGroupVisual(roofLayers[f], 'ghost');
-          } else {
-            setGroupVisual(floorLayers[f].interior, 'hidden');
-            setGroupVisual(floorLayers[f].shell, 'ghost');
-            setGroupVisual(roofLayers[f], 'ghost');
-          }
-        }
-      } else if (currentFloor === 'all') {
-        for (let f = 1; f <= 4; f++) {
-          setGroupVisual(floorLayers[f].shell, 'solid');
+          setGroupVisual(floorLayers[f].shell, 'bousaiGhost');
           setGroupVisual(floorLayers[f].interior, 'hidden');
-          setGroupVisual(roofLayers[f], 'solid');
+          setGroupVisual(roofLayers[f], 'bousaiGhost');
         }
+        setGroupVisual(athletic1FGroup, 'bousaiGhost');
+        setGroupVisual(athleticRoofGroup, 'bousaiGhost');
       } else {
-        const targetF = Number(currentFloor);
-        for (let f = 1; f <= 4; f++) {
-          if (f < targetF) {
-            // Floors below selected floor: keep solid exterior shells for structural grounding
-            setGroupVisual(floorLayers[f].shell, 'muted');
+        setGroupVisual(athletic1FGroup, 'solid');
+        setGroupVisual(athleticRoofGroup, 'solid');
+        if (activeRoute && routeXray) {
+          const tf = currentFloor === 'all' ? null : Number(currentFloor);
+          for (let f = 1; f <= 4; f++) {
+            if (tf === f) {
+              setGroupVisual(floorLayers[f].shell, 'hidden');
+              setGroupVisual(floorLayers[f].interior, 'solid');
+              setGroupVisual(roofLayers[f], 'ghost');
+            } else {
+              setGroupVisual(floorLayers[f].interior, 'hidden');
+              setGroupVisual(floorLayers[f].shell, 'ghost');
+              setGroupVisual(roofLayers[f], 'ghost');
+            }
+          }
+        } else if (currentFloor === 'all') {
+          for (let f = 1; f <= 4; f++) {
+            setGroupVisual(floorLayers[f].shell, 'solid');
             setGroupVisual(floorLayers[f].interior, 'hidden');
-            // Keep roofs of shorter buildings (e.g. 2F connector roof when viewing 3F/4F)
-            setGroupVisual(roofLayers[f], 'muted');
-          } else if (f === targetF) {
-            // Active floor: show interior room blocks & cutaway walls, hide full exterior shell & roof
-            setGroupVisual(floorLayers[f].shell, 'hidden');
-            setGroupVisual(floorLayers[f].interior, 'solid');
-            setGroupVisual(roofLayers[f], upperMode === 'ghost' ? 'ghost' : 'hidden');
-          } else {
-            // Floors above selected floor
-            setGroupVisual(floorLayers[f].interior, 'hidden');
-            setGroupVisual(floorLayers[f].shell, upperMode === 'ghost' ? 'ghost' : 'hidden');
-            setGroupVisual(roofLayers[f], upperMode === 'ghost' ? 'ghost' : 'hidden');
+            setGroupVisual(roofLayers[f], 'solid');
+          }
+        } else {
+          const targetF = Number(currentFloor);
+          for (let f = 1; f <= 4; f++) {
+            if (f < targetF) {
+              // Floors below selected floor: keep solid exterior shells for structural grounding
+              setGroupVisual(floorLayers[f].shell, 'muted');
+              setGroupVisual(floorLayers[f].interior, 'hidden');
+              // Keep roofs of shorter buildings (e.g. 2F connector roof when viewing 3F/4F)
+              setGroupVisual(roofLayers[f], 'muted');
+            } else if (f === targetF) {
+              // Active floor: show interior room blocks & cutaway walls, hide full exterior shell & roof
+              setGroupVisual(floorLayers[f].shell, 'hidden');
+              setGroupVisual(floorLayers[f].interior, 'solid');
+              setGroupVisual(roofLayers[f], upperMode === 'ghost' ? 'ghost' : 'hidden');
+            } else {
+              // Floors above selected floor
+              setGroupVisual(floorLayers[f].interior, 'hidden');
+              setGroupVisual(floorLayers[f].shell, upperMode === 'ghost' ? 'ghost' : 'hidden');
+              setGroupVisual(roofLayers[f], upperMode === 'ghost' ? 'ghost' : 'hidden');
+            }
           }
         }
       }
@@ -3288,7 +3315,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     }
 
     // =========================================================================
-    // 11C. 3D BOUSAI (DISASTER PREPAREDNESS) LAYER
+    // 11C. 3D BOUSAI (DISASTER PREPAREDNESS — VERTICAL AED VISUALIZATION)
     // =========================================================================
     const bousaiGroup = new THREE.Group();
     bousaiGroup.name = 'BousaiLayer';
@@ -3296,14 +3323,175 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     scene.add(bousaiGroup);
 
     const bousaiItemObjects = [];
+    const bousaiAedEntries = [];
+    const bousaiAedHitMeshes = [];
+    let bousaiAedClickCallback = null;
+    let currentBousaiFloor = 'all';
+
+    // Subtle translucent horizontal elevation plane shown when filtering Bousai by 1F-4F
+    const bousaiFloorPlaneGroup = new THREE.Group();
+    bousaiFloorPlaneGroup.visible = false;
+    const floorPlaneW = 124;
+    const floorPlaneD = 58;
+    const bousaiFloorFill = new THREE.Mesh(
+      new THREE.PlaneGeometry(floorPlaneW, floorPlaneD),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.14,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    bousaiFloorFill.rotation.x = -Math.PI / 2;
+    bousaiFloorFill.position.set(8, 0, -2);
+    const bousaiFloorEdge = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.PlaneGeometry(floorPlaneW, floorPlaneD)),
+      new THREE.LineBasicMaterial({ color: 0x0284c7, transparent: true, opacity: 0.55 })
+    );
+    bousaiFloorEdge.rotation.x = -Math.PI / 2;
+    bousaiFloorEdge.position.set(8, 0.02, -2);
+    bousaiFloorPlaneGroup.add(bousaiFloorFill, bousaiFloorEdge);
+    bousaiGroup.add(bousaiFloorPlaneGroup);
+
+    function clearBousaiItems() {
+      bousaiItemObjects.forEach((grp) => {
+        bousaiGroup.remove(grp);
+        grp.traverse((ch) => {
+          if (ch.geometry) ch.geometry.dispose();
+          if (ch.material) {
+            if (Array.isArray(ch.material)) ch.material.forEach((m) => m.dispose());
+            else ch.material.dispose();
+          }
+        });
+      });
+      bousaiItemObjects.length = 0;
+      bousaiAedEntries.length = 0;
+      bousaiAedHitMeshes.length = 0;
+    }
+
+    function buildBousaiAed3D(aedList, onSelectAed) {
+      clearBousaiItems();
+      bousaiAedClickCallback = typeof onSelectAed === 'function' ? onSelectAed : null;
+      if (!Array.isArray(aedList)) return;
+
+      const hitProxyMat = new THREE.MeshBasicMaterial({ visible: false });
+
+      aedList.forEach((aed) => {
+        const px = Number(aed.position?.x || 0);
+        const py = Math.max(0.8, Number(aed.position?.y || 1.4));
+        const pz = Number(aed.position?.z || 0);
+
+        const grp = new THREE.Group();
+        grp.userData = { bousaiType: 'aed', bousaiId: aed.id, aedFloor: Number(aed.floor || 1) };
+
+        // 1) Ground anchor ring at y=0.14 so exact horizontal footprint is unmistakable
+        const groundRingMat = new THREE.MeshBasicMaterial({
+          color: 0xf97316,
+          transparent: true,
+          opacity: 0.85,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        });
+        const groundRing = new THREE.Mesh(new THREE.RingGeometry(0.65, 1.05, 24), groundRingMat);
+        groundRing.rotation.x = -Math.PI / 2;
+        groundRing.position.set(px, 0.14, pz);
+        groundRing.userData.pulseRing = true;
+        grp.add(groundRing);
+
+        // 2) Thin vertical guide pole from ground (0.12m) up to installation height (py)
+        const poleH = Math.max(0.4, py - 0.12);
+        const poleMat = new THREE.MeshBasicMaterial({
+          color: 0xf97316,
+          transparent: true,
+          opacity: 0.92
+        });
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, poleH, 8), poleMat);
+        pole.position.set(px, 0.12 + poleH * 0.5, pz);
+        grp.add(pole);
+
+        // 3) Elevated 3D AED pin head at exact installation height (px, py, pz)
+        const headGroup = new THREE.Group();
+        headGroup.position.set(px, py, pz);
+
+        const beaconMat = new THREE.MeshStandardMaterial({
+          color: 0xef4444,
+          emissive: 0xdc2626,
+          emissiveIntensity: 0.72,
+          roughness: 0.25,
+          metalness: 0.1,
+          transparent: true,
+          opacity: 1.0
+        });
+        const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(1.15, 0), beaconMat);
+        beacon.userData.pulseOrb = true;
+        headGroup.add(beacon);
+
+        // Crisp white equatorial halo ring around the 3D AED marker
+        const haloMat = new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          transparent: true,
+          opacity: 0.9,
+          side: THREE.DoubleSide
+        });
+        const halo = new THREE.Mesh(new THREE.TorusGeometry(1.42, 0.11, 8, 24), haloMat);
+        halo.rotation.x = Math.PI / 2;
+        headGroup.add(halo);
+
+        // Invisible click hitbox for effortless 3D raycast selection
+        const hitMesh = new THREE.Mesh(new THREE.SphereGeometry(2.15, 10, 8), hitProxyMat);
+        hitMesh.userData.aedId = aed.id;
+        headGroup.add(hitMesh);
+        bousaiAedHitMeshes.push(hitMesh);
+
+        grp.add(headGroup);
+        bousaiGroup.add(grp);
+        bousaiItemObjects.push(grp);
+        bousaiAedEntries.push({
+          aed,
+          grp,
+          headGroup,
+          poleMat,
+          beaconMat,
+          haloMat,
+          groundRingMat
+        });
+      });
+
+      setBousaiFloor(currentBousaiFloor);
+    }
+
+    function setBousaiFloor(floorKey = 'all') {
+      currentBousaiFloor = floorKey === 'all' ? 'all' : Number(floorKey);
+      const isAll = currentBousaiFloor === 'all';
+
+      if (isAll) {
+        bousaiFloorPlaneGroup.visible = false;
+      } else {
+        bousaiFloorPlaneGroup.position.y = (currentBousaiFloor - 1) * FLOOR_H + 0.16;
+        bousaiFloorPlaneGroup.visible = true;
+      }
+
+      bousaiAedEntries.forEach((entry) => {
+        const match = isAll || Number(entry.aed.floor) === currentBousaiFloor;
+        const scale = isAll ? 1.0 : (match ? 1.36 : 0.72);
+        entry.headGroup.scale.setScalar(scale);
+        entry.beaconMat.opacity = match ? 1.0 : 0.24;
+        entry.beaconMat.emissiveIntensity = match ? (isAll ? 0.72 : 1.05) : 0.18;
+        entry.haloMat.opacity = match ? 0.92 : 0.18;
+        entry.poleMat.opacity = match ? 0.92 : 0.22;
+        entry.groundRingMat.opacity = match ? 0.85 : 0.18;
+      });
+    }
+
+    function focusAedItem(aed) {
+      if (!aed || !aed.position) return;
+      const { x, y, z } = aed.position;
+      animateCameraTo([x, y, z], [x - 16, y + 18, z + 26], 640);
+    }
 
     function buildBousai3D(bousaiData) {
-      while (bousaiGroup.children.length > 0) {
-        const c = bousaiGroup.children.pop();
-        if (c.geometry) c.geometry.dispose();
-        if (c.material) c.material.dispose();
-      }
-      bousaiItemObjects.length = 0;
+      clearBousaiItems();
       if (!bousaiData) return;
 
       const catColors = bousaiData.categories || {};
@@ -3382,7 +3570,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       (pins || []).forEach((pin) => {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = `map-pin pin-${pin.variant || 'spot'}${pin.id === activePinId ? ' is-active' : ''}`;
+        const stateCls = `${pin.id === activePinId ? ' is-active' : ''}${pin.dimmed ? ' pin-dimmed' : ''}${pin.emphasis ? ' pin-emphasis' : ''}`;
+        btn.className = `map-pin pin-${pin.variant || 'spot'}${stateCls}`;
         btn.dataset.pinId = pin.id;
         btn.setAttribute('aria-label', pin.title || '');
         if (pin.accentColor) btn.style.setProperty('--pin-accent', pin.accentColor);
@@ -3756,6 +3945,19 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
           rebuildMeasureVisuals();
         }
         return;
+      }
+
+      // Bousai Mode: click/tap directly on 3D AED beacon markers
+      if (bousaiGroup.visible && bousaiAedHitMeshes.length > 0 && bousaiAedClickCallback) {
+        const aedHits = raycaster.intersectObjects(bousaiAedHitMeshes, false);
+        if (aedHits.length > 0) {
+          const hitAedId = aedHits[0].object.userData.aedId;
+          const entry = bousaiAedEntries.find((en) => en.aed.id === hitAedId);
+          if (entry) {
+            bousaiAedClickCallback(entry.aed);
+            return;
+          }
+        }
       }
 
       if (currentFloor === 'all') return;
@@ -4145,10 +4347,10 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         observatoryRing.scale.set(rScale, rScale, 1);
       }
 
-      // Animate Bousai shelter rings & equipment beacons
+      // Animate Bousai shelter rings & AED beacons
       if (bousaiGroup.visible) {
-        const pScale = 0.97 + 0.05 * Math.sin(now * 0.003);
-        const oScale = 0.92 + 0.12 * Math.sin(now * 0.005);
+        const pScale = 0.96 + 0.06 * Math.sin(now * 0.0032);
+        const oScale = 0.93 + 0.10 * Math.sin(now * 0.0048);
         for (let g = 0; g < bousaiItemObjects.length; g++) {
           const grp = bousaiItemObjects[g];
           if (!grp.visible) continue;
@@ -4157,6 +4359,13 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
             const ch = children[c];
             if (ch.userData.pulseRing) ch.scale.set(pScale, pScale, 1);
             else if (ch.userData.pulseOrb) ch.scale.setScalar(oScale);
+          }
+        }
+        for (let a = 0; a < bousaiAedEntries.length; a++) {
+          const beaconMesh = bousaiAedEntries[a].headGroup.children[0];
+          if (beaconMesh) {
+            beaconMesh.scale.setScalar(oScale);
+            beaconMesh.rotation.y = now * 0.0014;
           }
         }
       }
@@ -4259,8 +4468,20 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       setOverlayPins,
       setActivePinId,
       buildBousai3D,
+      buildBousaiAed3D,
       setBousaiVisible,
       setBousaiFilter,
+      setBousaiFloor,
+      setBousaiGhostMode,
+      getBousaiGhostMode: () => bousaiGhostActive,
+      focusAedItem,
+      getThreeContext: () => ({
+        scene,
+        camera,
+        controls,
+        domElement: renderer.domElement,
+        markShadowDirty
+      }),
       // Route navigation bindings
       computeShortestRoute,
       startRoute: (startId, endId, useEv) => {

@@ -20,11 +20,19 @@ import {
   getDateBadgeLabel
 } from './solar-engine.js';
 import { fetchCampusHistoricalWeather } from './weather-archive.js';
+import { AED_LOCATIONS } from './aed-data.js';
+import {
+  MAX_SHADES,
+  CampusEventPlanner,
+  encodePlanToBase64Url,
+  decodePlanFromBase64Url
+} from './event-planner.js';
 
 const urlParams = new URLSearchParams(window.location.search);
 const modeParam = urlParams.get('mode');
+const planParam = urlParams.get('plan');
 const isBousaiMode = modeParam === 'bousai';
-const isStaffMode = modeParam === 'staff';
+const isStaffMode = modeParam === 'staff' || (!isBousaiMode && !!planParam);
 
 // Crisp minimal inline SVG icons for 3D-projected map pins
 const PIN_ICONS = {
@@ -493,32 +501,55 @@ window.addEventListener('pointerup', () => { isScrubbingTime = false; });
 window.addEventListener('pointercancel', () => { isScrubbingTime = false; });
 
 // ============================================================================
-// Staff Mode Only (?mode=staff): 5-Year × ±3-Day Historical Weather Accordion
+// Lightweight Floating Toast Helper
 // ============================================================================
-const weatherCard = document.getElementById('weather-card');
-const weatherToggleBtn = document.getElementById('weather-toggle');
-const weatherBodyEl = document.getElementById('weather-body');
+const appToastEl = document.getElementById('app-toast');
+let toastTimer = null;
+function showToast(message, durationMs = 2600) {
+  if (!appToastEl || !message) return;
+  appToastEl.textContent = message;
+  appToastEl.classList.add('is-visible');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    appToastEl.classList.remove('is-visible');
+  }, durationMs);
+}
+
+// ============================================================================
+// Staff Mode Only (?mode=staff): Unified Panel (Setup / Weather+WBGT / Measure)
+// ============================================================================
+const staffPanel = document.getElementById('staff-panel');
+const staffPanelToggleBtn = document.getElementById('staff-panel-toggle');
+const staffPanelBodyEl = document.getElementById('staff-panel-body');
+const staffPanelPillEl = document.getElementById('staff-panel-summary-pill');
+const staffTabButtons = Array.from(document.querySelectorAll('.staff-tab'));
+const staffPanes = Array.from(document.querySelectorAll('.staff-pane'));
+
 const weatherTitleEl = document.getElementById('weather-title-text');
 const weatherStatusEl = document.getElementById('weather-status');
 const weatherContentEl = document.getElementById('weather-content');
 const weatherMatrixBody = document.getElementById('weather-matrix-body');
 const weatherDayTipEl = document.getElementById('weather-day-tip');
+const wbgtBoxEl = document.getElementById('wbgt-box');
+const wbgtValueEl = document.getElementById('wbgt-value');
+const wbgtBadgeEl = document.getElementById('wbgt-badge');
 
+let activeStaffTab = 'setup';
 let weatherDebounceTimer = null;
 let weatherAbortCtrl = null;
 let pendingWeatherDate = null;
 let lastLoadedWeatherMD = '';
 
-function setWeatherCardOpen(open) {
-  if (!isStaffMode || !weatherCard) return;
-  weatherCard.classList.toggle('is-open', open);
-  weatherToggleBtn?.setAttribute('aria-expanded', String(open));
-  weatherBodyEl?.setAttribute('aria-hidden', String(!open));
+function setStaffPanelOpen(open) {
+  if (!isStaffMode || !staffPanel) return;
+  staffPanel.classList.toggle('is-open', open);
+  staffPanelToggleBtn?.setAttribute('aria-expanded', String(open));
+  staffPanelBodyEl?.setAttribute('aria-hidden', String(!open));
   if (open && window.innerWidth <= 768) {
     setToolsDrawerOpen(false);
     setSolarPopoverOpen(false);
   }
-  if (open && pendingWeatherDate) {
+  if (open && activeStaffTab === 'weather' && pendingWeatherDate) {
     const md = `${pendingWeatherDate.month}-${pendingWeatherDate.day}`;
     if (md !== lastLoadedWeatherMD) {
       triggerStaffWeatherFetch(pendingWeatherDate);
@@ -526,10 +557,223 @@ function setWeatherCardOpen(open) {
   }
 }
 
-weatherToggleBtn?.addEventListener('click', () => {
-  setWeatherCardOpen(!weatherCard.classList.contains('is-open'));
+// Backwards-compatible alias used by mobile measure toggle
+function setWeatherCardOpen(open) {
+  setStaffPanelOpen(open);
+}
+
+function switchStaffTab(tabName) {
+  activeStaffTab = tabName;
+  staffTabButtons.forEach((btn) => {
+    const isAct = btn.dataset.stab === tabName;
+    btn.classList.toggle('active', isAct);
+    btn.setAttribute('aria-selected', String(isAct));
+  });
+  staffPanes.forEach((pane) => {
+    pane.classList.toggle('active', pane.id === `spane-${tabName}`);
+  });
+  if (tabName === 'weather' && pendingWeatherDate) {
+    const md = `${pendingWeatherDate.month}-${pendingWeatherDate.day}`;
+    if (md !== lastLoadedWeatherMD) {
+      triggerStaffWeatherFetch(pendingWeatherDate);
+    }
+  }
+}
+
+staffPanelToggleBtn?.addEventListener('click', () => {
+  setStaffPanelOpen(!staffPanel.classList.contains('is-open'));
+});
+staffTabButtons.forEach((btn) => {
+  btn.addEventListener('click', () => switchStaffTab(btn.dataset.stab));
 });
 
+// --- Event Setup Simulator (Coleman Party Shade 300+ & Dodgeball Courts) ---
+let eventPlanner = null;
+
+const shadeStockBadgeEl = document.getElementById('shade-stock-badge');
+const btnAddShade = document.getElementById('btn-add-shade');
+const btnAddCourt = document.getElementById('btn-add-court');
+const btnSetupGround = document.getElementById('btn-setup-ground');
+const courtLenInput = document.getElementById('court-len-input');
+const courtWidInput = document.getElementById('court-wid-input');
+const setupSelHintEl = document.getElementById('setup-sel-hint');
+const setupSelBoxEl = document.getElementById('setup-sel-box');
+const setupSelNameEl = document.getElementById('setup-sel-name');
+const setupSelCoordsEl = document.getElementById('setup-sel-coords');
+const btnSelDup = document.getElementById('btn-sel-dup');
+const btnSelRot15 = document.getElementById('btn-sel-rot15');
+const btnSelRot90 = document.getElementById('btn-sel-rot90');
+const btnSelDel = document.getElementById('btn-sel-del');
+const setupRotSlider = document.getElementById('setup-rot-slider');
+const setupRotDegEl = document.getElementById('setup-rot-deg');
+const setupCountSummaryEl = document.getElementById('setup-count-summary');
+const btnSetupClear = document.getElementById('btn-setup-clear');
+const btnSharePlan = document.getElementById('btn-share-plan');
+
+function renderEventPlannerUI(state) {
+  if (!state) return;
+  const { shadeCount, remainingShades, courtCount, selected } = state;
+
+  if (shadeStockBadgeEl) {
+    shadeStockBadgeEl.textContent = `残り ${remainingShades} / ${MAX_SHADES} 張`;
+    shadeStockBadgeEl.classList.toggle('is-empty', remainingShades <= 0);
+  }
+  if (staffPanelPillEl) {
+    staffPanelPillEl.textContent = courtCount > 0 ? `残${remainingShades}張・${courtCount}面` : `残${remainingShades}張`;
+  }
+  if (btnAddShade) {
+    btnAddShade.disabled = remainingShades <= 0;
+  }
+  if (setupCountSummaryEl) {
+    setupCountSummaryEl.textContent = `シェード ${shadeCount}張 ／ コート ${courtCount}面`;
+  }
+
+  if (selected) {
+    setupSelHintEl?.classList.add('hidden');
+    setupSelBoxEl?.classList.remove('hidden');
+    if (selected.type === 'shade') {
+      if (setupSelNameEl) setupSelNameEl.textContent = '⛺ コールマン シェード/300+';
+      if (btnSelDup) {
+        btnSelDup.textContent = '横に複製 (+3m)';
+        btnSelDup.disabled = remainingShades <= 0;
+      }
+    } else {
+      if (setupSelNameEl) {
+        setupSelNameEl.textContent = `🏐 ドッジボール コート${selected.courtNum} (${selected.length.toFixed(1)}×${selected.width.toFixed(1)}m)`;
+      }
+      if (btnSelDup) {
+        btnSelDup.textContent = '隣に複製';
+        btnSelDup.disabled = false;
+      }
+      if (courtLenInput && document.activeElement !== courtLenInput) courtLenInput.value = String(selected.length);
+      if (courtWidInput && document.activeElement !== courtWidInput) courtWidInput.value = String(selected.width);
+    }
+    if (setupSelCoordsEl) {
+      setupSelCoordsEl.textContent = `X:${selected.x.toFixed(1)}m, Z:${selected.z.toFixed(1)}m`;
+    }
+    if (setupRotSlider) setupRotSlider.value = String(selected.rotDeg);
+    if (setupRotDegEl) setupRotDegEl.textContent = `${selected.rotDeg}°`;
+  } else {
+    setupSelHintEl?.classList.remove('hidden');
+    setupSelBoxEl?.classList.add('hidden');
+  }
+}
+
+function initStaffEventPlanner() {
+  if (!isStaffMode || eventPlanner) return;
+  const ctx = campus.getThreeContext();
+  eventPlanner = new CampusEventPlanner({
+    ...ctx,
+    isBlockedCb: () => campus.isMeasureActive(),
+    onChange: renderEventPlannerUI
+  });
+  renderEventPlannerUI({
+    shadeCount: eventPlanner.getShadeCount(),
+    remainingShades: eventPlanner.getRemainingShades(),
+    courtCount: eventPlanner.getCourtCount(),
+    selected: eventPlanner.getSelectedItem()
+  });
+}
+
+btnAddShade?.addEventListener('click', () => {
+  if (!eventPlanner) return;
+  if (campus.isMeasureActive()) syncMeasureUI(false);
+  const added = eventPlanner.addShade();
+  if (!added) {
+    showToast(`シェードは上限（${MAX_SHADES}張）に達しています`);
+  }
+});
+
+btnAddCourt?.addEventListener('click', () => {
+  if (!eventPlanner) return;
+  if (campus.isMeasureActive()) syncMeasureUI(false);
+  const len = Number(courtLenInput?.value || 20);
+  const wid = Number(courtWidInput?.value || 10);
+  eventPlanner.addCourt({ length: len, width: wid });
+});
+
+btnSetupGround?.addEventListener('click', () => {
+  campus.setFloor('all');
+  // Slightly angled athletic field overview so both Coleman 300+ sun shadows and dodgeball lines read crisply
+  campus.animateCameraTo([-118, 0, 22], [-118, 92, 96], 680);
+});
+
+const handleCourtDimInput = () => {
+  if (!eventPlanner) return;
+  const len = Math.max(16, Math.min(24, Number(courtLenInput?.value || 20)));
+  const wid = Math.max(8, Math.min(12, Number(courtWidInput?.value || 10)));
+  if (!Number.isNaN(len) && !Number.isNaN(wid)) {
+    eventPlanner.setCourtDimensions(len, wid);
+  }
+};
+courtLenInput?.addEventListener('change', handleCourtDimInput);
+courtWidInput?.addEventListener('change', handleCourtDimInput);
+courtLenInput?.addEventListener('input', handleCourtDimInput);
+courtWidInput?.addEventListener('input', handleCourtDimInput);
+
+btnSelDup?.addEventListener('click', () => {
+  if (!eventPlanner) return;
+  const res = eventPlanner.duplicateSelected();
+  if (!res && eventPlanner.getRemainingShades() <= 0) {
+    showToast(`シェードは上限（${MAX_SHADES}張）に達しています`);
+  }
+});
+btnSelRot15?.addEventListener('click', () => eventPlanner?.rotateSelectedBy(15));
+btnSelRot90?.addEventListener('click', () => eventPlanner?.rotateSelectedBy(90));
+btnSelDel?.addEventListener('click', () => eventPlanner?.deleteSelected());
+setupRotSlider?.addEventListener('input', () => {
+  eventPlanner?.setSelectedRotation(Number(setupRotSlider.value));
+});
+btnSetupClear?.addEventListener('click', () => {
+  if (!eventPlanner) return;
+  eventPlanner.clearAll();
+  showToast('配置をすべてクリアしました');
+});
+
+async function copyTextSafe(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // fallback below
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+btnSharePlan?.addEventListener('click', async () => {
+  if (!eventPlanner) return;
+  const payload = {
+    d: formatDateISO(campus.getDateParts()),
+    m: Math.round(campus.getTimeMinutes()),
+    ...eventPlanner.exportCompactData()
+  };
+  const encoded = encodePlanToBase64Url(payload);
+  const shareUrl = `${window.location.origin}${window.location.pathname}?mode=staff&plan=${encoded}`;
+  try {
+    window.history.replaceState(null, '', `?mode=staff&plan=${encoded}`);
+  } catch {
+    // ignore history restriction in sandboxed iframe
+  }
+  await copyTextSafe(shareUrl);
+  showToast('共有URLをコピーしました！');
+});
+
+// --- Historical Weather & Estimated Daytime WBGT ---
 function formatDayDetailTip(year, dayRec) {
   const rel = dayRec.offset === 0 ? '当日' : (dayRec.offset > 0 ? `+${dayRec.offset}日` : `${dayRec.offset}日`);
   const tmax = dayRec.tMax != null ? `${dayRec.tMax.toFixed(1)}℃` : '--';
@@ -543,6 +787,15 @@ function renderStaffWeatherSummary(data) {
   if (!data) return;
   weatherStatusEl.classList.add('hidden');
   weatherContentEl.classList.remove('hidden');
+
+  if (data.wbgt && wbgtBoxEl && wbgtValueEl && wbgtBadgeEl) {
+    wbgtBoxEl.classList.remove('hidden');
+    wbgtValueEl.textContent = `${data.wbgt.value.toFixed(1)}℃`;
+    wbgtBadgeEl.className = `wbgt-badge ${data.wbgt.levelClass}`;
+    wbgtBadgeEl.textContent = `${data.wbgt.icon} ${data.wbgt.label}`;
+  } else if (wbgtBoxEl) {
+    wbgtBoxEl.classList.add('hidden');
+  }
 
   document.getElementById('wbar-sunny').style.width = `${data.sunnyPct}%`;
   document.getElementById('wbar-cloudy').style.width = `${data.cloudyPct}%`;
@@ -660,34 +913,96 @@ function scheduleStaffWeatherUpdate(dateParts) {
 }
 
 // ============================================================================
-// Bousai Filter Logic (?mode=bousai)
+// Bousai Mode (?mode=bousai): AED Vertical Placement & Building Ghost Controller
 // ============================================================================
-function renderBousaiPins(filterKey = 'all') {
-  if (!bousaiData) return;
-  const cats = bousaiData.categories || {};
-  const visibleItems = (bousaiData.items || []).filter((it) => filterKey === 'all' || it.type === filterKey);
-  const pins = visibleItems.map((it) => ({
-    id: it.id,
-    title: it.name,
-    shortTitle: cats[it.type]?.short || it.name.replace(/（.*?）/g, ''),
-    pos: it.type === 'shelter' ? [it.pos[0], 3.5, it.pos[2]] : [it.pos[0], it.pos[1] + 7.2, it.pos[2]],
-    accentColor: cats[it.type]?.color || '#ef4444',
-    variant: 'bousai',
-    iconHtml: PIN_ICONS[it.type] || PIN_ICONS.shelter,
-    raw: it
-  }));
-  campus.setOverlayPins(pins, (pin) => openBousaiDetail(pin.raw));
+const aedCardEl = document.getElementById('aed-card');
+const aedCardFloorEl = document.getElementById('aed-card-floor');
+const aedCardBldgEl = document.getElementById('aed-card-bldg');
+const aedCardNameEl = document.getElementById('aed-card-name');
+const aedCardDescEl = document.getElementById('aed-card-desc');
+const aedCardCoordsEl = document.getElementById('aed-card-coords');
+const btnAedClose = document.getElementById('aed-card-close');
+const btnAedFocus = document.getElementById('aed-card-focus');
+const btnBousaiGhost = document.getElementById('btn-bousai-ghost');
+
+let activeBousaiFloor = 'all';
+let activeAedItem = null;
+
+function closeAedCard() {
+  aedCardEl?.classList.remove('is-open');
+  aedCardEl?.setAttribute('aria-hidden', 'true');
+  activeAedItem = null;
+  campus.setActivePinId(null);
 }
 
-document.querySelectorAll('#bousai-filters .bousai-chip').forEach((btn) => {
+function openAedCard(aed) {
+  if (!aed) return;
+  if (window.innerWidth <= 768) setToolsDrawerOpen(false);
+  activeAedItem = aed;
+  campus.setActivePinId(aed.id);
+  campus.focusAedItem(aed);
+
+  if (aedCardFloorEl) aedCardFloorEl.textContent = `${aed.floor}F`;
+  if (aedCardBldgEl) aedCardBldgEl.textContent = aed.building;
+  if (aedCardNameEl) aedCardNameEl.textContent = aed.name;
+  if (aedCardDescEl) aedCardDescEl.textContent = aed.description || '';
+  if (aedCardCoordsEl) {
+    const p = aed.position;
+    aedCardCoordsEl.textContent = `設置高さ ${p.y.toFixed(1)}m（X:${p.x}, Z:${p.z}）`;
+  }
+
+  aedCardEl?.classList.add('is-open');
+  aedCardEl?.setAttribute('aria-hidden', 'false');
+}
+
+btnAedClose?.addEventListener('click', closeAedCard);
+btnAedFocus?.addEventListener('click', () => {
+  if (activeAedItem) campus.focusAedItem(activeAedItem);
+});
+
+function renderBousaiAedPins(floorKey = 'all') {
+  const isAll = floorKey === 'all';
+  const targetFloor = isAll ? null : Number(floorKey);
+  const pins = AED_LOCATIONS.map((aed) => {
+    const match = isAll || Number(aed.floor) === targetFloor;
+    return {
+      id: aed.id,
+      title: `${aed.floor}F ${aed.building} ${aed.name}`,
+      shortTitle: `${aed.floor}F ${aed.building}`,
+      pos: [aed.position.x, aed.position.y + 1.85, aed.position.z],
+      accentColor: '#ef4444',
+      variant: 'bousai',
+      dimmed: !match,
+      emphasis: !isAll && match,
+      iconHtml: PIN_ICONS.aed,
+      raw: aed
+    };
+  });
+  campus.setOverlayPins(pins, (pin) => openAedCard(pin.raw));
+}
+
+function syncBousaiGhostBtn(on) {
+  if (!btnBousaiGhost) return;
+  btnBousaiGhost.classList.toggle('active', on);
+  btnBousaiGhost.setAttribute('aria-pressed', String(on));
+  btnBousaiGhost.textContent = on ? '建物透過: ON' : '建物透過: OFF';
+}
+
+document.querySelectorAll('#bousai-filters [data-bousai-floor]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    activeBousaiFilter = btn.dataset.bousaiFilter;
-    document.querySelectorAll('#bousai-filters .bousai-chip').forEach((b) => {
+    activeBousaiFloor = btn.dataset.bousaiFloor;
+    document.querySelectorAll('#bousai-filters [data-bousai-floor]').forEach((b) => {
       b.classList.toggle('active', b === btn);
     });
-    campus.setBousaiFilter(activeBousaiFilter);
-    renderBousaiPins(activeBousaiFilter);
+    campus.setBousaiFloor(activeBousaiFloor);
+    renderBousaiAedPins(activeBousaiFloor);
   });
+});
+
+btnBousaiGhost?.addEventListener('click', () => {
+  const next = !campus.getBousaiGhostMode();
+  campus.setBousaiGhostMode(next);
+  syncBousaiGhostBtn(next);
 });
 
 // ============================================================================
@@ -757,10 +1072,11 @@ function syncKyokyoUI(on) {
 kyokyoToggleBtn.addEventListener('click', () => syncKyokyoUI(!campus.getShowKyokyoRoad()));
 staffKyokyoToggleBtn?.addEventListener('click', () => syncKyokyoUI(!campus.getShowKyokyoRoad()));
 
-// Distance Measurement Controls (synced across Tools Drawer & Staff Toolbar)
+// Distance Measurement Controls (synced across Tools Drawer, Staff Toolbar & Staff Panel)
 const measureToggleBtn = document.getElementById('btn-toggle-measure');
 const staffMeasureToggleBtn = document.getElementById('staff-btn-measure');
 const staffMeasureResetBtn = document.getElementById('staff-btn-measure-reset');
+const spMeasureToggleBtn = document.getElementById('sp-btn-measure-toggle');
 const measurePanelEl = document.getElementById('measure-panel');
 const measureGridBtn = document.getElementById('btn-measure-grid');
 
@@ -773,6 +1089,10 @@ function syncMeasureUI(on) {
     staffMeasureToggleBtn.classList.toggle('measure-on', on);
     staffMeasureToggleBtn.textContent = on ? '距離測定: ON' : '距離測定: OFF';
   }
+  if (spMeasureToggleBtn) {
+    spMeasureToggleBtn.classList.toggle('measure-on', on);
+    spMeasureToggleBtn.textContent = on ? '距離測定: ON（終了）' : '距離測定: OFF';
+  }
   if (on) {
     setToolsDrawerOpen(false);
     if (window.innerWidth <= 768) setWeatherCardOpen(false);
@@ -781,9 +1101,13 @@ function syncMeasureUI(on) {
 
 measureToggleBtn.addEventListener('click', () => syncMeasureUI(!campus.isMeasureActive()));
 staffMeasureToggleBtn?.addEventListener('click', () => syncMeasureUI(!campus.isMeasureActive()));
+spMeasureToggleBtn?.addEventListener('click', () => syncMeasureUI(!campus.isMeasureActive()));
 staffMeasureResetBtn?.addEventListener('click', () => campus.clearMeasure());
 document.getElementById('btn-measure-close').addEventListener('click', () => syncMeasureUI(false));
 document.getElementById('btn-measure-ground').addEventListener('click', () => campus.setViewPreset('ground'));
+document.getElementById('sp-btn-measure-ground')?.addEventListener('click', () => campus.setViewPreset('ground'));
+document.getElementById('sp-btn-measure-undo')?.addEventListener('click', () => campus.undoMeasure());
+document.getElementById('sp-btn-measure-clear')?.addEventListener('click', () => campus.clearMeasure());
 measureGridBtn.addEventListener('click', () => {
   const next = !campus.isMeasureGridOn();
   campus.setMeasureGrid(next);
@@ -1018,35 +1342,54 @@ async function bootstrap() {
   if (isStaffMode) {
     document.body.classList.add('mode-staff');
     document.title = '京都教育大学附属高等学校 3D校内マップ（実務・測定モード）';
-    brandSubEl.textContent = 'Staff & Measurement Mode';
+    brandSubEl.textContent = 'Staff Mode';
     drawerModeLabel.textContent = '実務・測定モード';
     campus.setOverlayPins([], null);
     campus.setBousaiVisible(false);
-    campus.setDateParts(getTodayJstParts(), false);
-    campus.setTimeMinutes(720, true);
+    campus.setBousaiGhostMode(false);
+    initStaffEventPlanner();
+
+    const restored = planParam ? decodePlanFromBase64Url(planParam) : null;
+    if (restored && typeof restored === 'object') {
+      const parsedDate = parseDateISO(restored.d) || getTodayJstParts();
+      const restoredMin = Number.isFinite(Number(restored.m))
+        ? Math.max(SOLAR_MIN_START, Math.min(SOLAR_MIN_END, Number(restored.m)))
+        : 720;
+      campus.setDateParts(parsedDate, false);
+      campus.setTimeMinutes(restoredMin, true);
+      eventPlanner.importCompactData(restored);
+      setStaffPanelOpen(true);
+      switchStaffTab('setup');
+      // If items exist, smoothly focus near their centroid so restored setup is immediately visible
+      if (eventPlanner.items.length > 0) {
+        let sx = 0, sz = 0;
+        eventPlanner.items.forEach((it) => { sx += it.x; sz += it.z; });
+        const cx = sx / eventPlanner.items.length;
+        const cz = sz / eventPlanner.items.length;
+        campus.animateCameraTo([cx, 0, cz], [cx, 62, cz + 68], 720);
+      }
+      showToast('共有された設営プランを復元しました');
+    } else {
+      campus.setDateParts(getTodayJstParts(), false);
+      campus.setTimeMinutes(720, true);
+    }
   } else if (isBousaiMode) {
     document.body.classList.add('mode-bousai');
-    document.title = '京都教育大学附属高等学校 防災・避難マップ';
-    brandSubEl.textContent = '防災・避難マップモード';
+    document.title = '京都教育大学附属高等学校 防災・AED立体マップ';
+    brandSubEl.textContent = '防災・AED立体配置モード';
     drawerModeLabel.textContent = '防災モード';
     syncLabelsUI(false);
     setSolarPopoverOpen(false);
     campus.setBousaiFixedLighting();
-
-    try {
-      const res = await fetch('./data/bousai.json');
-      if (res.ok) {
-        bousaiData = await res.json();
-        campus.buildBousai3D(bousaiData);
-        campus.setBousaiVisible(true);
-        campus.setBousaiFilter('all');
-        renderBousaiPins('all');
-      }
-    } catch (err) {
-      console.error('Failed to load ./data/bousai.json', err);
-    }
+    campus.setBousaiGhostMode(true);
+    syncBousaiGhostBtn(true);
+    campus.buildBousaiAed3D(AED_LOCATIONS, openAedCard);
+    campus.setBousaiVisible(true);
+    campus.setBousaiFloor('all');
+    renderBousaiAedPins('all');
   } else {
     drawerModeLabel.textContent = '広報モード';
+    campus.setBousaiGhostMode(false);
     campus.setDateParts(getTodayJstParts(), false);
     campus.setTimeMinutes(660, true);
     try {

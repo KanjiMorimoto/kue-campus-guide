@@ -77,6 +77,28 @@ function buildArchiveUrl(startDate, endDate) {
 /**
  * Aggregates 5 years × 7 days (= 35 days) of Open-Meteo Archive responses into summary stats + per-year rows.
  */
+/**
+ * Daytime estimated WBGT (Wet-Bulb Globe Temperature) approximation from daily max temperature T (°C)
+ * and mean relative humidity RH (%) using standard meteorological chart regression:
+ *   WBGT ≈ 0.735 * T + 0.0374 * RH + 0.00292 * T * RH - 4.064
+ */
+export function estimateDaytimeWBGT(tempMaxC, relHumidityPct) {
+  if (tempMaxC == null || relHumidityPct == null || Number.isNaN(tempMaxC) || Number.isNaN(relHumidityPct)) {
+    return null;
+  }
+  const value = 0.735 * tempMaxC + 0.0374 * relHumidityPct + 0.00292 * tempMaxC * relHumidityPct - 4.064;
+  if (value >= 31) {
+    return { value, icon: '🔴', label: '運動原則中止レベル', levelClass: 'wbgt-danger' };
+  }
+  if (value >= 28) {
+    return { value, icon: '🟠', label: '厳重警戒', levelClass: 'wbgt-severe' };
+  }
+  if (value >= 25) {
+    return { value, icon: '🟡', label: '警戒', levelClass: 'wbgt-warning' };
+  }
+  return { value, icon: '🟢', label: '注意', levelClass: 'wbgt-caution' };
+}
+
 function aggregateWeatherResponses(month, day, windows, rawResults) {
   let validWeatherDays = 0;
   let sunnyCount = 0;
@@ -173,6 +195,10 @@ function aggregateWeatherResponses(month, day, windows, rawResults) {
   // Ensure total equals 100% when validWeatherDays > 0 without rounding drift
   const rainPct = validWeatherDays > 0 ? Math.max(0, 100 - sunnyPct - cloudyPct) : 0;
 
+  const avgTempMax = cntMax > 0 ? sumMax / cntMax : null;
+  const avgTempMin = cntMin > 0 ? sumMin / cntMin : null;
+  const avgHumidity = cntHum > 0 ? Math.round(sumHum / cntHum) : null;
+
   return {
     month,
     day,
@@ -188,9 +214,10 @@ function aggregateWeatherResponses(month, day, windows, rawResults) {
     precip1mmDays,
     validPrecipDays,
     precip1mmPct: pct(precip1mmDays, validPrecipDays),
-    avgTempMax: cntMax > 0 ? sumMax / cntMax : null,
-    avgTempMin: cntMin > 0 ? sumMin / cntMin : null,
-    avgHumidity: cntHum > 0 ? Math.round(sumHum / cntHum) : null,
+    avgTempMax,
+    avgTempMin,
+    avgHumidity,
+    wbgt: estimateDaytimeWBGT(avgTempMax, avgHumidity),
     yearRows
   };
 }
