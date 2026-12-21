@@ -1573,16 +1573,33 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     buildSubAthleticBuildings();
 
     // =========================================================================
-    // 7. STYLIZED ILLUSTRATIVE TREES (shared geometries/materials + gentle breeze sway registry for Walk Mode)
+    // 7. STYLIZED ILLUSTRATIVE TREES (shared geometries/materials + seasonal foliage types + gentle breeze sway)
+    //    Tree types: 'sakura' (桜) | 'deciduous' (ケヤキ・イチョウ・モミジ等) | 'evergreen' (松・常緑樹)
     // =========================================================================
     const swayingFoliage = [];
+    const deciduousCrownNodes = [];
+    const winterBranchNodes = [];
     const sharedTreeTrunkGeo = new THREE.CylinderGeometry(0.22, 0.34, 2.2, 6);
+    const sharedTreeBranchGeo = new THREE.CylinderGeometry(0.05, 0.11, 1.55, 5);
     const sharedTreeCrown1Geo = new THREE.DodecahedronGeometry(1.75, 1);
     const sharedTreeCrown2Geo = new THREE.DodecahedronGeometry(1.25, 1);
     const sharedTreeTrunkMat = new THREE.MeshLambertMaterial({ color: COLORS.trunk });
-    const sharedTreeLeafMats = [COLORS.leaf1, COLORS.leaf2, COLORS.leaf3].map((col) => new THREE.MeshLambertMaterial({ color: col }));
 
-    function addTree(x, z, scale = 1.0, tone = 0, parent = staticGroup) {
+    // Dedicated shared material pools per tree category (3 tone variants each; zero mesh cloning on season switch)
+    const treeLeafPools = {
+      sakura:    [COLORS.leaf2, COLORS.leaf1, COLORS.leaf2].map((c) => new THREE.MeshLambertMaterial({ color: c })),
+      deciduous: [COLORS.leaf1, COLORS.leaf2, COLORS.leaf3].map((c) => new THREE.MeshLambertMaterial({ color: c })),
+      evergreen: [COLORS.leaf3, COLORS.leaf1, COLORS.leaf3].map((c) => new THREE.MeshLambertMaterial({ color: c }))
+    };
+    const jokoanSeasonalMats = {
+      mapleGreen: null,
+      mapleOlive: null,
+      mapleAutumn: null,
+      camelliaDark: null,
+      camelliaMid: null
+    };
+
+    function addTree(x, z, scale = 1.0, tone = 0, parent = staticGroup, treeType = 'deciduous') {
       const tree = new THREE.Group();
       const trunk = new THREE.Mesh(sharedTreeTrunkGeo, sharedTreeTrunkMat);
       trunk.scale.setScalar(scale);
@@ -1590,7 +1607,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       trunk.castShadow = true;
       tree.add(trunk);
 
-      const leafMat = sharedTreeLeafMats[tone % sharedTreeLeafMats.length];
+      const pool = treeLeafPools[treeType] || treeLeafPools.deciduous;
+      const leafMat = pool[tone % pool.length];
       const crown = new THREE.Group();
       crown.position.set(0, 2.2 * scale, 0);
       tree.add(crown);
@@ -1610,34 +1628,59 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
 
       swayingFoliage.push({ node: crown, phase: x * 0.23 + z * 0.17, amp: 0.026 });
 
+      // Bare winter silhouette twigs for sakura & deciduous trees (hidden except in Walk Mode winter)
+      if (treeType !== 'evergreen') {
+        deciduousCrownNodes.push(crown);
+        const winterGrp = new THREE.Group();
+        winterGrp.position.set(0, 2.05 * scale, 0);
+        winterGrp.visible = false;
+        const b1 = new THREE.Mesh(sharedTreeBranchGeo, sharedTreeTrunkMat);
+        b1.scale.setScalar(scale);
+        b1.position.set(0.42 * scale, 0.52 * scale, 0.18 * scale);
+        b1.rotation.set(0.24, 0, -0.58);
+        const b2 = new THREE.Mesh(sharedTreeBranchGeo, sharedTreeTrunkMat);
+        b2.scale.setScalar(scale * 0.88);
+        b2.position.set(-0.38 * scale, 0.60 * scale, -0.22 * scale);
+        b2.rotation.set(-0.32, 0, 0.54);
+        const b3 = new THREE.Mesh(sharedTreeBranchGeo, sharedTreeTrunkMat);
+        b3.scale.setScalar(scale * 0.76);
+        b3.position.set(0.08 * scale, 0.82 * scale, -0.34 * scale);
+        b3.rotation.set(-0.48, 0, -0.18);
+        winterGrp.add(b1, b2, b3);
+        tree.add(winterGrp);
+        winterBranchNodes.push(winterGrp);
+      }
+
       tree.position.set(x, 0, z);
       parent.add(tree);
     }
 
-    // Trees placed in 1:1 true meters, aligned naturally with the updated rotary, gardens, and triangular lawn
+    // Trees placed in 1:1 true meters: [x, z, scale, tone, treeType ('sakura' | 'deciduous' | 'evergreen')]
     const treeCoords = [
-      // Rotary island & south-west entrance canopy
-      [-32.5, 40.2, 1.25, 0], [-27.5, 42.0, 1.15, 1], [-25.0, 39.2, 1.05, 2],
-      [-43.5, 29.8, 1.3, 2], [-49.0, 30.8, 1.2, 0], [-54.0, 29.5, 1.15, 1],
+      // Rotary island & south-west entrance canopy (cherry & maple mix framing the front gate!)
+      [-32.5, 40.2, 1.25, 0, 'sakura'],    [-27.5, 42.0, 1.15, 1, 'deciduous'], [-25.0, 39.2, 1.05, 2, 'evergreen'],
+      [-43.5, 29.8, 1.3, 2, 'deciduous'],  [-49.0, 30.8, 1.2, 0, 'sakura'],     [-54.0, 29.5, 1.15, 1, 'evergreen'],
       // South front promenade & east garden (east corner cleared for 常香庵 Japanese tea garden)
-      [-10.5, 31.2, 1.2, 1], [-4.0, 32.5, 1.15, 0], [1.5, 31.0, 1.1, 2],
-      [-3.0, 41.8, 1.05, 0],
+      [-10.5, 31.2, 1.2, 1, 'sakura'],     [-4.0, 32.5, 1.15, 0, 'deciduous'],  [1.5, 31.0, 1.1, 2, 'evergreen'],
+      [-3.0, 41.8, 1.05, 0, 'sakura'],
       // Media Center south triangular lawn, NE pocket & east lush border
-      [39.0, 33.0, 1.2, 0], [41.0, 41.5, 1.15, 2], [49.5, 42.0, 1.2, 1],
-      [56.5, 27.5, 1.1, 0], [61.2, 30.5, 1.15, 2],
-      [66.5, 15.0, 1.35, 2], [67.0, 6.0, 1.25, 0], [66.5, -2.5, 1.3, 1],
+      [39.0, 33.0, 1.2, 0, 'deciduous'],   [41.0, 41.5, 1.15, 2, 'sakura'],     [49.5, 42.0, 1.2, 1, 'evergreen'],
+      [56.5, 27.5, 1.1, 0, 'deciduous'],   [61.2, 30.5, 1.15, 2, 'evergreen'],
+      [66.5, 15.0, 1.35, 2, 'deciduous'],  [67.0, 6.0, 1.25, 0, 'sakura'],      [66.5, -2.5, 1.3, 1, 'evergreen'],
       // South perimeter hedge row (split cleanly around SE south road branch)
-      [-18, 61.5, 1.2, 2], [-8, 61.5, 1.15, 0], [2, 61.5, 1.25, 1], [12, 61.5, 1.1, 2],
-      [22, 61.5, 1.2, 0], [32, 61.5, 1.15, 1], [42, 61.5, 1.25, 2], [52, 61.5, 1.15, 0],
-      [69.5, 61.5, 1.1, 2],
+      [-18, 61.5, 1.2, 2, 'sakura'],       [-8, 61.5, 1.15, 0, 'deciduous'],    [2, 61.5, 1.25, 1, 'sakura'],
+      [12, 61.5, 1.1, 2, 'evergreen'],     [22, 61.5, 1.2, 0, 'deciduous'],     [32, 61.5, 1.15, 1, 'sakura'],
+      [42, 61.5, 1.25, 2, 'deciduous'],    [52, 61.5, 1.15, 0, 'evergreen'],    [69.5, 61.5, 1.1, 2, 'evergreen'],
       // East perimeter trees
-      [69.5, 36, 1.15, 0], [69.5, 22, 1.1, 1], [69.5, -14, 1.15, 0],
-      [69.5, -26, 1.15, 1], [69.5, -42, 1.2, 2], [63.5, -82, 1.25, 0], [63.5, -98, 1.2, 2],
-      // North-west special building rear trees (aligned behind the north fence of west storage yard) & sports ground border
-      [-40.5, -28.2, 1.35, 2], [-49.5, -28.2, 1.25, 0], [-55.5, -28.2, 1.20, 1],
-      [-10, -78, 1.15, 0], [-10, -96, 1.25, 2], [-64.5, 28, 1.05, 2], [-64.5, 62, 1.1, 1]
+      [69.5, 36, 1.15, 0, 'deciduous'],    [69.5, 22, 1.1, 1, 'evergreen'],     [69.5, -14, 1.15, 0, 'deciduous'],
+      [69.5, -26, 1.15, 1, 'sakura'],      [69.5, -42, 1.2, 2, 'evergreen'],    [63.5, -82, 1.25, 0, 'deciduous'],
+      [63.5, -98, 1.2, 2, 'evergreen'],
+      // North-west special building rear trees & sports ground border
+      [-40.5, -28.2, 1.35, 2, 'deciduous'], [-49.5, -28.2, 1.25, 0, 'sakura'],  [-55.5, -28.2, 1.20, 1, 'evergreen'],
+      [-10, -78, 1.15, 0, 'deciduous'],     [-10, -96, 1.25, 2, 'evergreen'],   [-64.5, 28, 1.05, 2, 'sakura'],
+      [-64.5, 62, 1.1, 1, 'deciduous']
     ];
-    treeCoords.forEach(([x, z, s, t]) => addTree(x, z, s, t, staticGroup));
+    treeCoords.forEach(([x, z, s, t, type]) => addTree(x, z, s, t, staticGroup, type));
 
     // =========================================================================
     // 7A. JAPANESE TEA GARDEN & SUKIYA GATE "常香庵 (Joko-an)" (Front-East Garden)
@@ -1922,6 +1965,11 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       const mapleAutumnMat = new THREE.MeshLambertMaterial({ color: 0x9f4c39 });
       const camelliaDarkMat = new THREE.MeshLambertMaterial({ color: 0x2c4b32 });
       const camelliaMidMat = new THREE.MeshLambertMaterial({ color: 0x3b5e3d });
+      jokoanSeasonalMats.mapleGreen = mapleGreenMat;
+      jokoanSeasonalMats.mapleOlive = mapleOliveMat;
+      jokoanSeasonalMats.mapleAutumn = mapleAutumnMat;
+      jokoanSeasonalMats.camelliaDark = camelliaDarkMat;
+      jokoanSeasonalMats.camelliaMid = camelliaMidMat;
       const boulderMatA = new THREE.MeshStandardMaterial({ color: 0x6c7270, roughness: 0.92 });
       const boulderMatB = new THREE.MeshStandardMaterial({ color: 0x5c6360, roughness: 0.94 });
 
@@ -1970,6 +2018,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
           canopy.add(pad);
         });
         swayingFoliage.push({ node: canopy, phase: x * 0.31 + z * 0.21, amp: 0.032 });
+        deciduousCrownNodes.push(canopy);
         gardenGroup.add(tg);
       }
 
@@ -2029,7 +2078,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     // =========================================================================
     const kyokyoRoadGroup = new THREE.Group();
     kyokyoRoadGroup.name = 'KyokyoRoad';
-    kyokyoRoadGroup.visible = false; // Default OFF to keep campus framing balanced
+    kyokyoRoadGroup.visible = false; // Default OFF in aerial PR/Staff/Bousai; auto-ON in Campus Walk
     scene.add(kyokyoRoadGroup);
 
     function buildKyokyoRoad() {
@@ -2074,20 +2123,24 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       addBox(kyokyoRoadGroup, 12.0, 4.6, 18.0, cx - 14.5, 2.3, 114.0, annexWallMat);
       addBox(kyokyoRoadGroup, 12.5, 0.34, 18.5, cx - 14.5, 4.75, 114.0, annexRoofMat);
 
-      // Dense tree-lined avenue on both sides
+      // Dense seasonal tree-lined avenue: inner boulevard = Sakura & Zelkova (桜並木・ケヤキ), outer woodland = Deciduous & Evergreen
       for (let i = 0; i < 14; i++) {
         const z = zStart + 8.5 + i * 11.8;
         const sW = 1.15 + (i % 3) * 0.14;
         const sE = 1.18 + ((i + 1) % 3) * 0.14;
+        const innerTypeW = (i % 3 === 1) ? 'deciduous' : 'sakura';
+        const innerTypeE = (i % 3 === 2) ? 'deciduous' : 'sakura';
+        const outerTypeW = (i % 3 === 0) ? 'evergreen' : 'deciduous';
+        const outerTypeE = (i % 3 === 1) ? 'evergreen' : 'deciduous';
         if (z < 101 || z > 127) {
-          addTree(cx - 7.6, z, sW, i % 4, kyokyoRoadGroup);
+          addTree(cx - 7.6, z, sW, i % 3, kyokyoRoadGroup, innerTypeW);
         }
-        addTree(cx + 7.6, z + 2.5, sE, (i + 2) % 4, kyokyoRoadGroup);
+        addTree(cx + 7.6, z + 2.5, sE, (i + 1) % 3, kyokyoRoadGroup, innerTypeE);
 
         if (z < 98 || z > 129) {
-          addTree(cx - 14.5 + (i % 2) * 1.6, z + 4.5, 1.3 + (i % 2) * 0.15, (i + 3) % 4, kyokyoRoadGroup);
+          addTree(cx - 14.5 + (i % 2) * 1.6, z + 4.5, 1.3 + (i % 2) * 0.15, (i + 2) % 3, kyokyoRoadGroup, outerTypeW);
         }
-        addTree(cx + 14.8 - (i % 2) * 1.8, z - 1.5, 1.35 + (i % 3) * 0.12, (i + 1) % 4, kyokyoRoadGroup);
+        addTree(cx + 14.8 - (i % 2) * 1.8, z - 1.5, 1.35 + (i % 3) * 0.12, (i + 1) % 3, kyokyoRoadGroup, outerTypeE);
       }
 
       // Streetlights along both sidewalks
@@ -3168,15 +3221,51 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         const yMid = y0 + FLOOR_H / 2;
         const eastMat = makeConnFaceMat(createConnectorFacadeTexture('east', f));
         const westMat = makeConnFaceMat(createConnectorFacadeTexture('west', f));
-        // BoxGeometry material order: [+X (East), -X (West), +Y, -Y, +Z, -Z]
-        const shellMesh = new THREE.Mesh(
-          new THREE.BoxGeometry(cW, FLOOR_H, cL),
-          [eastMat, westMat, connSolidMat, connSolidMat, connSolidMat, connSolidMat]
-        );
-        shellMesh.position.set(cCx, yMid, cCz);
-        shellMesh.castShadow = true;
-        shellMesh.receiveShadow = true;
-        floorLayers[f].shell.add(shellMesh);
+        if (f === 1) {
+          // Carve an open walk-through 1F Student Entrance Piloti breezeway (Z: -6.4..-1.4) aligned with the entrance steps!
+          const openZ1 = -6.4;
+          const openZ2 = -1.4;
+          const northLen = openZ1 - cz1; // 8.6m
+          const southLen = cz2 - openZ2; // 15.9m
+          const pilotiLen = openZ2 - openZ1; // 5.0m
+          const pilotiCz = (openZ1 + openZ2) * 0.5; // -3.9
+          const pilotiCeilingMat = new THREE.MeshStandardMaterial({ color: 0xd8dce0, roughness: 0.84 });
+          const pilotiFloorMat = new THREE.MeshStandardMaterial({ color: 0xbab4ad, roughness: 0.86 });
+
+          // North 1F solid block (Z: -15.0 .. -6.4)
+          const northMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(cW, FLOOR_H, northLen),
+            [eastMat, westMat, connSolidMat, connSolidMat, connSolidMat, connSolidMat]
+          );
+          northMesh.position.set(cCx, yMid, cz1 + northLen * 0.5);
+          northMesh.castShadow = true;
+          northMesh.receiveShadow = true;
+          floorLayers[1].shell.add(northMesh);
+
+          // South 1F solid block (Z: -1.4 .. +14.5)
+          const southMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(cW, FLOOR_H, southLen),
+            [eastMat, westMat, connSolidMat, connSolidMat, connSolidMat, connSolidMat]
+          );
+          southMesh.position.set(cCx, yMid, openZ2 + southLen * 0.5);
+          southMesh.castShadow = true;
+          southMesh.receiveShadow = true;
+          floorLayers[1].shell.add(southMesh);
+
+          // Piloti overhead lintel soffit (Y: 3.12..3.60) + smooth walk-through tiled floor (Y: 0..0.16)
+          addBox(floorLayers[1].shell, cW, 0.48, pilotiLen + 0.1, cCx, FLOOR_H - 0.24, pilotiCz, pilotiCeilingMat, true, true);
+          addBox(floorLayers[1].shell, cW + 0.4, 0.16, pilotiLen + 0.2, cCx, 0.08, pilotiCz, pilotiFloorMat, false, true);
+        } else {
+          // BoxGeometry material order: [+X (East), -X (West), +Y, -Y, +Z, -Z]
+          const shellMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(cW, FLOOR_H, cL),
+            [eastMat, westMat, connSolidMat, connSolidMat, connSolidMat, connSolidMat]
+          );
+          shellMesh.position.set(cCx, yMid, cCz);
+          shellMesh.castShadow = true;
+          shellMesh.receiveShadow = true;
+          floorLayers[f].shell.add(shellMesh);
+        }
         addSlabM(f, CX, CZ, 10.8, 15.6, -8, 10, COLORS.connectorWall);
 
         // 3D projecting vertical pilasters on both West (courtyard) & East (main entrance) facades
@@ -4402,28 +4491,31 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     openWorldSunSprite.renderOrder = -6;
     openWorldEnvGroup.add(openWorldSunSprite);
 
-    // 2) Floating Sunlight Motes & Breeze Blossom/Leaf Particles (150 lightweight Points)
-    const MOTE_COUNT = 150;
+    // 2) Floating Seasonal Breeze Particles (220 lightweight Points covering Campus + Kyokyo Road)
+    const MOTE_COUNT = 220;
     const motePositions = new Float32Array(MOTE_COUNT * 3);
     const moteVelocities = new Float32Array(MOTE_COUNT * 3);
     const moteColors = new Float32Array(MOTE_COUNT * 3);
-    const motePalette = [
-      new THREE.Color(0xfff9db), // Warm sunlit light mote
-      new THREE.Color(0xffffff), // Bright airy sparkle
-      new THREE.Color(0xffe3ec), // Delicate pale blossom petal
-      new THREE.Color(0xb7f4c8)  // Fresh spring breeze leaf fleck
-    ];
+    const SEASON_MOTE_PALETTES = {
+      spring: [0xffd2e2, 0xffebf3, 0xffffff, 0xffb7d1], // Cherry blossom petals (桜吹雪)
+      summer: [0xfffbe0, 0xffffff, 0xc3f7d0, 0xd8f3ff], // Bright summer sunlit motes
+      autumn: [0xf59e0b, 0xea580c, 0xdc2626, 0xfcd34d], // Golden ginkgo & crimson maple leaves
+      winter: [0xe8f4ff, 0xffffff, 0xcbd5e1, 0xdbeafe]  // Crisp winter air sparkles / faint snow dust
+    };
+    const tmpMoteCol = new THREE.Color();
     for (let i = 0; i < MOTE_COUNT; i++) {
-      motePositions[i * 3] = -52 + Math.random() * 112;      // X: -52..+60
-      motePositions[i * 3 + 1] = 1.2 + Math.random() * 14.5; // Y: 1.2..15.7
-      motePositions[i * 3 + 2] = -84 + Math.random() * 128;  // Z: -84..+44
-      moteVelocities[i * 3] = 0.45 + Math.random() * 0.55;
-      moteVelocities[i * 3 + 1] = -0.10 + Math.random() * 0.22;
-      moteVelocities[i * 3 + 2] = -0.25 + Math.random() * 0.50;
-      const col = motePalette[i % motePalette.length];
-      moteColors[i * 3] = col.r;
-      moteColors[i * 3 + 1] = col.g;
-      moteColors[i * 3 + 2] = col.b;
+      // Distribute half across campus courtyard/buildings and half along Kyokyo Road avenue
+      const alongKyokyo = i >= 120;
+      motePositions[i * 3] = alongKyokyo ? (-48 + Math.random() * 36) : (-54 + Math.random() * 114);
+      motePositions[i * 3 + 1] = 1.0 + Math.random() * 14.2;
+      motePositions[i * 3 + 2] = alongKyokyo ? (58 + Math.random() * 190) : (-84 + Math.random() * 144);
+      moteVelocities[i * 3] = 0.42 + Math.random() * 0.55;
+      moteVelocities[i * 3 + 1] = -0.26 + Math.random() * 0.16;
+      moteVelocities[i * 3 + 2] = -0.22 + Math.random() * 0.44;
+      tmpMoteCol.setHex(SEASON_MOTE_PALETTES.spring[i % 4]);
+      moteColors[i * 3] = tmpMoteCol.r;
+      moteColors[i * 3 + 1] = tmpMoteCol.g;
+      moteColors[i * 3 + 2] = tmpMoteCol.b;
     }
     const moteGeo = new THREE.BufferGeometry();
     moteGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
@@ -4434,8 +4526,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     {
       const mctx = moteSpriteCanvas.getContext('2d');
       const g = mctx.createRadialGradient(16, 16, 1, 16, 16, 14);
-      g.addColorStop(0, 'rgba(255,255,255,0.95)');
-      g.addColorStop(0.55, 'rgba(255,255,255,0.55)');
+      g.addColorStop(0, 'rgba(255,255,255,0.96)');
+      g.addColorStop(0.55, 'rgba(255,255,255,0.62)');
       g.addColorStop(1, 'rgba(255,255,255,0.0)');
       mctx.fillStyle = g;
       mctx.fillRect(0, 0, 32, 32);
@@ -4443,17 +4535,288 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     const moteTex = new THREE.CanvasTexture(moteSpriteCanvas);
     moteTex.colorSpace = THREE.SRGBColorSpace;
     const moteMat = new THREE.PointsMaterial({
-      size: 0.42,
+      size: 0.48,
       map: moteTex,
       vertexColors: true,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.78,
       depthWrite: false,
       sizeAttenuation: true
     });
     const breezeMotes = new THREE.Points(moteGeo, moteMat);
     breezeMotes.frustumCulled = false;
     openWorldEnvGroup.add(breezeMotes);
+
+    // 3) Distant Kyoto Basin Horizon Silhouettes (strictly inside openWorldEnvGroup, castShadow/receiveShadow = false)
+    //    - Far Range (R=720m): West Nishiyama/Tennozan (240°–310°) + East Daigo/Higashiyama (35°–150°), backlit sunset rim!
+    //    - Mid Range (R=540m): Deeper indigo-violet foreground foothills for multi-layer atmospheric depth
+    //    - Minimal Fushimi Low-Rise Townscape Ring (1 single InstancedMesh, ~150 low-poly blocks outside campus/Kyokyo Road)
+    const horizonUniforms = {
+      uFarColor: { value: new THREE.Color(0x6e8cb8) },
+      uMidColor: { value: new THREE.Color(0x56709a) },
+      uHazeColor: { value: new THREE.Color(0xd8f3ff) },
+      uSunDir: skyUniforms.uSunDir,
+      uSunGlowColor: skyUniforms.uSunGlowColor,
+      uBacklitStrength: { value: 0.25 }
+    };
+
+    function buildMountainRingMesh(radius, baseY, heightFn, colorUniformKey, hazeMix, renderOrderVal) {
+      const segs = 144;
+      const positions = [];
+      const uvs = [];
+      const indices = [];
+      const vTmp = new THREE.Vector3();
+      for (let i = 0; i <= segs; i++) {
+        const bearingDeg = (i / segs) * 360;
+        const rad = THREE.MathUtils.degToRad(bearingDeg);
+        const east = Math.sin(rad);
+        const south = -Math.cos(rad);
+        cardinalToScenePos(east * radius, 0, south * radius, vTmp);
+        const ridgeH = Math.max(4.0, heightFn(bearingDeg));
+        // Bottom vertex (t = 0) & top ridge vertex (t = 1)
+        positions.push(vTmp.x, baseY, vTmp.z + 20);
+        positions.push(vTmp.x, baseY + ridgeH, vTmp.z + 20);
+        uvs.push(i / segs, 0);
+        uvs.push(i / segs, 1);
+      }
+      for (let i = 0; i < segs; i++) {
+        const a = i * 2;
+        const b = a + 1;
+        const c = a + 2;
+        const d = a + 3;
+        // Face inward toward campus origin
+        indices.push(a, c, b, b, c, d);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      const mat = new THREE.ShaderMaterial({
+        side: THREE.DoubleSide,
+        depthWrite: true,
+        fog: false,
+        uniforms: {
+          uBaseColor: horizonUniforms[colorUniformKey],
+          uHazeColor: horizonUniforms.uHazeColor,
+          uSunDir: horizonUniforms.uSunDir,
+          uSunGlowColor: horizonUniforms.uSunGlowColor,
+          uBacklitStrength: horizonUniforms.uBacklitStrength,
+          uHazeMix: { value: hazeMix }
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          varying vec3 vWorldPos;
+          void main() {
+            vUv = uv;
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uBaseColor;
+          uniform vec3 uHazeColor;
+          uniform vec3 uSunDir;
+          uniform vec3 uSunGlowColor;
+          uniform float uBacklitStrength;
+          uniform float uHazeMix;
+          varying vec2 vUv;
+          varying vec3 vWorldPos;
+          void main() {
+            vec3 dir = normalize(vWorldPos);
+            float sunAlign = max(dot(dir, normalize(uSunDir)), 0.0);
+            // Deep backlit silhouette darkening when facing low sun + luminous golden/crimson crest rim
+            float backlit = pow(sunAlign, 5.0) * uBacklitStrength;
+            vec3 ridgeCol = mix(uBaseColor, uBaseColor * 0.42, clamp(backlit * 0.85, 0.0, 0.78));
+            float hazeFactor = pow(1.0 - clamp(vUv.y, 0.0, 1.0), 1.65) * uHazeMix;
+            vec3 col = mix(ridgeCol, uHazeColor, hazeFactor);
+            float rimBand = smoothstep(0.82, 1.0, vUv.y) * pow(sunAlign, 6.0) * uBacklitStrength * 0.65;
+            col += uSunGlowColor * rimBand;
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.frustumCulled = false;
+      mesh.renderOrder = renderOrderVal;
+      openWorldEnvGroup.add(mesh);
+      return mesh;
+    }
+
+    // Gaussian bell helper for authentic Kyoto Nishiyama/Tennozan (West) & Higashiyama/Daigo (East) profiles
+    const peakBell = (deg, center, width, amp) => {
+      let diff = ((deg - center + 540) % 360) - 180;
+      return amp * Math.exp(-(diff * diff) / (2 * width * width));
+    };
+
+    // Far Kyoto Mountain Range (R=720m): iconic West Nishiyama/Atago/Tennozan peaks (240°–315°) + East Daigo/Higashiyama
+    buildMountainRingMesh(720, -16, (deg) => {
+      const r = THREE.MathUtils.degToRad(deg);
+      let h = 24
+        // West: Tennozan (245°), Nishiyama (272°), Arashiyama/Atago (302°) — sunset backlit hero silhouette!
+        + peakBell(deg, 244, 15, 52)
+        + peakBell(deg, 272, 20, 74)
+        + peakBell(deg, 300, 18, 66)
+        // North: Kitayama / Hiei-zan distant crest
+        + peakBell(deg, 18, 22, 48)
+        // East: Higashiyama / Daigo-san gentle range (55°–135°)
+        + peakBell(deg, 66, 20, 54)
+        + peakBell(deg, 108, 24, 62)
+        + peakBell(deg, 144, 18, 36)
+        // Natural undulating ridge harmonics
+        + Math.sin(r * 9.0) * 5.5 + Math.cos(r * 17.0 + 1.2) * 3.2 + Math.sin(r * 29.0) * 1.6;
+      return h;
+    }, 'uFarColor', 0.56, -4);
+
+    // Mid Foothill Layer (R=545m): closer deeper blue-violet layer for crisp 2-layer mountain parallax
+    buildMountainRingMesh(545, -14, (deg) => {
+      const r = THREE.MathUtils.degToRad(deg);
+      let h = 15
+        + peakBell(deg, 255, 18, 36)
+        + peakBell(deg, 286, 17, 42)
+        + peakBell(deg, 82, 22, 34)
+        + peakBell(deg, 122, 20, 32)
+        + peakBell(deg, 345, 22, 22)
+        + Math.cos(r * 11.0 + 0.7) * 4.0 + Math.sin(r * 23.0) * 2.0;
+      return h;
+    }, 'uMidColor', 0.42, -3);
+
+    // Minimal Fushimi Low-Rise Townscape Silhouette Ring (1 single InstancedMesh, strictly outside campus & Kyokyo Road)
+    const fushimiTownMat = new THREE.MeshLambertMaterial({ color: 0x9aaec2, fog: true });
+    {
+      const townTransforms = [];
+      let seed = 1337;
+      const rand = () => {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+      };
+      for (let i = 0; i < 180; i++) {
+        const ang = (i / 180) * Math.PI * 2 + (rand() - 0.5) * 0.04;
+        const dist = 265 + rand() * 145;
+        const tx = Math.cos(ang) * dist - 20;
+        const tz = Math.sin(ang) * dist + 25;
+        // Keep clear of campus footprint & full Kyokyo Road approach
+        if (tx > -225 && tx < 95 && tz > -135 && tz < 275) continue;
+        const bw = 9 + rand() * 14;
+        const bd = 9 + rand() * 14;
+        const bh = 4.2 + rand() * 8.5;
+        townTransforms.push({ x: tx, y: bh * 0.5 - 0.25, z: tz, w: bw, h: bh, d: bd, ry: rand() * Math.PI });
+      }
+      addInstancedBoxes(openWorldEnvGroup, fushimiTownMat, townTransforms, false, false);
+    }
+
+    // 4) Four-Season Foliage & Atmosphere Controller (zero mesh rebuilds; restores cleanly outside Walk Mode)
+    const WALK_SEASON_STYLES = {
+      spring: {
+        sakura:      [0xf8bfd2, 0xf4a7c2, 0xfce0ea], // Luminous pale sakura blossoms
+        deciduous:   [0x7ec05a, 0x92cf6a, 0x69ab49], // Fresh spring light green
+        evergreen:   [0x2f5a36, 0x3b6c42, 0x294e30],
+        jokoanMaple: [0x7eb856, 0x90c468, 0x6da84c],
+        jokoanCam:   [0x2c4e32, 0x3a613e],
+        hideDeciduous: false,
+        moteSize: 0.52,
+        moteOpacity: 0.84,
+        skyBlueBoost: 0.0
+      },
+      summer: {
+        sakura:      [0x3c7338, 0x498442, 0x31612e], // Deep lush summer green
+        deciduous:   [0x366a32, 0x447d3d, 0x2b5928],
+        evergreen:   [0x224829, 0x2d5834, 0x1e3f24],
+        jokoanMaple: [0x3d6e35, 0x4c7e42, 0x34612d],
+        jokoanCam:   [0x224628, 0x2f5834],
+        hideDeciduous: false,
+        moteSize: 0.42,
+        moteOpacity: 0.68,
+        skyBlueBoost: 0.14
+      },
+      autumn: {
+        sakura:      [0xc95d34, 0xdb7a38, 0xb5462a], // Warm russet-amber cherry foliage
+        deciduous:   [0xe3a82c, 0xd45b2a, 0xbd3328], // Golden ginkgo & crimson maple
+        evergreen:   [0x2a5032, 0x355f3c, 0x24462c],
+        jokoanMaple: [0xcf422c, 0xe08a2b, 0xb22824], // Vibrant Kyoto autumn momiji!
+        jokoanCam:   [0x28492e, 0x355a39],
+        hideDeciduous: false,
+        moteSize: 0.54,
+        moteOpacity: 0.82,
+        skyBlueBoost: 0.0
+      },
+      winter: {
+        sakura:      [0x6b5c4d, 0x6b5c4d, 0x6b5c4d], // Hidden (bare twigs shown)
+        deciduous:   [0x6b5c4d, 0x6b5c4d, 0x6b5c4d],
+        evergreen:   [0x24442b, 0x2f5337, 0x1e3b24], // Crisp winter evergreen pines/camellias
+        jokoanMaple: [0x6b5c4d, 0x6b5c4d, 0x6b5c4d],
+        jokoanCam:   [0x23442a, 0x2f5436],
+        hideDeciduous: true,
+        moteSize: 0.40,
+        moteOpacity: 0.66,
+        skyBlueBoost: 0.04
+      }
+    };
+    const defaultTreeColors = {
+      sakura:    treeLeafPools.sakura.map((m) => m.color.getHex()),
+      deciduous: treeLeafPools.deciduous.map((m) => m.color.getHex()),
+      evergreen: treeLeafPools.evergreen.map((m) => m.color.getHex()),
+      jokoanMaple: [0x566c40, 0x73633e, 0x9f4c39],
+      jokoanCam: [0x2c4b32, 0x3b5e3d]
+    };
+    let activeWalkSeason = 'spring';
+
+    function applyWalkSeasonVisuals(seasonKey) {
+      if (!openWorldVisualMode || !seasonKey || !WALK_SEASON_STYLES[seasonKey]) {
+        // Restore neutral architectural foliage & crown visibility for PR/Staff/Bousai modes
+        treeLeafPools.sakura.forEach((m, i) => m.color.setHex(defaultTreeColors.sakura[i]));
+        treeLeafPools.deciduous.forEach((m, i) => m.color.setHex(defaultTreeColors.deciduous[i]));
+        treeLeafPools.evergreen.forEach((m, i) => m.color.setHex(defaultTreeColors.evergreen[i]));
+        if (jokoanSeasonalMats.mapleGreen) jokoanSeasonalMats.mapleGreen.color.setHex(defaultTreeColors.jokoanMaple[0]);
+        if (jokoanSeasonalMats.mapleOlive) jokoanSeasonalMats.mapleOlive.color.setHex(defaultTreeColors.jokoanMaple[1]);
+        if (jokoanSeasonalMats.mapleAutumn) jokoanSeasonalMats.mapleAutumn.color.setHex(defaultTreeColors.jokoanMaple[2]);
+        if (jokoanSeasonalMats.camelliaDark) jokoanSeasonalMats.camelliaDark.color.setHex(defaultTreeColors.jokoanCam[0]);
+        if (jokoanSeasonalMats.camelliaMid) jokoanSeasonalMats.camelliaMid.color.setHex(defaultTreeColors.jokoanCam[1]);
+        for (let i = 0; i < deciduousCrownNodes.length; i++) deciduousCrownNodes[i].visible = true;
+        for (let i = 0; i < winterBranchNodes.length; i++) winterBranchNodes[i].visible = false;
+        return;
+      }
+
+      const st = WALK_SEASON_STYLES[seasonKey];
+      treeLeafPools.sakura.forEach((m, i) => m.color.setHex(st.sakura[i % st.sakura.length]));
+      treeLeafPools.deciduous.forEach((m, i) => m.color.setHex(st.deciduous[i % st.deciduous.length]));
+      treeLeafPools.evergreen.forEach((m, i) => m.color.setHex(st.evergreen[i % st.evergreen.length]));
+      if (jokoanSeasonalMats.mapleGreen) jokoanSeasonalMats.mapleGreen.color.setHex(st.jokoanMaple[0]);
+      if (jokoanSeasonalMats.mapleOlive) jokoanSeasonalMats.mapleOlive.color.setHex(st.jokoanMaple[1]);
+      if (jokoanSeasonalMats.mapleAutumn) jokoanSeasonalMats.mapleAutumn.color.setHex(st.jokoanMaple[2]);
+      if (jokoanSeasonalMats.camelliaDark) jokoanSeasonalMats.camelliaDark.color.setHex(st.jokoanCam[0]);
+      if (jokoanSeasonalMats.camelliaMid) jokoanSeasonalMats.camelliaMid.color.setHex(st.jokoanCam[1]);
+
+      const showCrowns = !st.hideDeciduous;
+      for (let i = 0; i < deciduousCrownNodes.length; i++) deciduousCrownNodes[i].visible = showCrowns;
+      for (let i = 0; i < winterBranchNodes.length; i++) winterBranchNodes[i].visible = st.hideDeciduous;
+
+      // Update breeze particle palette & size in-place (zero allocations)
+      const pal = SEASON_MOTE_PALETTES[seasonKey] || SEASON_MOTE_PALETTES.spring;
+      const colAttr = moteGeo.attributes.color;
+      const carr = colAttr.array;
+      for (let i = 0; i < MOTE_COUNT; i++) {
+        tmpMoteCol.setHex(pal[i % pal.length]);
+        carr[i * 3] = tmpMoteCol.r;
+        carr[i * 3 + 1] = tmpMoteCol.g;
+        carr[i * 3 + 2] = tmpMoteCol.b;
+      }
+      colAttr.needsUpdate = true;
+      moteMat.size = st.moteSize;
+      moteMat.opacity = st.moteOpacity;
+    }
+
+    function setWalkSeason(seasonKey) {
+      if (!WALK_SEASON_STYLES[seasonKey]) return;
+      activeWalkSeason = seasonKey;
+      if (openWorldVisualMode) {
+        applyWalkSeasonVisuals(activeWalkSeason);
+        applyTimeLighting(currentTimeMin);
+        markShadowDirty();
+      }
+    }
 
     function applyOpenWorldMaterialBoost(active) {
       const targetRoots = [staticGroup, kyokyoRoadGroup];
@@ -4465,6 +4828,18 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
           targetRoots.push(roofLayers[f]);
         }
       }
+      // Exclude seasonal foliage mats from generic boost so seasonal palettes stay exact
+      const seasonalMatSet = new Set([
+        ...treeLeafPools.sakura,
+        ...treeLeafPools.deciduous,
+        ...treeLeafPools.evergreen,
+        jokoanSeasonalMats.mapleGreen,
+        jokoanSeasonalMats.mapleOlive,
+        jokoanSeasonalMats.mapleAutumn,
+        jokoanSeasonalMats.camelliaDark,
+        jokoanSeasonalMats.camelliaMid
+      ].filter(Boolean));
+
       const processed = new Set();
       targetRoots.forEach((rootObj) => {
         if (!rootObj) return;
@@ -4472,7 +4847,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
           if (!obj.isMesh || !obj.material) return;
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
           mats.forEach((mat) => {
-            if (!mat || !mat.color || processed.has(mat)) return;
+            if (!mat || !mat.color || processed.has(mat) || seasonalMatSet.has(mat)) return;
             processed.add(mat);
             if (!origMatVisuals.has(mat)) {
               origMatVisuals.set(mat, { colorHex: mat.color.getHex() });
@@ -4498,7 +4873,10 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       if (openWorldVisualMode === next) return;
       openWorldVisualMode = next;
       openWorldEnvGroup.visible = next;
+      // Auto-show Kyokyo Road in Campus Walk Mode, and restore user's aerial toggle state cleanly on exit
+      kyokyoRoadGroup.visible = next ? true : showKyokyoRoad;
       applyOpenWorldMaterialBoost(next);
+      applyWalkSeasonVisuals(next ? activeWalkSeason : null);
       if (!next) {
         // Reset swaying tree canopies cleanly to exact vertical rest pose
         for (let i = 0; i < swayingFoliage.length; i++) {
@@ -4545,6 +4923,13 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       skyUniforms.uSunGlowColor.value.lerpColors(a.sunGlowColor, b.sunGlowColor, s);
       skyUniforms.uSunGlowStrength.value = THREE.MathUtils.lerp(a.sunGlowStrength, b.sunGlowStrength, s);
 
+      // Summer vibrant deep-azure sky boost in Campus Walk Mode when sun is high
+      if (openWorldVisualMode && altDeg > 14 && activeWalkSeason === 'summer') {
+        const summerF = Math.min(1, (altDeg - 14) / 26);
+        skyUniforms.uZenith.value.lerp(tmpColA.setHex(0x0b5ed7), summerF * 0.38);
+        skyUniforms.uMid.value.lerp(tmpColA.setHex(0x3ea2ff), summerF * 0.25);
+      }
+
       if (openWorldVisualMode && a.cloudCol && b.cloudCol) {
         cloudMat.color.lerpColors(a.cloudCol, b.cloudCol, s);
         cloudMat.emissive.lerpColors(a.cloudEmissive, b.cloudEmissive, s);
@@ -4560,7 +4945,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       sunLight.color.lerpColors(a.sunColor, b.sunColor, s);
       sunLight.intensity = THREE.MathUtils.lerp(a.sunInt, b.sunInt, s);
 
-      // Sync lightweight 1-quad Additive anime sun halo sprite (Campus Walk only)
+      // Sync lightweight 1-quad Additive anime sun halo sprite & Kyoto distant horizon silhouettes (Campus Walk only)
       if (openWorldVisualMode) {
         const sunVis = altDeg > -3.5;
         openWorldSunSprite.visible = sunVis;
@@ -4572,6 +4957,28 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
           openWorldSunSpriteMat.opacity = goldenBoost * horizonFade;
           const haloSz = altDeg < 14 ? 210 : 145;
           openWorldSunSprite.scale.set(haloSz, haloSz, 1);
+        }
+
+        // Sync Kyoto Nishiyama/Higashiyama mountain ridge colors & backlit sunset silhouette intensity
+        horizonUniforms.uHazeColor.value.copy(skyUniforms.uHorizon.value);
+        if (altDeg < -3.0) {
+          horizonUniforms.uFarColor.value.setHex(0x131b3a);
+          horizonUniforms.uMidColor.value.setHex(0x0d142c);
+          horizonUniforms.uBacklitStrength.value = 0.25;
+          fushimiTownMat.color.setHex(0x232d4b);
+        } else if (altDeg < 11.0) {
+          // Dramatic golden-hour / sunset backlit violet-indigo ridges!
+          const gT = Math.max(0, Math.min(1, (altDeg + 3.0) / 14.0));
+          horizonUniforms.uFarColor.value.setHex(0x2b2754).lerp(tmpColA.setHex(0x5b6c9e), gT);
+          horizonUniforms.uMidColor.value.setHex(0x1d1c40).lerp(tmpColA.setHex(0x455885), gT);
+          horizonUniforms.uBacklitStrength.value = 1.15 - gT * 0.55;
+          fushimiTownMat.color.setHex(0x484468).lerp(tmpColA.setHex(0x7c8ca4), gT);
+        } else {
+          // Crisp daytime atmospheric blue-violet Kyoto mountain layers
+          horizonUniforms.uFarColor.value.setHex(0x6f8fbf);
+          horizonUniforms.uMidColor.value.setHex(0x5571a2);
+          horizonUniforms.uBacklitStrength.value = 0.28;
+          fushimiTownMat.color.setHex(0x98adc4);
         }
       }
 
@@ -5773,7 +6180,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
           sf.node.rotation.z = Math.sin(tSec * 1.45 + sf.phase) * sf.amp;
           sf.node.rotation.x = Math.cos(tSec * 1.10 + sf.phase * 1.3) * sf.amp * 0.7;
         }
-        // 3) Floating sunlight motes & drifting petals/leaves on the breeze
+        // 3) Floating sunlight motes & seasonal petals/leaves on the breeze (campus + Kyokyo Road)
         const posAttr = moteGeo.attributes.position;
         const arr = posAttr.array;
         for (let i = 0; i < MOTE_COUNT; i++) {
@@ -5781,11 +6188,17 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
           arr[i3] += moteVelocities[i3] * dt;
           arr[i3 + 1] += (moteVelocities[i3 + 1] + Math.sin(tSec * 1.6 + i) * 0.14) * dt;
           arr[i3 + 2] += moteVelocities[i3 + 2] * dt;
-          if (arr[i3] > 60) arr[i3] = -52;
-          if (arr[i3 + 1] < 0.9) arr[i3 + 1] = 15.2;
-          if (arr[i3 + 1] > 16.0) arr[i3 + 1] = 1.2;
-          if (arr[i3 + 2] > 45) arr[i3 + 2] = -84;
-          if (arr[i3 + 2] < -86) arr[i3 + 2] = 44;
+          if (i >= 120) {
+            if (arr[i3] > -12) arr[i3] = -48;
+            if (arr[i3 + 2] > 248) arr[i3 + 2] = 58;
+            if (arr[i3 + 2] < 56) arr[i3 + 2] = 246;
+          } else {
+            if (arr[i3] > 60) arr[i3] = -54;
+            if (arr[i3 + 2] > 60) arr[i3 + 2] = -84;
+            if (arr[i3 + 2] < -86) arr[i3 + 2] = 58;
+          }
+          if (arr[i3 + 1] < 0.8) arr[i3 + 1] = 14.8;
+          if (arr[i3 + 1] > 15.8) arr[i3 + 1] = 1.1;
         }
         posAttr.needsUpdate = true;
       }
@@ -5932,6 +6345,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       }),
       setExternalCameraControl,
       setOpenWorldVisualMode,
+      setWalkSeason,
       updateWalkShadowFocus,
       setWalkFrameCallback: (fn) => { walkFrameCallback = typeof fn === 'function' ? fn : null; },
       // Route navigation bindings

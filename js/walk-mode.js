@@ -11,9 +11,11 @@
 import * as THREE from 'three';
 
 // ============================================================================
-// 1. 2027年春「NEW 京教スタイル」新制服カラー＆スタイル定数（編集しやすい設定）
+// 1. 制服＆スリッパ＆四季コンフィグ（編集しやすい定数オブジェクト）
+//    - NEW_UNIFORM_CONFIG: 2027年春「NEW 京教スタイル」新制服
+//    - LEGACY_UNIFORM_CONFIG: 旧標準服（男子：濃紺詰襟・金ボタン5個／女子：濃紺ブレザー＋Vネックベスト＋銀バッジ）
 // ============================================================================
-export const UNIFORM_CONFIG = {
+export const NEW_UNIFORM_CONFIG = {
   height: 1.62,                 // アバター身長（約6.2頭身スタイリッシュアニメデフォルメ）
   jacket: 0x8e959f,             // 冬服ブレザー：パンフレット準拠の上品で明るいミドルグレー
   jacketLapel: 0x7d8490,        // テーラード折り返し襟（ラペル）の陰影トーン
@@ -35,25 +37,64 @@ export const UNIFORM_CONFIG = {
   outline: 0x222838             // 極細セルルック輪郭線カラー（濃紺チャコール）
 };
 
+export const LEGACY_UNIFORM_CONFIG = {
+  gakuran: 0x15253c,            // 旧標準服（スラックス）：濃紺詰襟・学ラン本体
+  gakuranPocket: 0x111f33,      // 詰襟ポケット陰影トーン
+  gakuranCollarTrim: 0xf5f8fc,  // 立ち襟首元の細い白パイピング（カラー）
+  gakuranButtonGold: 0xd4af37,  // フロント中央縦一列の金色ボタン（5個）
+  blazer: 0x15253b,             // 旧標準服（スカート）：濃紺テーラードブレザー
+  blazerLapel: 0x101d30,        // 濃紺ブレザーの折り返し襟
+  blazerPocket: 0x111e32,       // 濃紺ブレザーのポケット陰影
+  vest: 0x111e33,               // インナー濃紺Vネックベスト
+  badgeSilver: 0xdce4ee,        // 左ラペルの小さな丸型シルバー校章バッジ
+  bottoms: 0x142238,            // 同色ダークネイビースラックス／膝丈プリーツスカート
+  socks: 0x141926,              // 黒〜濃紺のハイソックス
+  buttonDark: 0x1c2c44          // 濃紺ブレザー用ボタン
+};
+
+// 後方互換エイリアス
+export const UNIFORM_CONFIG = NEW_UNIFORM_CONFIG;
+
+// 学校用上履きスリッパ3色（赤・黄・青）
+export const SLIPPER_COLORS = {
+  red:    { hex: 0xb8333a, label: '赤' },
+  yellow: { hex: 0xd9a426, label: '黄' },
+  blue:   { hex: 0x2563a8, label: '青' }
+};
+
+// 四季システム（SunCalc日付 ＋ 衣替え連動）
+export const WALK_SEASONS = {
+  spring: { key: 'spring', label: '春', month: 4,  day: 10, dress: 'winter', meta: '4/10 ・ 冬服' },
+  summer: { key: 'summer', label: '夏', month: 7,  day: 20, dress: 'summer', meta: '7/20 ・ 夏服' },
+  autumn: { key: 'autumn', label: '秋', month: 11, day: 12, dress: 'winter', meta: '11/12 ・ 冬服' },
+  winter: { key: 'winter', label: '冬', month: 1,  day: 15, dress: 'winter', meta: '1/15 ・ 冬服' }
+};
+
 // VRMファイル候補パス（配置すると自動で読み込み、未配置時はトゥーンキャラへ静かにフォールバック）
 export const VRM_ASSET_PATHS = {
   slacks: './assets/student_slacks.vrm',
   skirt: './assets/student_skirt.vrm',
+  legacySlacks: './assets/student_legacy_slacks.vrm',
+  legacySkirt: './assets/student_legacy_skirt.vrm',
   fallback: './assets/student.vrm'
 };
 
 // ============================================================================
-// 2. オープンワールド風 近接スポットサインデータ配列（距離 8〜9m 以内でふわっと出現）
-//    ※ 実際の部屋割りや表現に合わせて name / sub / floor / x / y / z を自由に編集可能
+// 2. オープンワールド風 近接スポットサインデータ配列（絵文字なし・距離 8〜9m 以内でふわっと出現）
 // ============================================================================
 export const CORRIDOR_ROOM_SIGNS = [
-  // -------------------- 1F 校章の中庭コート・生徒昇降口・前庭常香庵・体育館への道 --------------------
-  { id: 'sign-g1-crest',    floor: 1, x: -10.8, y: 2.35, z: 0.04,   name: '校章の中庭コート',       sub: '1F 中庭エリア', cat: 'common' },
-  { id: 'sign-g1-ent-w',    floor: 1, x: 11.7,  y: 2.70, z: -0.25,  name: '生徒昇降口',             sub: '連絡棟 1F（中庭側）', cat: 'common' },
-  { id: 'sign-g1-ent-e',    floor: 1, x: 20.4,  y: 2.70, z: -0.25,  name: '生徒昇降口',             sub: '連絡棟 1F（東側正面）', cat: 'common' },
-  { id: 'sign-g1-piloti',   floor: 1, x: -35.4, y: 2.55, z: 0.0,    name: '西側ピロティ通路',       sub: '1F 屋外連絡路', cat: 'common' },
-  { id: 'sign-g1-jokoan',   floor: 1, x: 17.2,  y: 2.85, z: 34.6,   name: '常香庵（日本庭園）',     sub: '茶庭・数寄屋門', cat: 'garden' },
+  // -------------------- 京教ロード・校門・前庭・常香庵 --------------------
+  { id: 'sign-g1-kyokyo-s', floor: 1, x: -30.4, y: 2.85, z: 214.0,  name: '京教ロード',             sub: '並木道アプローチ（南口）', cat: 'garden' },
+  { id: 'sign-g1-kyokyo-m', floor: 1, x: -30.4, y: 2.85, z: 145.0,  name: '京教ロード',             sub: '正門へ続く並木道', cat: 'garden' },
+  { id: 'sign-g1-maingate', floor: 1, x: -30.4, y: 2.85, z: 78.0,   name: '正門',                   sub: '京都教育大学附属高等学校', cat: 'common' },
+  { id: 'sign-g1-rotary',   floor: 1, x: -29.0, y: 2.55, z: 40.5,   name: '正面ロータリー',         sub: '本館正面玄関前', cat: 'common' },
+  { id: 'sign-g1-jokoan',   floor: 1, x: 17.2,  y: 2.85, z: 34.6,   name: '常香庵',                 sub: '日本庭園・茶庭門', cat: 'garden' },
   { id: 'sign-g1-front',    floor: 1, x: 24.5,  y: 2.65, z: 26.2,   name: '本館・前庭プロムナード', sub: '南東アプローチ', cat: 'common' },
+  // -------------------- 1F 校章の中庭コート・生徒昇降口・体育館への道 --------------------
+  { id: 'sign-g1-crest',    floor: 1, x: -10.8, y: 2.35, z: 0.04,   name: '校章の中庭コート',       sub: '1F 中庭エリア', cat: 'common' },
+  { id: 'sign-g1-ent-w',    floor: 1, x: 11.7,  y: 2.70, z: -3.9,   name: '生徒昇降口ピロティ',     sub: '連絡棟 1F（中庭側）', cat: 'common' },
+  { id: 'sign-g1-ent-e',    floor: 1, x: 20.4,  y: 2.70, z: -3.9,   name: '生徒昇降口',             sub: '連絡棟 1F（東側正面）', cat: 'common' },
+  { id: 'sign-g1-piloti',   floor: 1, x: -35.4, y: 2.55, z: 0.0,    name: '西側ピロティ通路',       sub: '1F 屋外連絡路', cat: 'common' },
   { id: 'sign-g1-chem1f',   floor: 1, x: -1.5,  y: 2.60, z: -14.8,  name: '化学室',                 sub: '特別教室棟 1F', cat: 'science' },
   { id: 'sign-g1-volley',   floor: 1, x: 32.5,  y: 2.35, z: -53.5,  name: 'バレーコート',           sub: '屋外コート（3面）', cat: 'sports' },
   { id: 'sign-g1-dojo',     floor: 1, x: 38.2,  y: 2.70, z: -46.8,  name: '格技室・トレ室',         sub: '柔道・剣道／トレーニング', cat: 'sports' },
@@ -99,32 +140,42 @@ export const CORRIDOR_ROOM_SIGNS = [
 ];
 
 // ============================================================================
-// 3. 歩行可能ゾーン（NavMesh風矩形リスト：1F地上連続ルート 〜 2F・3F・4F空中廊下）
+// 3. 歩行可能ゾーン（1F地上は京教ロード〜常香庵〜昇降口ピロティ〜中庭〜体育館道までワープなしで完全連続！）
 //    ※ 外廊下・屋上の行き止まり手すりの約0.35m内側で安全にクランプ
 // ============================================================================
 const WALK_ZONES = {
   1: [
+    // 京教ロード（南口横断歩道〜正門まで全長徒歩アプローチ）
+    { id: 'g1-kyokyo',       xMin: -35.6, xMax: -25.2, zMin: 76.5,  zMax: 245.5, y: 0.08, openSky: true },
+    // 正門〜正面ロータリー南〜前庭東西アプローチ（常香庵前へ直結）
+    { id: 'g1-gate-drive',   xMin: -35.6, xMax: 35.15, zMin: 47.0,  zMax: 78.5,  y: 0.09, openSky: true },
+    // 正面ロータリー西側・北側（本館正面玄関前）・東側
+    { id: 'g1-rotary-w',     xMin: -43.0, xMax: -34.2, zMin: 29.2,  zMax: 54.0,  y: 0.09, openSky: true },
+    { id: 'g1-rotary-n',     xMin: -43.0, xMax: -13.0, zMin: 27.6,  zMax: 35.2,  y: 0.09, openSky: true },
+    { id: 'g1-rotary-e',     xMin: -17.0, xMax: -9.0,  zMin: 29.2,  zMax: 54.0,  y: 0.09, openSky: true },
+    // 本館前庭プロムナード ＆ 茶庭「常香庵」アプローチ（東西アプローチと渡り廊下下へ完全連結）
+    { id: 'g1-jokoan-lawn',  xMin: 10.50, xMax: 35.15, zMin: 26.40, zMax: 48.20, y: 0.16, openSky: true },
+    // 渡り廊下下の通り抜け（前庭・常香庵 ⇄ 連絡棟東側広場へ連続接続）
+    { id: 'g1-under-sky',    xMin: 27.95, xMax: 35.15, zMin: 13.20, zMax: 29.20, y: 0.08, openSky: true },
+    // 連絡棟東側広場（生徒昇降口正面）
+    { id: 'g1-east-plaza',   xMin: 20.45, xMax: 35.15, zMin: -14.8, zMax: 13.85, y: 0.08, openSky: true },
+    // 連絡棟（生徒昇降口）1F ピロティ吹き抜け通り抜け（東側広場 ⇄ 1F 校章の中庭コートへ徒歩直結！）
+    { id: 'g1-conn-piloti',  xMin: 10.80, xMax: 21.10, zMin: -5.85, zMax: -1.95, y: 0.16, ceilingY: 3.04 },
     // 1F 校章の中庭コート
-    { id: 'g1-court',       xMin: -33.2, xMax: 11.45, zMin: -14.35, zMax: 13.85, y: 0.16, openSky: true },
+    { id: 'g1-court',        xMin: -33.2, xMax: 11.45, zMin: -14.35, zMax: 13.85, y: 0.16, openSky: true },
     // 1F 西側ピロティ下通路
-    { id: 'g1-piloti',      xMin: -37.2, xMax: -33.0, zMin: -14.35, zMax: 13.85, y: 0.24, ceilingY: 3.15 },
+    { id: 'g1-piloti',       xMin: -37.2, xMax: -33.0, zMin: -14.35, zMax: 13.85, y: 0.24, ceilingY: 3.15 },
     // 1F 西側アプローチ（特別教室棟西脇）
-    { id: 'g1-west-link',   xMin: -41.0, xMax: -36.9, zMin: -35.2,  zMax: 13.85, y: 0.08, openSky: true },
+    { id: 'g1-west-link',    xMin: -41.0, xMax: -36.9, zMin: -35.2,  zMax: 13.85, y: 0.08, openSky: true },
     // 1F 特別教室棟北側プロムナード（バレーコート南側沿い）
-    { id: 'g1-north-walk',  xMin: -41.0, xMax: 36.65, zMin: -35.2,  zMax: -26.6, y: 0.08, openSky: true },
-    // 1F 連絡棟東側広場（生徒昇降口正面〜渡り廊下の下）
-    { id: 'g1-east-plaza',  xMin: 20.65, xMax: 35.15, zMin: -14.8,  zMax: 13.85, y: 0.08, openSky: true },
-    // 1F 渡り廊下下の通り抜け（東側広場 ⇄ 本館南東前庭・常香庵へ連続接続）
-    { id: 'g1-under-sky',   xMin: 27.95, xMax: 35.15, zMin: 13.20,  zMax: 29.20, y: 0.08, openSky: true },
-    // 1F 本館前庭プロムナード ＆ 茶庭「常香庵」アプローチ
-    { id: 'g1-jokoan-lawn', xMin: 10.50, xMax: 35.15, zMin: 26.40,  zMax: 41.20, y: 0.16, openSky: true },
+    { id: 'g1-north-walk',   xMin: -41.0, xMax: 36.65, zMin: -35.2,  zMax: -26.6, y: 0.08, openSky: true },
     // 1F 特別教室棟東脇の接続通路（東側広場 ⇄ 体育館への屋根付き通路）
-    { id: 'g1-east-link',   xMin: 34.75, xMax: 36.65, zMin: -27.2,  zMax: -14.4, y: 0.08, openSky: true },
+    { id: 'g1-east-link',    xMin: 34.75, xMax: 36.65, zMin: -27.2,  zMax: -14.4, y: 0.08, openSky: true },
     // 1F 体育館への屋根付き屋外通路（バレーコートと格技室・トレ室の間）
-    { id: 'g1-gym-walk',    xMin: 35.10, xMax: 36.50, zMin: -73.8,  zMax: -26.2, y: 0.08, ceilingY: 3.04 },
+    { id: 'g1-gym-walk',     xMin: 35.10, xMax: 36.50, zMin: -73.8,  zMax: -26.2, y: 0.08, ceilingY: 3.04 },
     // 1F 体育館入口前アプローチ（南側正面〜東側テニスコート脇）
-    { id: 'g1-gym-front',   xMin: 11.5,  xMax: 36.65, zMin: -73.4,  zMax: -71.3, y: 0.08, openSky: true },
-    { id: 'g1-gym-east',    xMin: 30.7,  xMax: 36.65, zMin: -87.5,  zMax: -71.3, y: 0.08, openSky: true }
+    { id: 'g1-gym-front',    xMin: 11.5,  xMax: 36.65, zMin: -73.4,  zMax: -71.3, y: 0.08, openSky: true },
+    { id: 'g1-gym-east',     xMin: 30.7,  xMax: 36.65, zMin: -87.5,  zMax: -71.3, y: 0.08, openSky: true }
   ],
   2: [
     // 本館 2F 北側外廊下（西端手すり -46.35 の0.37m内側〜中央）
@@ -155,46 +206,114 @@ const WALK_ZONES = {
 };
 
 // ============================================================================
-// 4. 階・棟移動ポイント（足元に優しい光のリングが浮かび、近づくと移動案内を表示）
+// 4. 双方向フロア移動ポータル（PORTAL_LINKS ペア定義：片道ワープゼロ・必ず元の階へ戻れる設計）
 // ============================================================================
-const WALK_PORTALS = [
-  // 1F 生徒昇降口 通り抜け（中庭 ⇄ 東側広場・体育館・常香庵方面）
-  { id: 'p-g1-thru-e', floor: 1, x: 11.0,  z: -0.25, y: 0.16, label: '🚪 昇降口から東側・体育館方面へ', to: { floor: 1, x: 21.2, z: -0.25, yaw: -Math.PI * 0.5 } },
-  { id: 'p-g1-thru-w', floor: 1, x: 21.1,  z: -0.25, y: 0.08, label: '🚪 昇降口から1F中庭へ',           to: { floor: 1, x: 10.6, z: -0.25, yaw: Math.PI * 0.5 } },
-  // 1F ⇄ 上階（階段付近）
-  { id: 'p-g1-to-m2',  floor: 1, x: 8.6,   z: 13.1,  y: 0.16, label: '🔼 本館 2F 外廊下へ',             to: { floor: 2, x: 8.6,  z: 13.55, yaw: Math.PI * 0.48 } },
-  { id: 'p-g1-to-m3',  floor: 1, x: 24.4,  z: 12.6,  y: 0.08, label: '🔼 本館 3F・渡り廊下へ',          to: { floor: 3, x: 24.4, z: 13.55, yaw: Math.PI * 0.46 } },
-  { id: 'p-g1-to-s2',  floor: 1, x: -20.0, z: -13.6, y: 0.16, label: '🔼 特別教室棟 2Fへ',              to: { floor: 2, x: -19.2, z: -14.05, yaw: -Math.PI * 0.5 } },
-
-  // 本館 2F 東・中央・西
-  { id: 'p-m2e-up',   floor: 2, x: 22.8,  z: 13.55, y: 4.04, label: '🔼 本館 3Fへ',                    to: { floor: 3, x: 22.8, z: 13.55, yaw: Math.PI * 0.48 } },
-  { id: 'p-m2e-west', floor: 2, x: 21.0,  z: 13.55, y: 4.04, label: '⬅️ 本館中央へ',                   to: { floor: 2, x: 10.4, z: 13.55, yaw: Math.PI * 0.5 } },
-  { id: 'p-m2c-east', floor: 2, x: 10.9,  z: 13.55, y: 4.04, label: '➡️ 渡り廊下側へ',                 to: { floor: 2, x: 21.5, z: 13.55, yaw: -Math.PI * 0.5 } },
-  { id: 'p-m2c-dn',   floor: 2, x: 8.4,   z: 13.55, y: 4.04, label: '🔽 1F 中庭へ',                    to: { floor: 1, x: 8.4,  z: 11.8,  yaw: 0.2 } },
-  { id: 'p-s2c-main', floor: 2, x: 10.8,  z: -14.05, y: 4.04, label: '➡️ 本館 2Fへ',                   to: { floor: 2, x: 9.4,  z: 13.55, yaw: Math.PI * 0.5 } },
-  { id: 'p-s2e-west', floor: 2, x: 21.1,  z: -14.05, y: 4.04, label: '⬅️ 特別教室棟中央へ',             to: { floor: 2, x: 10.2, z: -14.05, yaw: Math.PI * 0.5 } },
-
-  // 本館 3F 東階段付近（2F / 4F）
-  { id: 'p-m3e-up',   floor: 3, x: 21.8,  z: 13.55, y: 7.64, label: '🔼 本館 4Fへ',                    to: { floor: 4, x: 22.0, z: 13.55, yaw: Math.PI * 0.46 } },
-  { id: 'p-m3e-dn',   floor: 3, x: 24.4,  z: 13.55, y: 7.64, label: '🔽 本館 2Fへ',                    to: { floor: 2, x: 23.2, z: 13.55, yaw: -Math.PI * 0.5 } },
-  // 本館 4F 東・西階段付近
-  { id: 'p-m4e-dn',   floor: 4, x: 22.0,  z: 13.55, y: 11.24, label: '🔽 本館 3Fへ',                   to: { floor: 3, x: 22.4, z: 13.55, yaw: Math.PI * 0.46 } },
-  { id: 'p-m4w-dn',   floor: 4, x: -27.0, z: 13.55, y: 11.24, label: '🔽 本館 3Fへ',                   to: { floor: 3, x: -27.0, z: 13.55, yaw: -Math.PI * 0.5 } },
-
-  // 本館 西階段付近
-  { id: 'p-m2w-up',   floor: 2, x: -26.5, z: 13.55, y: 4.04, label: '🔼 本館 3Fへ',                    to: { floor: 3, x: -26.5, z: 13.55, yaw: -Math.PI * 0.5 } },
-  { id: 'p-m2w-dn',   floor: 2, x: -29.0, z: 13.55, y: 4.04, label: '🔽 1F 中庭へ',                    to: { floor: 1, x: -28.0, z: 11.8, yaw: -0.3 } },
-  { id: 'p-m3w-up',   floor: 3, x: -28.2, z: 13.55, y: 7.64, label: '🔼 本館 4Fへ',                    to: { floor: 4, x: -27.0, z: 13.55, yaw: -Math.PI * 0.5 } },
-  { id: 'p-m3w-dn',   floor: 3, x: -25.4, z: 13.55, y: 7.64, label: '🔽 本館 2Fへ',                    to: { floor: 2, x: -26.5, z: 13.55, yaw: -Math.PI * 0.5 } },
-
-  // 特別教室棟 西階段付近（1F ↔ 2F ↔ 3F）
-  { id: 'p-s2w-up',   floor: 2, x: -19.2, z: -14.05, y: 4.04, label: '🔼 特別教室棟 3Fへ',             to: { floor: 3, x: -19.2, z: -14.05, yaw: -Math.PI * 0.5 } },
-  { id: 'p-s2w-dn',   floor: 2, x: -21.8, z: -14.05, y: 4.04, label: '🔽 1F 中庭へ',                   to: { floor: 1, x: -20.5, z: -12.0, yaw: Math.PI } },
-  { id: 'p-s3w-dn',   floor: 3, x: -19.2, z: -14.05, y: 7.64, label: '🔽 特別教室棟 2Fへ',             to: { floor: 2, x: -19.2, z: -14.05, yaw: -Math.PI * 0.5 } }
+export const PORTAL_LINKS = [
+  // 本館 中央・連絡棟側階段（1F 生徒昇降口・中庭 ⇄ 本館 2F 外廊下）
+  {
+    id: 'link-g1-m2c',
+    a: { floor: 1, x: 9.2,   z: 12.6,  y: 0.16, exitYaw: 0.08,           labelToB: '本館 2F 外廊下へ' },
+    b: { floor: 2, x: 9.0,   z: 13.55, y: 4.04, exitYaw: Math.PI * 0.5,  labelToA: '1F 生徒昇降口・中庭へ' }
+  },
+  // 本館 東側階段（1F 東側広場 ⇄ 本館 2F 渡り廊下側）
+  {
+    id: 'link-g1-m2e',
+    a: { floor: 1, x: 24.4,  z: 12.6,  y: 0.08, exitYaw: 0.0,            labelToB: '本館 2F（渡り廊下側）へ' },
+    b: { floor: 2, x: 24.4,  z: 13.55, y: 4.04, exitYaw: -Math.PI * 0.5, labelToA: '1F 昇降口広場へ' }
+  },
+  // 本館 2F 連絡棟横の東西通り抜け（中央外廊下 ⇄ 東・メディアC渡り廊下側）
+  {
+    id: 'link-m2-thru',
+    a: { floor: 2, x: 11.0,  z: 13.55, y: 4.04, exitYaw: Math.PI * 0.5,  labelToB: '本館 2F 渡り廊下側へ' },
+    b: { floor: 2, x: 21.0,  z: 13.55, y: 4.04, exitYaw: -Math.PI * 0.5, labelToA: '本館 2F 中央側へ' }
+  },
+  // 本館 東階段（2F ⇄ 3F ⇄ 4F）
+  {
+    id: 'link-m2e-m3e',
+    a: { floor: 2, x: 22.6,  z: 13.55, y: 4.04, exitYaw: -Math.PI * 0.5, labelToB: '本館 3F 外廊下へ' },
+    b: { floor: 3, x: 24.4,  z: 13.55, y: 7.64, exitYaw: Math.PI * 0.5,  labelToA: '本館 2F 外廊下へ' }
+  },
+  {
+    id: 'link-m3e-m4e',
+    a: { floor: 3, x: 21.6,  z: 13.55, y: 7.64, exitYaw: Math.PI * 0.5,  labelToB: '本館 4F 外廊下へ' },
+    b: { floor: 4, x: 21.6,  z: 13.55, y: 11.24, exitYaw: Math.PI * 0.5, labelToA: '本館 3F 外廊下へ' }
+  },
+  // 本館 西階段（1F 中庭西側 ⇄ 本館 2F ⇄ 本館 3F ⇄ 本館 4F）
+  {
+    id: 'link-g1-m2w',
+    a: { floor: 1, x: -28.0, z: 12.6,  y: 0.16, exitYaw: -0.15,          labelToB: '本館 2F 外廊下（西）へ' },
+    b: { floor: 2, x: -29.0, z: 13.55, y: 4.04, exitYaw: -Math.PI * 0.5, labelToA: '1F 中庭（西側）へ' }
+  },
+  {
+    id: 'link-m2w-m3w',
+    a: { floor: 2, x: -26.2, z: 13.55, y: 4.04, exitYaw: -Math.PI * 0.5, labelToB: '本館 3F 外廊下（西）へ' },
+    b: { floor: 3, x: -25.4, z: 13.55, y: 7.64, exitYaw: -Math.PI * 0.5, labelToA: '本館 2F 外廊下（西）へ' }
+  },
+  {
+    id: 'link-m3w-m4w',
+    a: { floor: 3, x: -28.2, z: 13.55, y: 7.64, exitYaw: -Math.PI * 0.5, labelToB: '本館 4F 外廊下（西）へ' },
+    b: { floor: 4, x: -27.2, z: 13.55, y: 11.24, exitYaw: -Math.PI * 0.5, labelToA: '本館 3F 外廊下（西）へ' }
+  },
+  // 特別教室棟 西階段（1F 中庭北側 ⇄ 2F ⇄ 3F）
+  {
+    id: 'link-g1-s2w',
+    a: { floor: 1, x: -21.2, z: -13.2, y: 0.16, exitYaw: Math.PI,        labelToB: '特別教室棟 2F 外廊下へ' },
+    b: { floor: 2, x: -21.8, z: -14.05, y: 4.04, exitYaw: -Math.PI * 0.5, labelToA: '1F 中庭へ' }
+  },
+  {
+    id: 'link-s2w-s3w',
+    a: { floor: 2, x: -19.0, z: -14.05, y: 4.04, exitYaw: -Math.PI * 0.5, labelToB: '特別教室棟 3F 外廊下へ' },
+    b: { floor: 3, x: -19.0, z: -14.05, y: 7.64, exitYaw: -Math.PI * 0.5, labelToA: '特別教室棟 2F 外廊下へ' }
+  },
+  // 特別教室棟 東階段（1F 昇降口・体育館側 ⇄ 特別教室棟 2F 東 ⇄ 3F 東）
+  {
+    id: 'link-g1-s2e',
+    a: { floor: 1, x: 23.2,  z: -13.4, y: 0.08, exitYaw: Math.PI,        labelToB: '特別教室棟 2F（東）へ' },
+    b: { floor: 2, x: 23.2,  z: -14.05, y: 4.04, exitYaw: -Math.PI * 0.5, labelToA: '1F 昇降口広場・体育館方面へ' }
+  },
+  {
+    id: 'link-s2e-s3e',
+    a: { floor: 2, x: 26.2,  z: -14.05, y: 4.04, exitYaw: -Math.PI * 0.5, labelToB: '特別教室棟 3F（音楽室側）へ' },
+    b: { floor: 3, x: 26.2,  z: -14.05, y: 7.64, exitYaw: -Math.PI * 0.5, labelToA: '特別教室棟 2F（書道室側）へ' }
+  },
+  // 特別教室棟 2F 連絡棟横の東西通り抜け（中央 ⇄ 東）
+  {
+    id: 'link-s2-thru',
+    a: { floor: 2, x: 10.8,  z: -14.05, y: 4.04, exitYaw: Math.PI * 0.5,  labelToB: '特別教室棟 2F 東側へ' },
+    b: { floor: 2, x: 21.0,  z: -14.05, y: 4.04, exitYaw: -Math.PI * 0.5, labelToA: '特別教室棟 2F 中央へ' }
+  }
 ];
 
-// エリアジャンプ先プリセット（👔ミニ設定ポップオーバーからワンタップ移動）
+// Expand PORTAL_LINKS into paired bidirectional WALK_PORTALS (guaranteed 100% two-way)
+const WALK_PORTALS = [];
+PORTAL_LINKS.forEach((link) => {
+  const dirAB = link.b.floor > link.a.floor ? 'up' : (link.b.floor < link.a.floor ? 'down' : 'flat');
+  const dirBA = link.a.floor > link.b.floor ? 'up' : (link.a.floor < link.b.floor ? 'down' : 'flat');
+  WALK_PORTALS.push({
+    id: `${link.id}-ab`,
+    floor: link.a.floor,
+    x: link.a.x,
+    z: link.a.z,
+    y: link.a.y,
+    dir: dirAB,
+    label: link.a.labelToB,
+    to: { floor: link.b.floor, x: link.b.x, z: link.b.z, yaw: link.b.exitYaw }
+  });
+  WALK_PORTALS.push({
+    id: `${link.id}-ba`,
+    floor: link.b.floor,
+    x: link.b.x,
+    z: link.b.z,
+    y: link.b.y,
+    dir: dirBA,
+    label: link.b.labelToA,
+    to: { floor: link.a.floor, x: link.a.x, z: link.a.z, yaw: link.a.exitYaw }
+  });
+});
+
+// ファストトラベル先プリセット（初期スタート地点 = 京教ロード南口からの登校スタート！）
 const LOCATION_SPAWNS = {
+  kyokyo:    { floor: 1, x: -30.4, z: 222.0,  yaw: 0.0,            pitch: 0.03  }, // 京教ロード南口（並木道の先に正門・校舎を望む登校スタート）
   courtyard: { floor: 1, x: -10.8, z: 4.8,    yaw: 0.08,           pitch: 0.06  }, // 1F 校章の中庭コート
   jokoan:    { floor: 1, x: 18.4,  z: 38.6,   yaw: 0.24,           pitch: 0.04  }, // 1F 前庭・常香庵（茶庭門前）
   gymway:    { floor: 1, x: 35.8,  z: -41.5,  yaw: 0.04,           pitch: -0.02 }, // 1F 体育館への道
@@ -203,6 +322,12 @@ const LOCATION_SPAWNS = {
   f4:        { floor: 4, x: 20.5,  z: 13.55,  yaw: Math.PI * 0.44, pitch: -0.08 }, // 本館 4F 最上階パノラマ
   skybridge: { floor: 3, x: 31.2,  z: 13.55,  yaw: Math.PI * 0.48, pitch: -0.04 }, // 3F 露天渡り廊下中央
   special:   { floor: 3, x: -4.5,  z: -14.05, yaw: Math.PI * 0.54, pitch: -0.05 }  // 特別教室棟 3F（物理・地学・天文台）
+};
+
+const PORTAL_ARROW_SVGS = {
+  up: '<svg viewBox="0 0 24 24"><polyline points="17 11 12 6 7 11"></polyline><line x1="12" y1="6" x2="12" y2="18"></line></svg>',
+  down: '<svg viewBox="0 0 24 24"><polyline points="7 13 12 18 17 13"></polyline><line x1="12" y1="18" x2="12" y2="6"></line></svg>',
+  flat: '<svg viewBox="0 0 24 24"><polyline points="13 7 18 12 13 17"></polyline><line x1="6" y1="12" x2="18" y2="12"></line></svg>'
 };
 
 const CAT_ACCENTS = {
@@ -450,7 +575,8 @@ function createAnimeToonStudentAvatar() {
   const bodyRig = new THREE.Group();
   root.add(bodyRig);
 
-  const U = UNIFORM_CONFIG;
+  const U = NEW_UNIFORM_CONFIG;
+  const L = LEGACY_UNIFORM_CONFIG;
   const gradMap = createToonGradientMap();
   const outlineMat = createOutlineMaterial(U.outline, 0.0068);
   const outlineFineMat = createOutlineMaterial(U.outline, 0.0046);
@@ -464,9 +590,14 @@ function createAnimeToonStudentAvatar() {
   const matTieStripe = createAnimeToonMat(U.tieStripe, gradMap, { rimStrength: 0.10 });
   const matTieNavy = createAnimeToonMat(U.tieNavy, gradMap, { rimStrength: 0.12 });
   const matButton = createAnimeToonMat(U.buttonMetal, gradMap, { rimStrength: 0.28 });
+  const matGoldBtn = createAnimeToonMat(L.gakuranButtonGold, gradMap, { rimStrength: 0.36, rimColor: 0xfff3c4 });
+  const matSilverBadge = createAnimeToonMat(L.badgeSilver, gradMap, { rimStrength: 0.35, rimColor: 0xffffff });
+  const matVest = createAnimeToonMat(L.vest, gradMap, { rimStrength: 0.16, rimColor: 0x9ec0ff });
   const matEmblem = new THREE.MeshBasicMaterial({ map: createEmblemTexture(), transparent: true });
   const matSocks = createAnimeToonMat(U.socks, gradMap, { rimStrength: 0.14 });
   const matShoes = createAnimeToonMat(U.shoes, gradMap, { rimStrength: 0.16 });
+  const matSlipper = createAnimeToonMat(SLIPPER_COLORS.red.hex, gradMap, { rimStrength: 0.20, rimColor: 0xffffff });
+  const matSlipperSole = createAnimeToonMat(0xd6d9df, gradMap, { rimStrength: 0.08 });
   const matSkin = createAnimeToonMat(U.skin, gradMap, { rimStrength: 0.16, rimColor: 0xfff3e6 });
   const matHair = createAnimeToonMat(U.hair, gradMap, { rimStrength: 0.26, rimColor: 0xa8c6ff });
 
@@ -493,7 +624,7 @@ function createAnimeToonStudentAvatar() {
   bodyRig.add(upperGroup);
 
   // =========================================================================
-  // [WINTER] Tailored Middle-Gray A-Line Blazer (Curved Loft + Anime Outline)
+  // [WINTER BLAZER] Tailored A-Line Blazer (Shared by 2027 New Uniform & Legacy Skirt Blazer)
   // =========================================================================
   const winterTorso = new THREE.Group();
   upperGroup.add(winterTorso);
@@ -529,6 +660,19 @@ function createAnimeToonStudentAvatar() {
   const vZoneMesh = makeMesh(new THREE.ExtrudeGeometry(vZoneShape, { depth: 0.014, bevelEnabled: false }), matShirt, 0, 0, 0.095, winterTorso);
   vZoneMesh.rotation.x = -0.052;
 
+  // [LEGACY SKIRT] Dark Navy V-Neck Vest Insert layered cleanly inside Blazer V-Zone (leaving white shirt collar open at top!)
+  const vestVShape = new THREE.Shape();
+  vestVShape.moveTo(0, 0.225);
+  vestVShape.lineTo(0.064, 0.452);
+  vestVShape.lineTo(0.042, 0.456);
+  vestVShape.lineTo(0, 0.362);
+  vestVShape.lineTo(-0.042, 0.456);
+  vestVShape.lineTo(-0.064, 0.452);
+  vestVShape.closePath();
+  const legacyVestMesh = makeMesh(new THREE.ExtrudeGeometry(vestVShape, { depth: 0.014, bevelEnabled: false }), matVest, 0, 0, 0.098, winterTorso);
+  legacyVestMesh.rotation.x = -0.052;
+  legacyVestMesh.visible = false;
+
   // Sculpted 3D Notched Lapels
   function createNotchedLapel(side) {
     const sh = new THREE.Shape();
@@ -554,12 +698,19 @@ function createAnimeToonStudentAvatar() {
   makeMesh(btnGeo, matButton, 0.010, 0.220, 0.098, winterTorso);
   makeMesh(btnGeo, matButton, 0.010, 0.120, 0.092, winterTorso);
 
-  // Left-Chest Shield Emblem
+  // [NEW UNIFORM] Left-Chest Shield Emblem
   const emblemPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.048, 0.054), matEmblem);
   emblemPlane.position.set(0.086, 0.326, 0.103);
   emblemPlane.rotation.y = 0.22;
   emblemPlane.rotation.x = -0.06;
   winterTorso.add(emblemPlane);
+
+  // [LEGACY SKIRT] Small Round Silver School Badge on Left Lapel (matches official photo)
+  const badgeGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.006, 14);
+  badgeGeo.rotateX(Math.PI / 2);
+  const legacyBadgeMesh = makeMesh(badgeGeo, matSilverBadge, 0.066, 0.378, 0.112, winterTorso);
+  legacyBadgeMesh.rotation.y = 0.16;
+  legacyBadgeMesh.visible = false;
 
   // Slim Tailored Flap Pockets
   const pocketShape = new THREE.Shape();
@@ -575,7 +726,59 @@ function createAnimeToonStudentAvatar() {
   pockR.rotation.y = -0.26;
 
   // =========================================================================
-  // [SUMMER] Crisp Tailored White Short-Sleeve Dress Shirt
+  // [LEGACY GAKURAN] Deep Dark-Navy Stand-Collar Gakuran (詰襟・白パイピング・金ボタン5個)
+  // =========================================================================
+  const gakuranTorso = new THREE.Group();
+  gakuranTorso.visible = false;
+  upperGroup.add(gakuranTorso);
+
+  const gakuranBodyGeo = createEllipticalLoft([
+    { y: -0.140, rx: 0.164, rz: 0.098, squircle: 0.16 }, // Crisp straight tailored gakuran hem
+    { y: -0.045, rx: 0.155, rz: 0.094, squircle: 0.16 },
+    { y:  0.055, rx: 0.144, rz: 0.089, squircle: 0.15 },
+    { y:  0.155, rx: 0.138, rz: 0.086, squircle: 0.14 },
+    { y:  0.265, rx: 0.154, rz: 0.095, squircle: 0.16 },
+    { y:  0.365, rx: 0.172, rz: 0.100, squircle: 0.17 },
+    { y:  0.430, rx: 0.178, rz: 0.093, squircle: 0.15 }, // Structured shoulders
+    { y:  0.472, rx: 0.140, rz: 0.080, squircle: 0.08 },
+    { y:  0.498, rx: 0.072, rz: 0.064, squircle: 0.02 },
+    { y:  0.512, rx: 0.062, rz: 0.058, squircle: 0.0 }
+  ], 28);
+  makeMesh(gakuranBodyGeo, matJacket, 0, 0, 0, gakuranTorso, 'normal');
+
+  // Stand-up Gakuran Collar (詰襟立ち襟) + Crisp White Inner Collar Piping (白カラー)
+  const standCollarGeo = createEllipticalLoft([
+    { y: 0.496, rx: 0.064, rz: 0.060, zOff: 0.002 },
+    { y: 0.542, rx: 0.058, rz: 0.056, zOff: 0.002 }
+  ], 22, { capBottom: false, capTop: true });
+  makeMesh(standCollarGeo, matJacket, 0, 0, 0, gakuranTorso, 'fine');
+
+  const whiteCollarTrimGeo = createEllipticalLoft([
+    { y: 0.538, rx: 0.056, rz: 0.054, zOff: 0.002 },
+    { y: 0.550, rx: 0.055, rz: 0.053, zOff: 0.002 }
+  ], 22, { capBottom: false, capTop: true });
+  makeMesh(whiteCollarTrimGeo, matShirt, 0, 0, 0, gakuranTorso);
+
+  // 5 Crisp Gold Metallic Buttons vertically aligned down center front (official photo faithful)
+  const goldBtnGeo = new THREE.CylinderGeometry(0.0115, 0.0115, 0.009, 14);
+  goldBtnGeo.rotateX(Math.PI / 2);
+  [
+    [0.448, 0.094],
+    [0.362, 0.100],
+    [0.274, 0.097],
+    [0.184, 0.090],
+    [0.094, 0.091]
+  ].forEach(([by, bz]) => {
+    makeMesh(goldBtnGeo, matGoldBtn, 0, by, bz, gakuranTorso);
+  });
+
+  // Subtle chest pocket welt on gakuran left chest
+  const gPocket = makeMesh(pocketGeo, matPocket, 0.082, 0.342, 0.100, gakuranTorso);
+  gPocket.scale.set(0.85, 0.65, 0.8);
+  gPocket.rotation.y = 0.24;
+
+  // =========================================================================
+  // [SUMMER] Crisp Tailored White Short-Sleeve Dress Shirt (+ Optional Legacy Dark-Navy Vest)
   // =========================================================================
   const summerTorso = new THREE.Group();
   summerTorso.visible = false;
@@ -592,18 +795,29 @@ function createAnimeToonStudentAvatar() {
   ], 26);
   makeMesh(shirtGeo, matShirt, 0, 0, 0, summerTorso, 'normal');
 
+  // Optional Summer Dark-Navy V-Neck Vest (for Legacy Skirt Summer style)
+  const summerVestGeo = createEllipticalLoft([
+    { y:  0.022, rx: 0.134, rz: 0.087, squircle: 0.12 },
+    { y:  0.135, rx: 0.130, rz: 0.084, squircle: 0.12 },
+    { y:  0.255, rx: 0.146, rz: 0.094, squircle: 0.14 },
+    { y:  0.355, rx: 0.156, rz: 0.096, squircle: 0.14 },
+    { y:  0.422, rx: 0.148, rz: 0.086, squircle: 0.10 }
+  ], 26);
+  const summerVestMesh = makeMesh(summerVestGeo, matVest, 0, 0, 0, summerTorso, 'fine');
+  summerVestMesh.visible = false;
+
   const beltGeo = createEllipticalLoft([
     { y: -0.015, rx: 0.138, rz: 0.087, squircle: 0.13 },
     { y:  0.030, rx: 0.134, rz: 0.085, squircle: 0.13 }
   ], 24);
   makeMesh(beltGeo, matBottom, 0, 0, 0, summerTorso);
 
-  // Crisp White Shirt Collar (shared)
+  // Crisp White Shirt Collar (shared; hidden when wearing stand-collar Gakuran)
   const collarRingGeo = createEllipticalLoft([
     { y: 0.492, rx: 0.062, rz: 0.058 },
     { y: 0.528, rx: 0.055, rz: 0.052 }
   ], 18, { capBottom: false, capTop: true });
-  makeMesh(collarRingGeo, matShirt, 0, 0, 0.002, upperGroup, 'fine');
+  const shirtCollarMesh = makeMesh(collarRingGeo, matShirt, 0, 0, 0.002, upperGroup, 'fine');
 
   // =========================================================================
   // Smart Neckwear: Champagne+Navy Tie (Slacks) OR Layered Ribbon (Skirt)
@@ -879,28 +1093,98 @@ function createAnimeToonStudentAvatar() {
     const shoeGroup = new THREE.Group();
     shoeGroup.position.set(0, -HIP_Y, 0);
     pivot.add(shoeGroup);
-    const shoeGeo = createEllipticalLoft([
+
+    // Outdoor Loafer (外履き：1F 京教ロード・常香庵・中庭・体育館道)
+    const loaferGeo = createEllipticalLoft([
       { y: 0.000, rx: 0.041, rz: 0.096, zOff: 0.028, squircle: 0.14 },
       { y: 0.024, rx: 0.043, rz: 0.098, zOff: 0.028, squircle: 0.12 },
       { y: 0.055, rx: 0.038, rz: 0.070, zOff: 0.014, squircle: 0.06 },
       { y: 0.070, rx: 0.034, rz: 0.045, zOff: 0.002, squircle: 0.02 }
     ], 16);
-    makeMesh(shoeGeo, matShoes, 0, 0, 0, shoeGroup, 'fine');
+    const loaferMesh = makeMesh(loaferGeo, matShoes, 0, 0, 0, shoeGroup, 'fine');
 
-    return { pivot, slacksLeg, skirtLeg };
+    // Indoor Japanese School Slipper (上履きスリッパ：赤・黄・青 / 丸いつま先＋甲カバー＋ソックスの踵見え)
+    const slipperGroup = new THREE.Group();
+    slipperGroup.visible = false;
+    shoeGroup.add(slipperGroup);
+
+    const slipperSoleGeo = createEllipticalLoft([
+      { y: 0.000, rx: 0.044, rz: 0.104, zOff: 0.028, squircle: 0.16 },
+      { y: 0.016, rx: 0.045, rz: 0.105, zOff: 0.028, squircle: 0.16 }
+    ], 16);
+    makeMesh(slipperSoleGeo, matSlipperSole, 0, 0, 0, slipperGroup, 'fine');
+
+    // Rounded closed-toe & vamp upper (tinted red / yellow / blue)
+    const slipperUpperGeo = createEllipticalLoft([
+      { y: 0.015, rx: 0.043, rz: 0.074, zOff: 0.058, squircle: 0.14 },
+      { y: 0.038, rx: 0.042, rz: 0.068, zOff: 0.054, squircle: 0.12 },
+      { y: 0.054, rx: 0.034, rz: 0.048, zOff: 0.042, squircle: 0.08 }
+    ], 16);
+    makeMesh(slipperUpperGeo, matSlipper, 0, 0, 0, slipperGroup, 'fine');
+
+    // Exposed sock heel resting cleanly on the rear of the slipper footbed
+    const sockHeelGeo = createEllipticalLoft([
+      { y: 0.016, rx: 0.034, rz: 0.040, zOff: -0.014 },
+      { y: 0.048, rx: 0.033, rz: 0.038, zOff: -0.010 },
+      { y: 0.074, rx: 0.032, rz: 0.035, zOff: -0.004 }
+    ], 14);
+    makeMesh(sockHeelGeo, matSocks, 0, 0, 0, slipperGroup);
+
+    return { pivot, slacksLeg, skirtLeg, loaferMesh, slipperGroup };
   }
   const leftLeg = buildLeg(1);
   const rightLeg = buildLeg(-1);
 
-  const styleState = { bottoms: 'slacks', season: 'winter' };
-  function applyStyle({ bottoms, season } = {}) {
+  const styleState = {
+    era: 'new',            // 'new' (2027 新制服) | 'legacy' (旧標準服)
+    bottoms: 'slacks',     // 'slacks' | 'skirt'
+    season: 'winter',      // 'winter' | 'summer' (auto-synced from calendar season)
+    slipperColor: 'red',   // 'red' | 'yellow' | 'blue'
+    footwear: 'loafer'     // 'loafer' (1F outdoor) | 'slipper' (2F+ indoor)
+  };
+  function applyStyle({ era, bottoms, season, slipperColor, footwear } = {}) {
+    if (era) styleState.era = era;
     if (bottoms) styleState.bottoms = bottoms;
     if (season) styleState.season = season;
+    if (slipperColor && SLIPPER_COLORS[slipperColor]) styleState.slipperColor = slipperColor;
+    if (footwear) styleState.footwear = footwear;
+
+    const isLegacy = styleState.era === 'legacy';
     const isSkirt = styleState.bottoms === 'skirt';
     const isWinter = styleState.season === 'winter';
+    const isGakuran = isLegacy && !isSkirt && isWinter;
+    const isLegacyBlazer = isLegacy && isSkirt && isWinter;
+    const isSlipper = styleState.footwear === 'slipper';
 
-    winterTorso.visible = isWinter;
+    // 1) Dynamic palette swap between 2027 New Uniform & Legacy Standard Uniform
+    if (isLegacy) {
+      matJacket.color.setHex(isSkirt ? L.blazer : L.gakuran);
+      matLapel.color.setHex(L.blazerLapel);
+      matPocket.color.setHex(isSkirt ? L.blazerPocket : L.gakuranPocket);
+      matButton.color.setHex(L.buttonDark);
+      matBottom.color.setHex(L.bottoms);
+      matSocks.color.setHex(L.socks);
+    } else {
+      matJacket.color.setHex(U.jacket);
+      matLapel.color.setHex(U.jacketLapel);
+      matPocket.color.setHex(U.jacketPocket);
+      matButton.color.setHex(U.buttonMetal);
+      matBottom.color.setHex(U.bottoms);
+      matSocks.color.setHex(U.socks);
+    }
+
+    // 2) Torso & Collar & Vest & Emblem/Badge visibility
+    winterTorso.visible = isWinter && !isGakuran;
+    gakuranTorso.visible = isGakuran;
     summerTorso.visible = !isWinter;
+    shirtCollarMesh.visible = !isGakuran;
+
+    emblemPlane.visible = !isLegacy;
+    legacyVestMesh.visible = isLegacyBlazer;
+    legacyBadgeMesh.visible = isLegacyBlazer;
+    summerVestMesh.visible = !isWinter && isLegacy && isSkirt;
+
+    // 3) Sleeves (winter jacket/gakuran sleeves vs summer short-sleeve white shirt)
     leftArm.winterUpper.visible = isWinter;
     leftArm.winterLower.visible = isWinter;
     leftArm.summerUpper.visible = !isWinter;
@@ -910,19 +1194,27 @@ function createAnimeToonStudentAvatar() {
     rightArm.summerUpper.visible = !isWinter;
     rightArm.summerLower.visible = !isWinter;
 
-    tieGroup.visible = !isSkirt;
-    ribbonGroup.visible = isSkirt;
+    // 4) Neckwear: 2027 New Uniform wears tie/ribbon; Legacy Uniform wears NO tie/ribbon (matches official photo!)
+    tieGroup.visible = !isLegacy && !isSkirt;
+    ribbonGroup.visible = !isLegacy && isSkirt;
     tieGroup.position.z = isWinter ? 0.101 : 0.085;
     ribbonGroup.position.z = isWinter ? 0.106 : 0.090;
 
+    // 5) Bottoms & Hair silhouette
     skirtGroup.visible = isSkirt;
     leftLeg.slacksLeg.visible = !isSkirt;
     rightLeg.slacksLeg.visible = !isSkirt;
     leftLeg.skirtLeg.visible = isSkirt;
     rightLeg.skirtLeg.visible = isSkirt;
-
     hairShort.visible = !isSkirt;
     hairBob.visible = isSkirt;
+
+    // 6) Automatic Footwear Swap (Outdoor Loafer vs Indoor 3-Color School Slipper)
+    matSlipper.color.setHex(SLIPPER_COLORS[styleState.slipperColor].hex);
+    leftLeg.loaferMesh.visible = !isSlipper;
+    rightLeg.loaferMesh.visible = !isSlipper;
+    leftLeg.slipperGroup.visible = isSlipper;
+    rightLeg.slipperGroup.visible = isSlipper;
   }
 
   let walkPhase = 0;
@@ -962,8 +1254,9 @@ function createAnimeToonStudentAvatar() {
 
 // ============================================================================
 // 8. VRM ハイブリッドローダー（@pixiv/three-vrm CDN + ボーン歩行アニメ対応）
-//    - ./assets/student_slacks.vrm / ./assets/student_skirt.vrm / ./assets/student.vrm を自動探索
-//    - ファイルが存在しない場合はコンソールエラーを出さず即座にトゥーンアバターを使用
+//    - 新制服: ./assets/student_slacks.vrm / ./assets/student_skirt.vrm / ./assets/student.vrm
+//    - 旧標準服: ./assets/student_legacy_slacks.vrm / ./assets/student_legacy_skirt.vrm
+//    - 未配置時はコンソールエラーを出さず即座にトゥーンアバターへフォールバック
 // ============================================================================
 class VrmHybridAvatarHost {
   constructor() {
@@ -976,9 +1269,9 @@ class VrmHybridAvatarHost {
     this.vrmCache = new Map(); // url -> { vrm, wrapper }
     this.activeVrm = null;
     this.activeVrmWrapper = null;
-    this.activeStyle = { bottoms: 'slacks', season: 'winter' };
+    this.activeStyle = { era: 'new', bottoms: 'slacks', season: 'winter', slipperColor: 'red', footwear: 'loafer' };
     this.probeDone = false;
-    this.availableUrls = { slacks: null, skirt: null, fallback: null };
+    this.availableUrls = { slacks: null, skirt: null, legacySlacks: null, legacySkirt: null, fallback: null };
     this.vrmWalkPhase = 0;
     this.vrmStride = 0;
     this.vrmLibPromise = null;
@@ -1004,6 +1297,8 @@ class VrmHybridAvatarHost {
         if (cfg && typeof cfg === 'object') {
           if (cfg.slacks && await this._checkAssetExists(cfg.slacks)) this.availableUrls.slacks = cfg.slacks;
           if (cfg.skirt && await this._checkAssetExists(cfg.skirt)) this.availableUrls.skirt = cfg.skirt;
+          if (cfg.legacySlacks && await this._checkAssetExists(cfg.legacySlacks)) this.availableUrls.legacySlacks = cfg.legacySlacks;
+          if (cfg.legacySkirt && await this._checkAssetExists(cfg.legacySkirt)) this.availableUrls.legacySkirt = cfg.legacySkirt;
           if (cfg.default && await this._checkAssetExists(cfg.default)) this.availableUrls.fallback = cfg.default;
           if (cfg.autoProbe === false) return;
         }
@@ -1015,6 +1310,8 @@ class VrmHybridAvatarHost {
     const checks = [
       ['slacks', VRM_ASSET_PATHS.slacks],
       ['skirt', VRM_ASSET_PATHS.skirt],
+      ['legacySlacks', VRM_ASSET_PATHS.legacySlacks],
+      ['legacySkirt', VRM_ASSET_PATHS.legacySkirt],
       ['fallback', VRM_ASSET_PATHS.fallback]
     ];
     for (let i = 0; i < checks.length; i++) {
@@ -1041,7 +1338,12 @@ class VrmHybridAvatarHost {
 
   async ensureVrmForCurrentStyle(onLoaded) {
     await this._probeVrmAssetsOnce();
-    const targetUrl = this.availableUrls[this.activeStyle.bottoms] || this.availableUrls.fallback;
+    const isLegacy = this.activeStyle.era === 'legacy';
+    const isSkirt = this.activeStyle.bottoms === 'skirt';
+    // When Legacy Uniform is active, prefer dedicated legacy VRM; if absent, fall back cleanly to procedural legacy avatar!
+    const targetUrl = isLegacy
+      ? (isSkirt ? this.availableUrls.legacySkirt : this.availableUrls.legacySlacks)
+      : (this.availableUrls[this.activeStyle.bottoms] || this.availableUrls.fallback);
     if (!targetUrl) {
       this._activateVrm(null);
       return;
@@ -1072,7 +1374,7 @@ class VrmHybridAvatarHost {
       // Normalize VRM height to ~1.62m and enable shadows
       const box = new THREE.Box3().setFromObject(vrm.scene);
       const rawH = Math.max(0.5, box.max.y - box.min.y);
-      const normScale = UNIFORM_CONFIG.height / rawH;
+      const normScale = NEW_UNIFORM_CONFIG.height / rawH;
       vrm.scene.scale.setScalar(normScale);
       vrm.scene.position.y = -box.min.y * normScale;
       vrm.scene.traverse((obj) => {
@@ -1108,8 +1410,11 @@ class VrmHybridAvatarHost {
   }
 
   applyStyle(stylePatch = {}, onLoaded) {
+    if (stylePatch.era) this.activeStyle.era = stylePatch.era;
     if (stylePatch.bottoms) this.activeStyle.bottoms = stylePatch.bottoms;
     if (stylePatch.season) this.activeStyle.season = stylePatch.season;
+    if (stylePatch.slipperColor) this.activeStyle.slipperColor = stylePatch.slipperColor;
+    if (stylePatch.footwear) this.activeStyle.footwear = stylePatch.footwear;
     this.fallback.applyStyle(this.activeStyle);
     if (this.probeDone) {
       this.ensureVrmForCurrentStyle(onLoaded);
@@ -1230,11 +1535,12 @@ function smoothstep(edge0, edge1, x) {
 // 10. 独立モード「キャンパスウォーク」コントローラ（?mode=walk・TPS専用）
 // ============================================================================
 export class CampusWalkController {
-  constructor({ campus, onExit, onTimePhaseClick, onTimeSliderInput }) {
+  constructor({ campus, onExit, onTimePhaseClick, onTimeSliderInput, onSeasonChange }) {
     this.campus = campus;
     this.onExit = onExit;
     this.onTimePhaseClick = onTimePhaseClick;
     this.onTimeSliderInput = onTimeSliderInput;
+    this.onSeasonChange = onSeasonChange;
 
     const ctx = campus.getThreeContext();
     this.scene = ctx.scene;
@@ -1244,13 +1550,14 @@ export class CampusWalkController {
     this.markShadowDirty = ctx.markShadowDirty;
 
     this.active = false;
-    this.floor = 3;
-    this.activeLocationKey = 'f3';
-    this.pos = new THREE.Vector3(28.4, 7.64, 13.55);
-    this.avatarYaw = Math.PI * 0.44;
-    this.camYaw = Math.PI * 0.44;
-    this.camPitch = -0.06;
-    this.currentCamDist = 2.45;
+    this.floor = 1;
+    this.activeLocationKey = 'kyokyo';
+    this.calendarSeason = 'spring'; // 'spring' | 'summer' | 'autumn' | 'winter'
+    this.pos = new THREE.Vector3(-30.4, 0.08, 222.0);
+    this.avatarYaw = 0.0;
+    this.camYaw = 0.0;
+    this.camPitch = 0.03;
+    this.currentCamDist = 2.75;
     this.savedBirdCam = new THREE.Vector3();
     this.savedBirdTarget = new THREE.Vector3();
     this.savedFloor = 'all';
@@ -1278,6 +1585,8 @@ export class CampusWalkController {
     this._hintTimer = null;
     this._popoverOpen = false;
     this._nearestPortal = null;
+    this._portalCooldownUntil = 0;
+    this._lastPortalId = '';
 
     // Input states (Keyboard + 360° Mouse Orbit + Disappearing Touch Joystick)
     this.keys = new Set();
@@ -1296,18 +1605,18 @@ export class CampusWalkController {
   }
 
   _buildPortalDiscs() {
-    const outerRingGeo = new THREE.RingGeometry(0.34, 0.46, 28);
+    const outerRingGeo = new THREE.RingGeometry(0.36, 0.48, 32);
     outerRingGeo.rotateX(-Math.PI / 2);
-    const innerRingGeo = new THREE.RingGeometry(0.18, 0.24, 24);
+    const innerRingGeo = new THREE.RingGeometry(0.18, 0.25, 24);
     innerRingGeo.rotateX(-Math.PI / 2);
-    const fillGeo = new THREE.CircleGeometry(0.34, 24);
+    const fillGeo = new THREE.CircleGeometry(0.35, 24);
     fillGeo.rotateX(-Math.PI / 2);
 
     WALK_PORTALS.forEach((p) => {
       const grp = new THREE.Group();
       grp.position.set(p.x, p.y + 0.032, p.z);
       const ringMat = new THREE.MeshBasicMaterial({
-        color: 0xfef9c3,
+        color: 0xe0f2fe,
         transparent: true,
         opacity: 0.0,
         depthWrite: false,
@@ -1336,11 +1645,15 @@ export class CampusWalkController {
     this.elPopover = document.getElementById('walk-popover');
     this.elSignsLayer = document.getElementById('walk-signs-layer');
     this.elPortalBtn = document.getElementById('walk-portal-pill');
+    this.elPortalIcon = document.getElementById('walk-portal-icon');
+    this.elPortalLabel = document.getElementById('walk-portal-label');
     this.elTouchRing = document.getElementById('walk-touch-ring');
     this.elTouchKnob = document.getElementById('walk-touch-knob');
     this.elHint = document.getElementById('walk-hint');
     this.elTimeSlider = document.getElementById('walk-time-slider');
     this.elTimeClock = document.getElementById('walk-time-clock');
+    this.elFootwearStatus = document.getElementById('walk-footwear-status');
+    this.elSeasonMeta = document.getElementById('walk-season-meta');
   }
 
   _buildSignElements() {
@@ -1355,7 +1668,7 @@ export class CampusWalkController {
       const accent = CAT_ACCENTS[sign.cat] || '#94a3b8';
       el.innerHTML = `
         <div class="walk-sign-plate" style="--sign-accent:${accent}">
-          <span class="walk-sign-diamond" aria-hidden="true">◆</span>
+          <span class="walk-sign-diamond" aria-hidden="true"></span>
           <span class="walk-sign-name">${sign.name}</span>
           ${sign.sub ? `<span class="walk-sign-sub">${sign.sub}</span>` : ''}
         </div>
@@ -1400,8 +1713,41 @@ export class CampusWalkController {
       if (this.pos.z < -10.0) return 'special';
       return 'f3';
     }
+    if (this.pos.z > 74.0) return 'kyokyo';
     if (this.pos.z > 24.0) return 'jokoan';
     return this.pos.z < -24.0 ? 'gymway' : 'courtyard';
+  }
+
+  _syncFootwearForFloor() {
+    const nextFootwear = this.floor >= 2 ? 'slipper' : 'loafer';
+    const cur = this.avatar.getStyle();
+    if (cur.footwear !== nextFootwear) {
+      this.avatar.applyStyle({ footwear: nextFootwear }, () => this.markShadowDirty());
+    }
+    if (this.elFootwearStatus) {
+      const colorLabel = (SLIPPER_COLORS[cur.slipperColor] || SLIPPER_COLORS.red).label;
+      this.elFootwearStatus.textContent = nextFootwear === 'slipper'
+        ? `校内・上履き（${colorLabel}）`
+        : '屋外・ローファー';
+    }
+  }
+
+  setCalendarSeason(seasonKey, { silentCallback = false } = {}) {
+    const cfg = WALK_SEASONS[seasonKey] || WALK_SEASONS.spring;
+    this.calendarSeason = cfg.key;
+    // Automatically sync summer/winter school dress code with the selected season!
+    this.avatar.applyStyle({ season: cfg.dress }, () => this.markShadowDirty());
+    if (typeof this.campus.setWalkSeason === 'function') {
+      this.campus.setWalkSeason(cfg.key);
+    }
+    if (this.elSeasonMeta) {
+      this.elSeasonMeta.textContent = cfg.meta;
+    }
+    this._syncPopoverState();
+    if (!silentCallback && typeof this.onSeasonChange === 'function') {
+      this.onSeasonChange(cfg);
+    }
+    this.markShadowDirty();
   }
 
   _syncPopoverState() {
@@ -1409,15 +1755,27 @@ export class CampusWalkController {
     if (!this.elPopover) return;
     const locKey = this._inferLocationKey();
     this.activeLocationKey = locKey;
+    this.elPopover.querySelectorAll('[data-walk-era]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.walkEra === st.era);
+    });
     this.elPopover.querySelectorAll('[data-walk-bottoms]').forEach((b) => {
       b.classList.toggle('active', b.dataset.walkBottoms === st.bottoms);
     });
-    this.elPopover.querySelectorAll('[data-walk-season]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.walkSeason === st.season);
+    this.elPopover.querySelectorAll('[data-walk-slipper]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.walkSlipper === st.slipperColor);
+    });
+    this.elPopover.querySelectorAll('[data-walk-calendar]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.walkCalendar === this.calendarSeason);
     });
     this.elPopover.querySelectorAll('[data-walk-loc]').forEach((b) => {
       b.classList.toggle('active', b.dataset.walkLoc === locKey);
     });
+    if (this.elFootwearStatus) {
+      const colorLabel = (SLIPPER_COLORS[st.slipperColor] || SLIPPER_COLORS.red).label;
+      this.elFootwearStatus.textContent = st.footwear === 'slipper'
+        ? `校内・上履き（${colorLabel}）`
+        : '屋外・ローファー';
+    }
   }
 
   syncTimeDisplay(minutes, phase) {
@@ -1428,8 +1786,10 @@ export class CampusWalkController {
     this.elTimeClock.textContent = `${hh}:${mm}`;
     this.elTimeSlider.value = String(m);
     if (this.elPopover && phase) {
+      // Distinguish early morning commute (dawn: < 09:30) vs bright midday (morning)
+      const visualPhase = (phase === 'morning' && m < 570) ? 'dawn' : phase;
       this.elPopover.querySelectorAll('[data-walk-phase]').forEach((b) => {
-        b.classList.toggle('active', b.dataset.walkPhase === phase);
+        b.classList.toggle('active', b.dataset.walkPhase === visualPhase);
       });
     }
   }
@@ -1459,6 +1819,14 @@ export class CampusWalkController {
         this._touchHudActivity();
       });
 
+      this.elPopover.querySelectorAll('[data-walk-era]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.avatar.applyStyle({ era: btn.dataset.walkEra }, () => this.markShadowDirty());
+          this._syncPopoverState();
+          this.markShadowDirty();
+        });
+      });
+
       this.elPopover.querySelectorAll('[data-walk-bottoms]').forEach((btn) => {
         btn.addEventListener('click', () => {
           this.avatar.applyStyle({ bottoms: btn.dataset.walkBottoms }, () => this.markShadowDirty());
@@ -1467,11 +1835,18 @@ export class CampusWalkController {
         });
       });
 
-      this.elPopover.querySelectorAll('[data-walk-season]').forEach((btn) => {
+      this.elPopover.querySelectorAll('[data-walk-slipper]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          this.avatar.applyStyle({ season: btn.dataset.walkSeason }, () => this.markShadowDirty());
+          this.avatar.applyStyle({ slipperColor: btn.dataset.walkSlipper }, () => this.markShadowDirty());
           this._syncPopoverState();
           this.markShadowDirty();
+        });
+      });
+
+      this.elPopover.querySelectorAll('[data-walk-calendar]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.setCalendarSeason(btn.dataset.walkCalendar);
+          this._touchHudActivity();
         });
       });
 
@@ -1651,7 +2026,7 @@ export class CampusWalkController {
     this.camPitch = Math.max(-0.56, Math.min(0.68, this.camPitch - dy * sensitivity));
   }
 
-  enter({ initialLocation = 'f3' } = {}) {
+  enter({ initialLocation = 'kyokyo', initialSeason = 'spring' } = {}) {
     if (this.active) return;
     this.active = true;
 
@@ -1663,7 +2038,6 @@ export class CampusWalkController {
       this.campus.setFloor('all');
     }
 
-    this.jumpToLocation(initialLocation);
     this.walkGroup.visible = true;
     this.avatar.root.visible = true;
 
@@ -1673,11 +2047,13 @@ export class CampusWalkController {
       this.elHud.classList.remove('is-dimmed');
     }
     this._setPopoverOpen(false);
-    this._syncPopoverState();
     this._touchHudActivity();
 
     // Activate Open-World Anime Visual Atmosphere + External TPS Camera
     this.campus.setOpenWorldVisualMode(true);
+    this.setCalendarSeason(initialSeason, { silentCallback: false });
+    this.jumpToLocation(initialLocation);
+
     this.campus.setExternalCameraControl(true);
     this.campus.setWalkFrameCallback((dt, now) => this._tick(dt, now));
     if (typeof this.campus.updateWalkShadowFocus === 'function') {
@@ -1712,6 +2088,7 @@ export class CampusWalkController {
     clearTimeout(this._hintTimer);
     if (this.elHint) this.elHint.classList.remove('is-visible');
     if (this.elPortalBtn) this.elPortalBtn.classList.remove('is-visible');
+    this._lastPortalId = null;
 
     this.signNodes.forEach((n) => {
       n.visible = false;
@@ -1725,7 +2102,7 @@ export class CampusWalkController {
     document.body.classList.remove('walk-active', 'mode-walk');
     if (this.elHud) this.elHud.setAttribute('aria-hidden', 'true');
 
-    // Completely revert Open-World Anime shaders, clouds, breeze, lighting & material vibrancy
+    // Completely revert Open-World Anime shaders, clouds, breeze, lighting, seasons & material vibrancy
     this.campus.setWalkFrameCallback(null);
     this.campus.setExternalCameraControl(false);
     this.campus.setOpenWorldVisualMode(false);
@@ -1750,16 +2127,18 @@ export class CampusWalkController {
   }
 
   jumpToLocation(locKey) {
-    const sp = LOCATION_SPAWNS[locKey] || LOCATION_SPAWNS.f3;
+    const sp = LOCATION_SPAWNS[locKey] || LOCATION_SPAWNS.kyokyo;
     this.floor = sp.floor;
     const clamped = clampToFloorZones(this.floor, sp.x, sp.z, sp.x, sp.z);
-    this.pos.set(clamped.x, clamped.zone ? clamped.zone.y : 7.64, clamped.z);
+    this.pos.set(clamped.x, clamped.zone ? clamped.zone.y : 0.06, clamped.z);
     this.avatarYaw = sp.yaw;
     this.camYaw = sp.yaw;
     this.camPitch = sp.pitch;
-    this.currentCamDist = this.floor === 1 ? 2.68 : 2.45;
+    this.currentCamDist = this.floor === 1 ? 2.72 : 2.45;
+    this._portalCooldownUntil = performance.now() + 500;
     this.avatar.root.position.copy(this.pos);
     this.avatar.root.rotation.y = this.avatarYaw + Math.PI;
+    this._syncFootwearForFloor();
     this._syncPopoverState();
     if (typeof this.campus.updateWalkShadowFocus === 'function') {
       this.campus.updateWalkShadowFocus(this.pos.x, this.pos.y, this.pos.z, true);
@@ -1770,17 +2149,28 @@ export class CampusWalkController {
 
   usePortal(portal) {
     if (!portal || !portal.to) return;
+    const now = performance.now();
+    if (now < this._portalCooldownUntil) return;
+    this._portalCooldownUntil = now + 900;
+
     const t = portal.to;
     this.floor = t.floor;
-    const clamped = clampToFloorZones(this.floor, t.x, t.z, t.x, t.z);
+    const exitYaw = typeof t.yaw === 'number' ? t.yaw : this.avatarYaw;
+    // Step ~1.35m ahead along exit direction so landing is clean and avoids immediate re-trigger loops
+    const lx = t.x - Math.sin(exitYaw) * 1.35;
+    const lz = t.z - Math.cos(exitYaw) * 1.35;
+    const clamped = clampToFloorZones(this.floor, t.x, t.z, lx, lz);
     this.pos.set(clamped.x, clamped.zone ? clamped.zone.y : this.pos.y, clamped.z);
-    if (typeof t.yaw === 'number') {
-      this.avatarYaw = t.yaw;
-      this.camYaw = t.yaw;
-    }
+    this.avatarYaw = exitYaw;
+    this.camYaw = exitYaw;
     this.avatar.root.position.copy(this.pos);
     this.avatar.root.rotation.y = this.avatarYaw + Math.PI;
+    this._syncFootwearForFloor();
     this._syncPopoverState();
+    if (this.elPortalBtn) this.elPortalBtn.classList.remove('is-visible');
+    this._nearestPortal = null;
+    this._lastPortalId = null;
+
     if (typeof this.campus.updateWalkShadowFocus === 'function') {
       this.campus.updateWalkShadowFocus(this.pos.x, this.pos.y, this.pos.z, true);
     } else {
@@ -1789,7 +2179,7 @@ export class CampusWalkController {
   }
 
   _resolveTpsCamera(targetPos, desiredPos, activeZone) {
-    const maxDist = (activeZone && activeZone.openSky && this.floor === 1) ? 2.75 : 2.50;
+    const maxDist = (activeZone && activeZone.openSky && this.floor === 1) ? 2.78 : 2.50;
     const minDist = 0.62;
     this._rayDir.subVectors(desiredPos, targetPos);
     const fullDist = this._rayDir.length();
@@ -1818,15 +2208,19 @@ export class CampusWalkController {
     }
 
     if (this.floor === 1) {
+      const inPilotiBand = targetPos.z > -6.3 && targetPos.z < -1.5;
       if (targetPos.z > -14.8 && targetPos.z < 14.3) {
-        if (targetPos.x < 11.8 && dx > 0.01) clipPlane(targetPos.x, 11.85, dx, 0.22);
-        if (targetPos.x > 20.2 && targetPos.x < 35.6 && dx < -0.01) clipPlane(targetPos.x, 20.15, dx, 0.22);
+        // Exempt open 1F Student Entrance Piloti breezeway (Z: -6.3..-1.5) from solid connector wall clip
+        if (!inPilotiBand) {
+          if (targetPos.x < 11.8 && dx > 0.01) clipPlane(targetPos.x, 11.85, dx, 0.22);
+          if (targetPos.x > 20.2 && targetPos.x < 35.6 && dx < -0.01) clipPlane(targetPos.x, 20.15, dx, 0.22);
+        }
         if (targetPos.x > -33.6 && targetPos.x < 12.0) {
           if (dz > 0.01) clipPlane(targetPos.z, 14.35, dz, 0.22);
           if (dz < -0.01) clipPlane(targetPos.z, -14.85, dz, 0.22);
         }
       }
-      if (targetPos.z > 25.5 && targetPos.x < 27.6 && dz < -0.01) {
+      if (targetPos.z > 25.5 && targetPos.z < 52.0 && targetPos.x > -34.0 && targetPos.x < 27.6 && dz < -0.01) {
         clipPlane(targetPos.z, 25.65, dz, 0.24);
       }
     }
@@ -1875,7 +2269,8 @@ export class CampusWalkController {
       const moveDirX = (this._fwdVec.x * inFwd + this._rightVec.x * inRight) / Math.max(inputMag, 0.001);
       const moveDirZ = (this._fwdVec.z * inFwd + this._rightVec.z * inRight) / Math.max(inputMag, 0.001);
 
-      const baseSpeed = this.floor === 1 ? 4.2 : 3.4;
+      // Brisker commute pace on Kyokyo Road avenue, comfortable pace on campus & corridors
+      const baseSpeed = this.floor === 1 ? (this.pos.z > 65 ? 5.6 : 4.3) : 3.5;
       const walkSpeed = baseSpeed * inputMag;
       const nextX = this.pos.x + moveDirX * walkSpeed * dt;
       const nextZ = this.pos.z + moveDirZ * walkSpeed * dt;
@@ -1917,7 +2312,7 @@ export class CampusWalkController {
     const tpsPitch = Math.max(-0.56, Math.min(0.68, this.camPitch));
     const cP = Math.cos(tpsPitch);
     const sP = Math.sin(tpsPitch);
-    const nominalDist = (activeZone && activeZone.openSky && this.floor === 1) ? 2.75 : 2.48;
+    const nominalDist = (activeZone && activeZone.openSky && this.floor === 1) ? 2.78 : 2.48;
 
     this._desiredCamPos.set(
       this._targetPos.x + Math.sin(this.camYaw) * cP * nominalDist,
@@ -1936,6 +2331,7 @@ export class CampusWalkController {
     let nearest = null;
     let nearestDist = Infinity;
     const pulse = 0.78 + 0.22 * Math.sin(now * 0.0042);
+    const inCooldown = now < this._portalCooldownUntil;
 
     for (let i = 0; i < this.portalMeshes.length; i++) {
       const pm = this.portalMeshes[i];
@@ -1956,7 +2352,7 @@ export class CampusWalkController {
       const sc = 0.92 + 0.10 * pulse;
       pm.grp.scale.set(sc, 1, sc);
 
-      if (d < 2.1 && d < nearestDist) {
+      if (!inCooldown && d < 2.15 && d < nearestDist) {
         nearestDist = d;
         nearest = p;
       }
@@ -1965,11 +2361,18 @@ export class CampusWalkController {
     this._nearestPortal = nearest;
     if (this.elPortalBtn) {
       if (nearest) {
-        if (this.elPortalBtn.textContent !== nearest.label) {
-          this.elPortalBtn.textContent = nearest.label;
+        if (this._lastPortalId !== nearest.id) {
+          this._lastPortalId = nearest.id;
+          if (this.elPortalIcon) {
+            this.elPortalIcon.innerHTML = PORTAL_ARROW_SVGS[nearest.dir] || PORTAL_ARROW_SVGS.flat;
+          }
+          if (this.elPortalLabel) {
+            this.elPortalLabel.textContent = nearest.label;
+          }
         }
         this.elPortalBtn.classList.add('is-visible');
       } else {
+        this._lastPortalId = null;
         this.elPortalBtn.classList.remove('is-visible');
       }
     }

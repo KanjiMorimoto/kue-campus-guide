@@ -1416,8 +1416,13 @@ async function bootstrap() {
     campus.setDateParts(getTodayJstParts(), false);
     campus.setTimeMinutes(660, true);
 
+    let savedWalkExitDate = null;
+    let savedWalkExitMin = 660;
+
     const enterCampusWalk = (updateUrl = true) => {
       if (!walkController) return;
+      savedWalkExitDate = campus.getDateParts();
+      savedWalkExitMin = campus.getTimeMinutes();
       closeSpotSheet();
       setToolsDrawerOpen(false);
       setSolarPopoverOpen(false);
@@ -1426,7 +1431,10 @@ async function bootstrap() {
         window.history.replaceState(null, '', '?mode=walk');
       }
       syncModeBadges('walk');
-      walkController.enter({ initialLocation: 'f3' });
+      // Start morning commute from Kyokyo Road in Spring (April 10, 08:20 JST)
+      walkController.enter({ initialLocation: 'kyokyo', initialSeason: 'spring' });
+      campus.setTimeMinutes(500, true);
+      walkController.syncTimeDisplay(500, 'morning');
     };
 
     walkController = new CampusWalkController({
@@ -1435,9 +1443,34 @@ async function bootstrap() {
         if (window.history && typeof window.history.replaceState === 'function') {
           window.history.replaceState(null, '', window.location.pathname);
         }
+        campus.setDateParts(savedWalkExitDate || getTodayJstParts(), false);
+        campus.setTimeMinutes(typeof savedWalkExitMin === 'number' ? savedWalkExitMin : 660, true);
         syncModeBadges('normal');
       },
-      onTimePhaseClick: (phase) => jumpToTimePhase(phase),
+      onSeasonChange: (seasonCfg) => {
+        if (!seasonCfg) return;
+        const today = getTodayJstParts();
+        const wasEvening = activePhase === 'evening';
+        campus.setDateParts({ year: today.year, month: seasonCfg.month, day: seasonCfg.day }, true);
+        if (wasEvening) {
+          // Keep golden sunset aligned to the newly selected season's real SunCalc sunset
+          campus.setTimeMinutes(campus.getSunTimes().goldenJumpMin, true);
+        }
+        if (walkController) {
+          walkController.syncTimeDisplay(campus.getTimeMinutes(), activePhase);
+        }
+      },
+      onTimePhaseClick: (phase) => {
+        if (phase === 'dawn') {
+          campus.setTimeMinutes(500, false); // 08:20 morning commute
+          return;
+        }
+        if (phase === 'morning') {
+          campus.setTimeMinutes(720, false); // 12:00 bright midday
+          return;
+        }
+        jumpToTimePhase(phase);
+      },
       onTimeSliderInput: (mins) => campus.setTimeMinutes(mins, true)
     });
     walkController.syncTimeDisplay(campus.getTimeMinutes(), activePhase);
@@ -1478,9 +1511,13 @@ async function bootstrap() {
           totalPages: spotsData.totalPages || 16,
           allSpots: spotsData.spots || []
         });
-        activePhase = 'morning';
-        renderPhasePins('morning');
-        campus.setTimeMinutes(660, true);
+        if (!(walkController && walkController.isActive())) {
+          activePhase = 'morning';
+          renderPhasePins('morning');
+          campus.setTimeMinutes(660, true);
+        } else {
+          renderPhasePins(activePhase);
+        }
       }
     } catch (err) {
       console.error('Failed to load ./data/spots.json', err);
