@@ -2208,7 +2208,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     const corridorPillarMat = new THREE.MeshStandardMaterial({ color: COLORS.corridorWall, roughness: 0.74 });
     const corridorRecessMat = new THREE.MeshStandardMaterial({ map: corridorWinTex, roughness: 0.76 });
 
-    function addOpenCorridor(floorNum, x1, x2, wallZ, dirZ, { showOuterPosts = false } = {}) {
+    function addOpenCorridor(floorNum, x1, x2, wallZ, dirZ, { showOuterPosts = false, closeWest = false, closeEast = false } = {}) {
       const len = x2 - x1;
       if (len < 1.0) return;
       const cx = (x1 + x2) * 0.5;
@@ -2257,7 +2257,34 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       railPlane.castShadow = true;
       railPlane.receiveShadow = true;
       grp.add(railPlane);
-      addBox(grp, len, 0.08, 0.11, cx, y0 + slabH + railH, outerZ, corridorRailBarMat, false, false);
+      addBox(grp, len, 0.08, 0.11, cx, y0 + slabH + railH, outerZ, corridorRailBarMat, true, false);
+
+      // 3B) Dead-end short-side L-return safety railings (flush from outer railing back to exterior wall)
+      const addEndRailing = (endX) => {
+        const endSpan = CORRIDOR_DEPTH - 0.08; // wallZ -> outerZ
+        const endMidZ = wallZ + dirZ * (endSpan * 0.5);
+        const endTex = createRailingTexture(2);
+        const endMat = new THREE.MeshStandardMaterial({
+          map: endTex,
+          alphaTest: 0.45,
+          side: THREE.DoubleSide,
+          roughness: 0.45
+        });
+        const endPlane = new THREE.Mesh(new THREE.PlaneGeometry(endSpan, railH), endMat);
+        endPlane.rotation.y = Math.PI / 2;
+        endPlane.position.set(endX, y0 + slabH + railH * 0.5, endMidZ);
+        endPlane.castShadow = true;
+        endPlane.receiveShadow = true;
+        grp.add(endPlane);
+        // Subtle base curb lip + lower rail bar + L-mitered top handrail + corner & wall posts
+        addBox(grp, 0.12, 0.09, endSpan + 0.06, endX, y0 + slabH + 0.045, endMidZ, corridorSlabMat, true, true);
+        addBox(grp, 0.09, 0.06, endSpan + 0.04, endX, y0 + slabH + 0.11, endMidZ, corridorRailBarMat, true, false);
+        addBox(grp, 0.11, 0.08, endSpan + 0.11, endX, y0 + slabH + railH, endMidZ + dirZ * 0.015, corridorRailBarMat, true, false);
+        addBox(grp, 0.10, railH, 0.10, endX, y0 + slabH + railH * 0.5, outerZ, corridorRailBarMat, true, false);
+        addBox(grp, 0.10, railH, 0.10, endX, y0 + slabH + railH * 0.5, wallZ + dirZ * 0.05, corridorRailBarMat, true, false);
+      };
+      if (closeWest) addEndRailing(x1 + 0.055);
+      if (closeEast) addEndRailing(x2 - 0.055);
 
       // 4) Recessed classroom piers & rhythmic projecting concrete beam tips (cantilevered fascia brackets)
       const colStep = 6.6;
@@ -2293,7 +2320,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         addBox(grp, 0.40, 0.44, 0.36, px, yTop + eaveH * 0.5, wallZ + dirZ * (depth + 0.08), corridorSlabMat, false, false);
       }
 
-      // Optional white rooftop safety railing
+      // Optional white rooftop safety railing with L-return end closures back to roof parapet
       if (roofRailRange) {
         const [rx1, rx2] = roofRailRange;
         const rLen = rx2 - rx1;
@@ -2303,8 +2330,28 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         const railMat = new THREE.MeshStandardMaterial({ map: railTex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.45 });
         const railPlane = new THREE.Mesh(new THREE.PlaneGeometry(rLen, railH), railMat);
         railPlane.position.set(rCx, yTop + eaveH + railH * 0.5, outerZ);
+        railPlane.castShadow = true;
+        railPlane.receiveShadow = true;
         grp.add(railPlane);
-        addBox(grp, rLen, 0.08, 0.11, rCx, yTop + eaveH + railH, outerZ, corridorRailBarMat, false, false);
+        addBox(grp, rLen, 0.08, 0.11, rCx, yTop + eaveH + railH, outerZ, corridorRailBarMat, true, false);
+
+        // L-return end railings back to roof parapet wall so rooftop railing never floats in mid-air
+        const retSpan = depth - 0.10;
+        const retMidZ = wallZ + dirZ * (retSpan * 0.5);
+        [rx1 + 0.045, rx2 - 0.045].forEach((endX) => {
+          const retTex = createRailingTexture(2);
+          const retMat = new THREE.MeshStandardMaterial({ map: retTex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.45 });
+          const retPlane = new THREE.Mesh(new THREE.PlaneGeometry(retSpan, railH), retMat);
+          retPlane.rotation.y = Math.PI / 2;
+          retPlane.position.set(endX, yTop + eaveH + railH * 0.5, retMidZ);
+          retPlane.castShadow = true;
+          retPlane.receiveShadow = true;
+          grp.add(retPlane);
+          addBox(grp, 0.11, 0.08, retSpan + 0.11, endX, yTop + eaveH + railH, retMidZ + dirZ * 0.015, corridorRailBarMat, true, false);
+          addBox(grp, 0.10, 0.07, retSpan + 0.04, endX, yTop + eaveH + 0.05, retMidZ, corridorRailBarMat, true, false);
+          addBox(grp, 0.10, railH, 0.10, endX, yTop + eaveH + railH * 0.5, outerZ, corridorRailBarMat, true, false);
+          addBox(grp, 0.10, railH, 0.10, endX, yTop + eaveH + railH * 0.5, wallZ + dirZ * 0.06, corridorRailBarMat, true, false);
+        });
       }
     }
 
@@ -2820,33 +2867,18 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       }
 
       // Cantilevered Exterior Open Corridors on North (Courtyard-facing) side of 本館 (2F〜4F)
-      // 2F & 3F East ends stay completely OPEN at X=27.5 to join flush into the 2F & 3F Media Center skybridges!
-      // 4F East end is CLOSED with a white vertical-picket metal end railing (matches photo 2).
+      // - West (Ground-side) dead-ends on 2F, 3F, 4F are CLOSED with L-return safety railings.
+      // - 2F & 3F East ends stay completely OPEN at X=27.5 to join flush into the 2F & 3F Media Center skybridges!
+      // - 4F East end has no skybridge and is CLOSED with an L-return safety railing.
       if (f === 2) {
-        addOpenCorridor(2, -46.4, -37.3, MZ(10), -1);
+        addOpenCorridor(2, -46.4, -37.3, MZ(10), -1, { closeWest: true });
         addOpenCorridor(2, -33.5, 11.9, MZ(10), -1);
         addOpenCorridor(2, 20.1, 27.5, MZ(10), -1);
       } else if (f === 3) {
-        addOpenCorridor(3, -46.4, 11.9, MZ(10), -1);
+        addOpenCorridor(3, -46.4, 11.9, MZ(10), -1, { closeWest: true });
         addOpenCorridor(3, 20.1, 27.5, MZ(10), -1);
       } else if (f === 4) {
-        addOpenCorridor(4, -46.4, 27.5, MZ(10), -1);
-        // Close 4F East balcony end (X = 27.46, Z: 12.65..14.50) with white vertical-picket railing
-        const endRailH = 1.12;
-        const endRailTex = createRailingTexture(2);
-        const endRailMat = new THREE.MeshStandardMaterial({
-          map: endRailTex,
-          alphaTest: 0.45,
-          side: THREE.DoubleSide,
-          roughness: 0.45
-        });
-        const endRailPlane = new THREE.Mesh(new THREE.PlaneGeometry(CORRIDOR_DEPTH - 0.06, endRailH), endRailMat);
-        endRailPlane.rotation.y = Math.PI / 2;
-        endRailPlane.position.set(27.45, 3 * FLOOR_H + 0.44 + endRailH * 0.5, MZ(10) - CORRIDOR_DEPTH * 0.5);
-        endRailPlane.castShadow = true;
-        endRailPlane.receiveShadow = true;
-        floorLayers[4].shell.add(endRailPlane);
-        addBox(floorLayers[4].shell, 0.11, 0.08, CORRIDOR_DEPTH - 0.04, 27.45, 3 * FLOOR_H + 0.44 + endRailH, MZ(10) - CORRIDOR_DEPTH * 0.5, corridorRailBarMat, true, false);
+        addOpenCorridor(4, -46.4, 27.5, MZ(10), -1, { closeWest: true, closeEast: true });
       }
     }
 
@@ -2898,7 +2930,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     addBox(roofLayers[4], stairEaveW, 0.36, 1.15, stairEaveCx, 4 * FLOOR_H + 0.22, mainFrontZ + eaveOverS + 0.52, mainRoofEaveMat, true, true);
     addBox(roofLayers[4], stairEaveW - 0.1, 0.06, 1.05, stairEaveCx, 4 * FLOOR_H + 0.03, mainFrontZ + eaveOverS + 0.52, mainRoofSoffitMat, false, true);
 
-    addOpenCorridorEave(4, -46.8, 27.5, MZ(10), -1, [-46.4, -35.8], 0.02);
+    addOpenCorridorEave(4, -46.8, 27.5, MZ(10), -1, [-46.75, -35.8], 0.02);
     addBox(roofLayers[4], mW4 + 1.0, 0.58, 0.45, mCx4, 4 * FLOOR_H + 0.54, MZ(10) - 0.1, parapetMat);
     addBox(roofLayers[4], mW4 + eaveOverSide * 2, 0.40, 0.38, mCx4, 4 * FLOOR_H + 0.46, mainFrontZ + eaveOverS - 0.06, mainRoofEaveMat);
     // Rooftop crown extensions of the two full-height outer corridor structural columns (photos 2 & 3)
@@ -2957,19 +2989,21 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       addSlabM(f, SX, SZ, -24, 20, -17, -8, COLORS.specialWall);
 
       // Exterior Open Corridors on South (Courtyard-facing) side of 特別教室棟 (2F〜3F, as seen in DSC01655)
+      // - Dead-end gable edges (2F East, 3F West, 3F East) are CLOSED with L-return safety railings.
+      // - Passages joining 2F West Walkway & 3F Rooftop Walkway stay OPEN.
       if (f === 2) {
         addOpenCorridor(2, -33.5, 11.9, SZ(-8), +1);
-        addOpenCorridor(2, 20.1, 34.4, SZ(-8), +1);
+        addOpenCorridor(2, 20.1, 34.4, SZ(-8), +1, { closeEast: true });
       } else if (f === 3) {
-        addOpenCorridor(3, -37.9, 11.9, SZ(-8), +1);
-        addOpenCorridor(3, 20.1, 34.4, SZ(-8), +1);
+        addOpenCorridor(3, -37.9, 11.9, SZ(-8), +1, { closeWest: true });
+        addOpenCorridor(3, 20.1, 34.4, SZ(-8), +1, { closeEast: true });
       }
     }
 
     // 特別教室棟 3F Roof + Top Open-Corridor Eave (ひさし) + Observatory Dome + Water Tank + HVAC
     const sW = SX(20) - SX(-24), sCx = (SX(-24) + SX(20)) / 2, sD = SZ(-8) - SZ(-17), sCz = (SZ(-17) + SZ(-8)) / 2;
     addBox(roofLayers[3], sW + 0.8, 0.44, sD + 0.7, sCx, 3 * FLOOR_H + 0.22, sCz, roofMat);
-    addOpenCorridorEave(3, -38.0, 34.5, SZ(-8), +1, [-37.6, -13.0]);
+    addOpenCorridorEave(3, -38.0, 34.5, SZ(-8), +1, [-38.30, -13.0]);
     addBox(roofLayers[3], sW + 1.0, 0.52, 0.45, sCx, 3 * FLOOR_H + 0.52, SZ(-17) - 0.1, parapetMat);
     addBox(roofLayers[3], sW + 1.0, 0.52, 0.45, sCx, 3 * FLOOR_H + 0.52, SZ(-8) + 0.1, parapetMat);
 
@@ -3209,16 +3243,23 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       addBox(roofLayers[1], wW - 0.36, 0.03, wL, wCx, by + 0.215, wCz, walkMat, false, true);
       addBox(roofLayers[1], wW - 1.4, 0.01, wL, wCx, by + 0.235, wCz, centerMat, false, true);
 
-      const wRailSpanL = Math.max(4.0, wL - CORRIDOR_DEPTH * 2);
-      [wx1 + 0.14, wx2 - 0.14].forEach((rx) => {
-        addBox(roofLayers[1], 0.11, 0.10, wRailSpanL, rx, by + 1.29, wCz, picketMat);
-        addBox(roofLayers[1], 0.09, 0.08, wRailSpanL, rx, by + 0.34, wCz, picketMat);
-        for (let rz = wz1 + CORRIDOR_DEPTH + 0.35; rz <= wz2 - CORRIDOR_DEPTH - 0.3; rz += 0.75) {
+      // Side white vertical-picket guardrails on 2F West Open Walkway:
+      // - West edge (idx 0): keep closed all the way North to 特別教室棟 portal frame (wz1) so there is zero fall gap beside the frame,
+      //   while trimming South end by CORRIDOR_DEPTH so 本館 2F West open corridor joins seamlessly.
+      // - East edge (idx 1): trim BOTH ends by CORRIDOR_DEPTH so both 本館 2F & 特別教室棟 2F corridors open seamlessly onto the bridge.
+      [wx1 + 0.14, wx2 - 0.14].forEach((rx, sideIdx) => {
+        const zStart = sideIdx === 0 ? wz1 + 0.12 : wz1 + CORRIDOR_DEPTH;
+        const zEnd = wz2 - CORRIDOR_DEPTH;
+        const spanL = Math.max(4.0, zEnd - zStart);
+        const spanCz = (zStart + zEnd) * 0.5;
+        addBox(roofLayers[1], 0.11, 0.10, spanL, rx, by + 1.29, spanCz, picketMat, true, false);
+        addBox(roofLayers[1], 0.09, 0.08, spanL, rx, by + 0.34, spanCz, picketMat, true, false);
+        for (let rz = zStart + 0.35; rz <= zEnd - 0.3; rz += 0.75) {
           addBox(roofLayers[1], 0.07, 0.90, 0.07, rx, by + 0.81, rz, picketMat, false, false);
         }
         colZs.forEach((cz) => {
-          if (cz >= wz1 + CORRIDOR_DEPTH && cz <= wz2 - CORRIDOR_DEPTH) {
-            addBox(roofLayers[1], 0.12, 1.14, 0.12, rx, by + 0.77, cz, postMat);
+          if (cz >= zStart && cz <= zEnd) {
+            addBox(roofLayers[1], 0.12, 1.14, 0.12, rx, by + 0.77, cz, postMat, true, false);
           }
         });
       });

@@ -111,30 +111,30 @@ const WALK_ZONES = {
     { id: 'g1-gym-east',   xMin: 30.7,  xMax: 36.65, zMin: -87.5,  zMax: -71.3, y: 0.08, openSky: true }
   ],
   2: [
-    // 本館 2F 北側外廊下（西〜中央）
-    { id: 'm2-wm',  xMin: -45.7, xMax: 11.45, zMin: 12.98, zMax: 14.08, y: 4.04, wallSouth: 14.32, ceilingY: 7.12 },
-    // 西側渡り廊下（2F 屋外・ピロティ上）
-    { id: 'w2-con', xMin: -36.8, xMax: -34.0, zMin: -14.60, zMax: 14.08, y: 3.84, openSky: true },
-    // 本館 2F 東端外廊下 ＋ 2F渡り廊下（メディアセンター直結）
+    // 本館 2F 北側外廊下（西端手すり -46.35 の0.37m内側〜中央）
+    { id: 'm2-wm',  xMin: -45.98, xMax: 11.45, zMin: 12.98, zMax: 14.08, y: 4.04, wallSouth: 14.32, ceilingY: 7.12 },
+    // 西側渡り廊下（2F 屋外・西手すり -37.06 の0.38m内側）
+    { id: 'w2-con', xMin: -36.68, xMax: -34.0, zMin: -14.60, zMax: 14.08, y: 3.84, openSky: true },
+    // 本館 2F 東端外廊下 ＋ 2F渡り廊下（メディアセンター直結・東開口維持）
     { id: 'm2-eb',  xMin: 20.45, xMax: 35.30, zMin: 12.98, zMax: 14.08, y: 4.04, wallSouth: 14.32, wallEast: 35.72, ceilingY: 7.12 },
     // 特別教室棟 2F 南側外廊下（西〜中央）
-    { id: 's2-wm',  xMin: -36.8, xMax: 11.45, zMin: -14.60, zMax: -13.50, y: 4.04, wallNorth: -14.84, ceilingY: 7.12 },
-    // 特別教室棟 2F 南側外廊下（東）
-    { id: 's2-e',   xMin: 20.45, xMax: 33.80, zMin: -14.60, zMax: -13.50, y: 4.04, wallNorth: -14.84, ceilingY: 7.12 }
+    { id: 's2-wm',  xMin: -36.68, xMax: 11.45, zMin: -14.60, zMax: -13.50, y: 4.04, wallNorth: -14.84, ceilingY: 7.12 },
+    // 特別教室棟 2F 南側外廊下（東端手すり +34.35 の0.35m内側）
+    { id: 's2-e',   xMin: 20.45, xMax: 34.00, zMin: -14.60, zMax: -13.50, y: 4.04, wallNorth: -14.84, ceilingY: 7.12 }
   ],
   3: [
-    // 本館 3F 北側外廊下（西端〜屋上渡り廊下接続〜東端）
-    { id: 'm3-all', xMin: -45.7, xMax: 27.60, zMin: 12.98, zMax: 14.08, y: 7.64, wallSouth: 14.32, ceilingY: 10.72 },
+    // 本館 3F 北側外廊下（西端手すり -46.35 の0.37m内側〜屋上渡り廊下〜東端開口）
+    { id: 'm3-all', xMin: -45.98, xMax: 27.60, zMin: 12.98, zMax: 14.08, y: 7.64, wallSouth: 14.32, ceilingY: 10.72 },
     // 本館〜メディアセンター 3F 露天渡り廊下（屋根なし・直結）
     { id: 'b3-sky', xMin: 27.20, xMax: 35.30, zMin: 12.98, zMax: 14.08, y: 7.64, wallEast: 35.72, openSky: true },
     // 3F 屋上の渡り廊下（連絡棟屋上・露天）
     { id: 'c3-top', xMin: 12.55, xMax: 19.45, zMin: -14.60, zMax: 14.08, y: 7.71, openSky: true },
-    // 特別教室棟 3F 南側外廊下（西端〜東端）
-    { id: 's3-all', xMin: -37.4, xMax: 33.80, zMin: -14.60, zMax: -13.50, y: 7.64, wallNorth: -14.84, ceilingY: 10.72 }
+    // 特別教室棟 3F 南側外廊下（西端手すり -37.85 〜 東端手すり +34.35 の各0.35m内側）
+    { id: 's3-all', xMin: -37.48, xMax: 34.00, zMin: -14.60, zMax: -13.50, y: 7.64, wallNorth: -14.84, ceilingY: 10.72 }
   ],
   4: [
-    // 本館 4F 北側外廊下（西端〜東端手すり手前まで全通）
-    { id: 'm4-all', xMin: -45.7, xMax: 26.85, zMin: 12.98, zMax: 14.08, y: 11.24, wallSouth: 14.32, ceilingY: 14.32 }
+    // 本館 4F 北側外廊下（西端手すり -46.35 〜 東端手すり +27.45 の各0.37m内側）
+    { id: 'm4-all', xMin: -45.98, xMax: 27.08, zMin: 12.98, zMax: 14.08, y: 11.24, wallSouth: 14.32, ceilingY: 14.32 }
   ]
 };
 
