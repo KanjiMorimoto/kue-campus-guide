@@ -1445,18 +1445,21 @@ const PARKOUR_PLATFORMS = [
   { id: 'pf-1f-west-sheds',   xMin: -63.5, xMax: -60.1, zMin: -25.0,  zMax: -3.85,  topY: 2.62, isHighPerch: true, openSky: true, loc: '西側倉庫 屋根', sub: '1F上' },
   { id: 'pf-1f-west-lockers', xMin: -45.1, xMax: -41.5, zMin: -24.7,  zMax: -0.95,  topY: 2.55, isHighPerch: true, openSky: true, loc: '西側ロッカー上', sub: '1F上' },
 
-  // --- 2F 外廊下・渡り廊下・西テラス ---
-  { id: 'pf-2f-main-w-terrace', xMin: -56.4, xMax: -46.3, zMin: 14.40, zMax: 25.60, topY: 4.04, isHighPerch: true, openSky: true, loc: '本館 2F 西テラス', sub: '2F' },
+  // --- 2F 外廊下・渡り廊下・西テラス（全領域の床判定＋外廊下との隙間ゼロ接続） ---
+  { id: 'pf-2f-main-w-terrace', xMin: -56.55, xMax: -46.25, zMin: 12.65, zMax: 25.70, topY: 4.04, isHighPerch: true, openSky: true, loc: '本館 2F 西テラス', sub: '2F' },
   { id: 'pf-2f-main-w',       xMin: -46.45, xMax: -37.1, zMin: 12.60, zMax: 14.55,  topY: 4.04, ceilingY: 7.12, wallSouth: 14.38, loc: '本館 2F 外廊下', sub: '2F' },
   { id: 'pf-2f-main-m',       xMin: -33.7,  xMax: 12.05, zMin: 12.60, zMax: 14.55,  topY: 4.04, ceilingY: 7.12, wallSouth: 14.38, loc: '本館 2F 外廊下', sub: '2F' },
   { id: 'pf-2f-main-e',       xMin: 19.95,  xMax: 27.60, zMin: 12.60, zMax: 14.55,  topY: 4.04, ceilingY: 7.12, wallSouth: 14.38, loc: '本館 2F 外廊下', sub: '2F' },
-  { id: 'pf-2f-skybridge',    xMin: 27.40,  xMax: 36.00, zMin: 12.60, zMax: 14.55,  topY: 4.04, ceilingY: 7.12, wallEast: 35.75, loc: '2F 連絡渡り廊下', sub: '2F' },
+  { id: 'pf-2f-skybridge',    xMin: 27.40,  xMax: 36.00, zMin: 12.60, zMax: 14.55,  topY: 4.07, ceilingY: 7.12, wallEast: 35.75, loc: '2F 連絡渡り廊下', sub: '2F' },
   { id: 'pf-2f-west-bridge',  xMin: -37.25, xMax: -33.55, zMin: -15.05, zMax: 14.55, topY: 3.84, openSky: true, loc: '2F 西側渡り廊下', sub: '2F' },
   { id: 'pf-2f-spec-m',       xMin: -33.7,  xMax: 12.05, zMin: -15.05, zMax: -13.10, topY: 4.04, ceilingY: 7.12, wallNorth: -14.88, loc: '特別教室棟 2F 外廊下', sub: '2F' },
   { id: 'pf-2f-spec-e',       xMin: 19.95,  xMax: 34.45, zMin: -15.05, zMax: -13.10, topY: 4.04, ceilingY: 7.12, wallNorth: -14.88, loc: '特別教室棟 2F 外廊下', sub: '2F' },
   { id: 'pf-2f-mc-terrace',   xMin: 43.9,   xMax: 63.6,  zMin: -4.55, zMax: -1.40,  topY: 3.78, isHighPerch: true, openSky: true, loc: 'メディアC 2F テラス', sub: '2F' },
 
   // --- 2F 手すり・パラペット・門型フレーム梁（2F → 3F へのステップ） ---
+  { id: 'pf-2f-rail-wt-n',    xMin: -56.40, xMax: -46.40, zMin: 12.56, zMax: 12.92, topY: 5.20, isHighPerch: true, isThinRail: true, openSky: true, loc: '本館 2F 西テラス 手すり', sub: '2F' },
+  { id: 'pf-2f-rail-wt-w',    xMin: -56.50, xMax: -56.14, zMin: 12.68, zMax: 25.65, topY: 5.20, isHighPerch: true, isThinRail: true, openSky: true, loc: '本館 2F 西テラス 手すり', sub: '2F' },
+  { id: 'pf-2f-rail-wt-s',    xMin: -56.40, xMax: -46.45, zMin: 25.42, zMax: 25.78, topY: 5.20, isHighPerch: true, isThinRail: true, openSky: true, loc: '本館 2F 西テラス 手すり', sub: '2F' },
   { id: 'pf-2f-rail-mw',      xMin: -46.45, xMax: -37.25, zMin: 12.56, zMax: 12.92, topY: 5.16, isHighPerch: true, isThinRail: true, openSky: true, loc: '本館 2F 手すり', sub: '2F' },
   { id: 'pf-2f-rail-mm',      xMin: -33.55, xMax: 11.95,  zMin: 12.56, zMax: 12.92, topY: 5.16, isHighPerch: true, isThinRail: true, openSky: true, loc: '本館 2F 手すり', sub: '2F' },
   { id: 'pf-2f-rail-me',      xMin: 20.05,  xMax: 27.55,  zMin: 12.56, zMax: 12.92, topY: 5.16, isHighPerch: true, isThinRail: true, openSky: true, loc: '本館 2F 手すり', sub: '2F' },
@@ -1471,7 +1474,7 @@ const PARKOUR_PLATFORMS = [
 
   // --- 3F 外廊下・屋上渡り廊下・露天渡り廊下・メディアC開放テラス ---
   { id: 'pf-3f-main-all',     xMin: -46.45, xMax: 27.60, zMin: 12.60, zMax: 14.55,  topY: 7.64, ceilingY: 10.72, wallSouth: 14.38, loc: '本館 3F 外廊下', sub: '3F' },
-  { id: 'pf-3f-skybridge',    xMin: 27.40,  xMax: 36.00, zMin: 12.60, zMax: 14.55,  topY: 7.64, openSky: true, wallEast: 35.75, loc: '3F 露天渡り廊下', sub: '3F' },
+  { id: 'pf-3f-skybridge',    xMin: 27.40,  xMax: 36.00, zMin: 12.60, zMax: 14.55,  topY: 7.67, openSky: true, wallEast: 35.75, loc: '3F 露天渡り廊下', sub: '3F' },
   { id: 'pf-3f-conn-roof',    xMin: 11.95,  xMax: 20.05, zMin: -15.05, zMax: 14.55, topY: 7.71, openSky: true, loc: '屋上の渡り廊下', sub: '3F' },
   { id: 'pf-3f-spec-all',     xMin: -37.95, xMax: 34.45, zMin: -15.05, zMax: -13.10, topY: 7.64, ceilingY: 10.72, wallNorth: -14.88, loc: '特別教室棟 3F 外廊下', sub: '3F' },
   { id: 'pf-3f-mc-terrace-a', xMin: 43.9,   xMax: 53.7,  zMin: -1.65, zMax: 4.30,   topY: 7.38, isHighPerch: true, openSky: true, loc: 'メディアC 3F 開放テラス', sub: '3F' },
@@ -1493,35 +1496,33 @@ const PARKOUR_PLATFORMS = [
   { id: 'pf-4f-main-all',     xMin: -46.45, xMax: 27.55, zMin: 12.60, zMax: 14.55,  topY: 11.24, ceilingY: 14.32, wallSouth: 14.38, loc: '本館 4F 外廊下', sub: '4F' },
   { id: 'pf-4f-rail-main',    xMin: -46.45, xMax: 27.55, zMin: 12.56, zMax: 12.92,  topY: 12.36, isHighPerch: true, isThinRail: true, openSky: true, loc: '本館 4F 手すり', sub: '4F' },
 
-  // --- 特別教室棟 屋上・天文台・ドーム・高架水槽・室外機 ---
-  { id: 'pf-rf-spec-deck',    xMin: -38.45, xMax: 34.95, zMin: -26.45, zMax: -13.00, topY: 11.24, isHighPerch: true, openSky: true, loc: '特別教室棟 屋上', sub: '屋上' },
+  // --- 特別教室棟 屋上・天文台・ドーム・高架水槽（初期化時に実メッシュ Box3.max.y へ自動同期） ---
+  { id: 'pf-rf-spec-deck',    xMin: -38.45, xMax: 34.95, zMin: -26.35, zMax: -13.00, topY: 11.24, isHighPerch: true, openSky: true, loc: '特別教室棟 屋上', sub: '屋上' },
   { id: 'pf-rf-spec-rail',    xMin: -38.35, xMax: -12.95, zMin: -13.28, zMax: -12.86, topY: 12.38, isHighPerch: true, isThinRail: true, openSky: true, loc: '特別教室棟 屋上手すり', sub: '屋上' },
   { id: 'pf-rf-spec-pent',    xMin: -36.05, xMax: -25.95, zMin: -23.95, zMax: -17.65, topY: 13.68, isHighPerch: true, openSky: true, loc: '天文台 展望デッキ', sub: '屋上' },
   { id: 'pf-rf-obs-base',     xMin: -25.45, xMax: -18.95, zMin: -23.65, zMax: -17.35, topY: 12.42, isHighPerch: true, openSky: true, loc: '天文台', sub: 'ドーム基壇' },
-  { id: 'pf-rf-obs-drum',     isCyl: true, cx: -22.2, cz: -20.5, r: 2.58, topY: 13.67, isHighPerch: true, openSky: true, loc: '天文台', sub: 'ドーム台座' },
+  { id: 'pf-rf-obs-drum',     isCyl: true, cx: -22.2, cz: -20.5, r: 2.55, topY: 13.665, isHighPerch: true, openSky: true, loc: '天文台', sub: 'ドーム台座' },
   { id: 'pf-rf-obs-dome',     isDome: true, cx: -22.2, cz: -20.5, r: 2.48, baseY: 13.62, domeH: 2.48, topY: 16.10, isHighPerch: true, openSky: true, loc: '天文台ドーム', sub: '最上展望' },
   { id: 'pf-rf-wt-base',      xMin: 10.45,  xMax: 17.95,  zMin: -23.65, zMax: -17.35, topY: 11.92, isHighPerch: true, openSky: true, loc: '高架水槽テラス', sub: '屋上' },
   { id: 'pf-rf-wt-tank',      xMin: 12.05,  xMax: 16.35,  zMin: -22.15, zMax: -18.85, topY: 14.62, isHighPerch: true, openSky: true, loc: '高架水槽上', sub: '屋上' },
-  { id: 'pf-rf-spec-hvac-a',  xMin: 20.90,  xMax: 29.30,  zMin: -23.00, zMax: -21.20, topY: 12.38, isHighPerch: true, openSky: true, loc: '特別教室棟 屋上設備', sub: '屋上' },
-  { id: 'pf-rf-spec-hvac-b',  xMin: 21.70,  xMax: 27.90,  zMin: -19.55, zMax: -17.85, topY: 12.38, isHighPerch: true, openSky: true, loc: '特別教室棟 屋上設備', sub: '屋上' },
 
-  // --- メディアセンター 屋上・塔屋 ---
+  // --- メディアセンター 屋上・塔屋（室外機・パラペット・南東張り出しは実メッシュ自動スキャンで補完） ---
   { id: 'pf-rf-mc-w',         xMin: 35.50,  xMax: 44.30,  zMin: -1.70,  zMax: 18.55,  topY: 11.22, isHighPerch: true, openSky: true, loc: 'メディアセンター 屋上', sub: '屋上' },
   { id: 'pf-rf-mc-e',         xMin: 53.30,  xMax: 63.95,  zMin: -1.70,  zMax: 18.55,  topY: 11.22, isHighPerch: true, openSky: true, loc: 'メディアセンター 屋上', sub: '屋上' },
   { id: 'pf-rf-mc-s',         xMin: 44.20,  xMax: 53.40,  zMin: 12.85,  zMax: 18.55,  topY: 11.22, isHighPerch: true, openSky: true, loc: 'メディアセンター 屋上', sub: '屋上' },
   { id: 'pf-rf-mc-tower',     xMin: 49.90,  xMax: 55.40,  zMin: 18.00,  zMax: 22.45,  topY: 13.30, isHighPerch: true, openSky: true, loc: 'メディアセンター 塔屋', sub: '屋上' },
 
-  // --- 本館 4F 屋上全面・屋上手すり・塔屋 ---
-  { id: 'pf-rf-main-deck',    xMin: -47.65, xMax: 28.65,  zMin: 12.45,  zMax: 26.95,  topY: 14.84, isHighPerch: true, openSky: true, loc: '本館 屋上', sub: 'RF' },
+  // --- 本館 4F 屋上全面・屋上手すり・塔屋（各段差・パラペット・太陽光パネル傾斜面は実メッシュ自動スキャンで厳密一致） ---
+  { id: 'pf-rf-main-deck',    xMin: -47.65, xMax: 28.65,  zMin: 12.45,  zMax: 26.95,  topY: 14.79, isHighPerch: true, openSky: true, loc: '本館 屋上', sub: 'RF' },
   { id: 'pf-rf-main-rail',    xMin: -46.80, xMax: -35.75, zMin: 12.40,  zMax: 12.84,  topY: 15.98, isHighPerch: true, isThinRail: true, openSky: true, loc: '本館 屋上手すり', sub: 'RF' },
   { id: 'pf-rf-main-hvac',    xMin: -28.55, xMax: -26.45, zMin: 18.85,  zMax: 20.75,  topY: 16.20, isHighPerch: true, openSky: true, loc: '本館 屋上設備', sub: 'RF' },
-  { id: 'pf-rf-main-pent',    xMin: -36.15, xMax: -28.45, zMin: 16.95,  zMax: 22.65,  topY: 17.74, isHighPerch: true, openSky: true, loc: '本館 屋上塔屋', sub: '最上階' }
+  { id: 'pf-rf-main-pent',    xMin: -36.15, xMax: -28.45, zMin: 16.95,  zMax: 22.65,  topY: 17.87, isHighPerch: true, openSky: true, loc: '本館 屋上塔屋', sub: '最上階' }
 ];
 
 // 建物外壁・屋上塔屋壁・腰高フェンスの立体ソリッドAABB（yMax - 0.35 以上では上を歩ける！）
 const BUILDING_SOLIDS = [
-  // 本館 1F-4F コア本体（屋上 Y=14.84 上は歩行可能）
-  { xMin: -46.45, xMax: 27.45, zMin: 14.55, zMax: 25.45, yMin: 0.0, yMax: 14.82 },
+  // 本館 1F-4F コア本体（屋上 Y=14.82 上は歩行可能）
+  { xMin: -46.45, xMax: 27.45, zMin: 14.55, zMax: 25.45, yMin: 0.0, yMax: 14.78 },
   // 本館 1F 西ウイング（2F 西テラス Y=4.04 上は歩行可能）
   { xMin: -56.25, xMax: -46.40, zMin: 14.55, zMax: 25.45, yMin: 0.0, yMax: 4.02 },
   // 特別教室棟 1F-3F コア本体（屋上 Y=11.24 上は歩行可能）
@@ -1542,12 +1543,16 @@ const BUILDING_SOLIDS = [
   { xMin: -63.45, xMax: -60.15, zMin: -24.95, zMax: -3.90, yMin: 0.0, yMax: 2.58 },
   { xMin: -45.05, xMax: -41.55, zMin: -24.65, zMax: -1.00, yMin: 0.0, yMax: 2.52 },
   { xMin: -66.90, xMax: -37.90, zMin: -26.70, zMax: -26.25, yMin: 0.0, yMax: 2.08 },
-  // 屋上構造物（塔屋・天文台基壇 — ジャンプで上に登れる！）
+  // 屋上構造物（塔屋・天文台基壇・塔屋東側袖壁 — ジャンプで上に登れる！）
   { xMin: -35.85, xMax: -26.15, zMin: -23.75, zMax: -17.85, yMin: 11.24, yMax: 13.64 },
   { xMin: -25.35, xMax: -19.05, zMin: -23.55, zMax: -17.45, yMin: 11.24, yMax: 12.38 },
-  { xMin: -35.95, xMax: -28.65, zMin: 17.15,  zMax: 22.45,  yMin: 14.84, yMax: 17.70 },
+  { xMin: -35.95, xMax: -28.65, zMin: 17.15,  zMax: 22.45,  yMin: 14.80, yMax: 17.85 },
+  { xMin: -30.40, xMax: -28.60, zMin: 17.10,  zMax: 22.50,  yMin: 14.80, yMax: 18.22 },
 
-  // 外廊下の手すり腰壁（通常歩行でうっかり転落せず、ジャンプ中は自由に飛び越え・上の階へ飛び乗れる！）
+  // 外廊下・2F西テラス外周の手すり腰壁（通常歩行でうっかり転落せず、ジャンプ中は自由に飛び越え・上の階へ飛び乗れる！通路接続部は完全開放）
+  { xMin: -56.40, xMax: -46.40, zMin: 12.66, zMax: 12.82, yMin: 4.04, yMax: 5.04, groundOnly: true },
+  { xMin: -56.41, xMax: -56.25, zMin: 12.73, zMax: 25.60, yMin: 4.04, yMax: 5.04, groundOnly: true },
+  { xMin: -56.40, xMax: -46.45, zMin: 25.52, zMax: 25.68, yMin: 4.04, yMax: 5.04, groundOnly: true },
   { xMin: -46.45, xMax: -37.25, zMin: 12.66, zMax: 12.82, yMin: 4.04, yMax: 5.04, groundOnly: true },
   { xMin: -33.55, xMax: 11.95,  zMin: 12.66, zMax: 12.82, yMin: 4.04, yMax: 5.04, groundOnly: true },
   { xMin: 20.05,  xMax: 27.55,  zMin: 12.66, zMax: 12.82, yMin: 4.04, yMax: 5.04, groundOnly: true },
@@ -1616,12 +1621,106 @@ function pointIn2DTriangles(x, z, tris) {
   return false;
 }
 
+function evalSlopeTrianglesY(x, z, slopeTris) {
+  let bestY = -Infinity;
+  for (let i = 0; i < slopeTris.length; i += 9) {
+    const ax = slopeTris[i],     ay = slopeTris[i + 1], az = slopeTris[i + 2];
+    const bx = slopeTris[i + 3], by = slopeTris[i + 4], bz = slopeTris[i + 5];
+    const cx = slopeTris[i + 6], cy = slopeTris[i + 7], cz = slopeTris[i + 8];
+    const v0x = bx - ax, v0z = bz - az;
+    const v1x = cx - ax, v1z = cz - az;
+    const v2x = x - ax,  v2z = z - az;
+    const det = v0x * v1z - v1x * v0z;
+    if (Math.abs(det) < 1e-6) continue;
+    const invDet = 1 / det;
+    const v = (v2x * v1z - v1x * v2z) * invDet;
+    const w = (v0x * v2z - v2x * v0z) * invDet;
+    const u = 1 - v - w;
+    if (u >= -1e-3 && v >= -1e-3 && w >= -1e-3) {
+      const y = u * ay + v * by + w * cy;
+      if (y > bestY) bestY = y;
+    }
+  }
+  return bestY > -Infinity ? bestY : null;
+}
+
+function evalScannedSurfaceY(sf, x, z, padExtra = 0) {
+  if (sf.isCyl) {
+    const rEff = sf.r + padExtra;
+    const dx = x - sf.cx;
+    const dz = z - sf.cz;
+    return (dx * dx + dz * dz <= rEff * rEff) ? sf.topY : null;
+  }
+  if (x < sf.xMin - padExtra || x > sf.xMax + padExtra || z < sf.zMin - padExtra || z > sf.zMax + padExtra) {
+    return null;
+  }
+  if (sf.slopeTris) {
+    // Clamp sample slightly inward when edge-mantling so tilted planes resolve cleanly at their rim
+    const sx = padExtra > 0 ? Math.max(sf.xMin + 0.02, Math.min(sf.xMax - 0.02, x)) : x;
+    const sz = padExtra > 0 ? Math.max(sf.zMin + 0.02, Math.min(sf.zMax - 0.02, z)) : z;
+    return evalSlopeTrianglesY(sx, sz, sf.slopeTris);
+  }
+  if (sf.tris && padExtra === 0 && !pointIn2DTriangles(x, z, sf.tris)) {
+    return null;
+  }
+  return sf.topY;
+}
+
 /**
- * One-time static 1F floor/slab/lawn/curb/stone scanner (runs ONCE on Walk Mode init; zero per-frame Raycaster).
- * Extracts exact world Box3.max.y (and top-face 2D triangles for polygons/rotated slabs) so the cat's paws
- * and contact shadow never sink into any 1F slab, road, sidewalk, lawn, court, pond, or stepping stone.
+ * Synchronizes key named PARKOUR_PLATFORMS entries (2F West Terrace, rooftop penthouses, observatory base/drum/dome)
+ * directly to the live world Box3 of their rendered Three.js meshes once on Walk Mode startup.
  */
-function scanStatic1fFloorSurfaces(scene, excludeRoot) {
+function syncPlatformsToSceneMeshes(scene) {
+  if (!scene) return;
+  scene.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  const byId = new Map();
+  for (let i = 0; i < PARKOUR_PLATFORMS.length; i++) {
+    byId.set(PARKOUR_PLATFORMS[i].id, PARKOUR_PLATFORMS[i]);
+  }
+
+  const syncBox = (meshName, pfId, opts = {}) => {
+    const obj = scene.getObjectByName(meshName);
+    const pf = byId.get(pfId);
+    if (!obj || !pf) return;
+    box.setFromObject(obj);
+    if (box.isEmpty()) return;
+    if (pf.isDome) {
+      pf.cx = (box.min.x + box.max.x) * 0.5;
+      pf.cz = (box.min.z + box.max.z) * 0.5;
+      pf.r = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) * 0.5;
+      pf.baseY = box.min.y;
+      pf.domeH = box.max.y - box.min.y;
+      pf.topY = box.max.y;
+    } else if (pf.isCyl) {
+      pf.cx = (box.min.x + box.max.x) * 0.5;
+      pf.cz = (box.min.z + box.max.z) * 0.5;
+      pf.r = ((box.max.x - box.min.x) + (box.max.z - box.min.z)) * 0.25;
+      pf.topY = box.max.y;
+    } else {
+      pf.xMin = box.min.x + (opts.padXMin || 0);
+      pf.xMax = box.max.x + (opts.padXMax || 0);
+      pf.zMin = box.min.z + (opts.padZMin || 0);
+      pf.zMax = box.max.z + (opts.padZMax || 0);
+      pf.topY = box.max.y;
+    }
+  };
+
+  // Exact full-slab 2F West Terrace collider with +0.15m east overlap into 2F open corridor (zero gap!)
+  syncBox('MainBuilding2FWestTerraceSlab', 'pf-2f-main-w-terrace', { padXMax: 0.15 });
+  syncBox('MainBuildingPenthouseRoof', 'pf-rf-main-pent');
+  syncBox('SpecialBuildingPenthouseRoof', 'pf-rf-spec-pent');
+  syncBox('ObservatoryBase', 'pf-rf-obs-base');
+  syncBox('ObservatoryDomeDrum', 'pf-rf-obs-drum');
+  syncBox('ObservatoryDomeCap', 'pf-rf-obs-dome');
+}
+
+/**
+ * One-time static 1F + elevated rooftop/terrace/slab/solar-panel scanner (runs ONCE on Walk Mode init; zero per-frame Raycaster).
+ * Extracts exact world Box3.max.y (plus 2D top-face triangles for polygons and 3D barycentric slope triangles for tilted solar panels)
+ * so the cat's white paws and contact shadow sit flush on EVERY 1F, 2F terrace, corridor, skybridge, and rooftop mesh.
+ */
+function scanStaticWalkSurfaces(scene, excludeRoot) {
   if (!scene) return [];
   scene.updateMatrixWorld(true);
   const floors = [];
@@ -1629,111 +1728,215 @@ function scanStatic1fFloorSurfaces(scene, excludeRoot) {
   const vA = new THREE.Vector3();
   const vB = new THREE.Vector3();
   const vC = new THREE.Vector3();
+  const e1 = new THREE.Vector3();
+  const e2 = new THREE.Vector3();
+  const fn = new THREE.Vector3();
 
-  const walkNode = (node) => {
+  const walkNode = (node, inRoofGroup) => {
     if (!node || !node.visible || node === excludeRoot) return;
     if (node.name && _FLOOR_SKIP_NAMES.has(node.name)) return;
+
+    const nextInRoof = inRoofGroup ||
+      (node.name && (node.name.startsWith('CampusRoofLayer_') || node.name === 'CampusAthleticRoofs'));
 
     if (node.isMesh && !node.isInstancedMesh && node.geometry) {
       const gType = node.geometry.type;
       const mat = Array.isArray(node.material) ? node.material[0] : node.material;
-      const isCrest = node.name === 'CourtyardSchoolCrest';
-      const skipMat = !mat || mat.wireframe || (!isCrest && (mat.depthWrite === false || mat.transparent));
+      const isTaggedWalkable = !!(node.userData && node.userData.walkableSurface);
+      const isElevatedCandidate = nextInRoof || isTaggedWalkable;
 
-      if (_FLOOR_GEO_TYPES.has(gType) && !skipMat) {
-        box.setFromObject(node);
-        const topY = box.max.y;
-        const sizeX = box.max.x - box.min.x;
-        const sizeY = box.max.y - box.min.y;
-        const sizeZ = box.max.z - box.min.z;
+      if (isElevatedCandidate) {
+        const skipElevMat = !mat || mat.wireframe || mat.depthWrite === false || mat.transparent || (mat.alphaTest > 0);
+        if (!skipElevMat && node.name !== 'ObservatoryDomeCap') {
+          box.setFromObject(node);
+          const topY = box.max.y;
+          const sizeX = box.max.x - box.min.x;
+          const sizeZ = box.max.z - box.min.z;
 
-        // Qualify flat 1F ground/slab/lawn/curb/step/stone meshes (0.015m .. 0.45m topY, <= 0.55m thick)
-        if (
-          topY >= 0.015 && topY <= 0.45 &&
-          sizeY <= 0.55 &&
-          sizeX >= 0.18 && sizeZ >= 0.18 &&
-          sizeX <= 360 && sizeZ <= 360
-        ) {
-          // For ExtrudeGeometry, CircleGeometry, ShapeGeometry, or rotated boxes, capture exact top-face 2D triangles
-          const isAxisBox = (gType === 'BoxGeometry' || gType === 'PlaneGeometry') &&
-            Math.abs(node.matrixWorld.elements[2]) < 1e-3 &&
-            Math.abs(node.matrixWorld.elements[8]) < 1e-3;
+          if (sizeX >= 0.24 && sizeZ >= 0.24 && sizeX <= 360 && sizeZ <= 360 && topY >= 0.45) {
+            if (gType === 'CylinderGeometry' && node.name === 'ObservatoryDomeDrum') {
+              floors.push({
+                isCyl: true,
+                cx: (box.min.x + box.max.x) * 0.5,
+                cz: (box.min.z + box.max.z) * 0.5,
+                r: (sizeX + sizeZ) * 0.25,
+                xMin: box.min.x,
+                xMax: box.max.x,
+                zMin: box.min.z,
+                zMax: box.max.z,
+                topY,
+                minTopY: topY,
+                isElevated: true
+              });
+            } else if (gType === 'BoxGeometry') {
+              const me = node.matrixWorld.elements;
+              const isFlatHoriz = Math.abs(me[5]) > 0.999 && Math.abs(me[1]) < 1e-3 && Math.abs(me[9]) < 1e-3;
+              const isAxisAlignedXZ = isFlatHoriz && Math.abs(me[2]) < 1e-3 && Math.abs(me[8]) < 1e-3;
 
-          let tris = null;
-          if (!isAxisBox) {
-            const posAttr = node.geometry.attributes && node.geometry.attributes.position;
-            if (posAttr) {
-              const idxAttr = node.geometry.index;
-              const triList = [];
-              const triCount = idxAttr ? idxAttr.count : posAttr.count;
-              const yThresh = topY - 0.035;
-              for (let i = 0; i < triCount; i += 3) {
-                const i0 = idxAttr ? idxAttr.getX(i)     : i;
-                const i1 = idxAttr ? idxAttr.getX(i + 1) : i + 1;
-                const i2 = idxAttr ? idxAttr.getX(i + 2) : i + 2;
-                vA.fromBufferAttribute(posAttr, i0).applyMatrix4(node.matrixWorld);
-                vB.fromBufferAttribute(posAttr, i1).applyMatrix4(node.matrixWorld);
-                vC.fromBufferAttribute(posAttr, i2).applyMatrix4(node.matrixWorld);
-                if (vA.y >= yThresh && vB.y >= yThresh && vC.y >= yThresh) {
-                  const area2 = Math.abs((vB.x - vA.x) * (vC.z - vA.z) - (vC.x - vA.x) * (vB.z - vA.z));
-                  if (area2 > 0.002) {
-                    triList.push(vA.x, vA.z, vB.x, vB.z, vC.x, vC.z);
+              if (isAxisAlignedXZ) {
+                floors.push({
+                  xMin: box.min.x,
+                  xMax: box.max.x,
+                  zMin: box.min.z,
+                  zMax: box.max.z,
+                  topY,
+                  minTopY: topY,
+                  tris: null,
+                  slopeTris: null,
+                  isElevated: true
+                });
+              } else {
+                // Sloped or rotated roof/panel mesh (e.g., tilted solar panel banks): exact upward-face 3D triangles
+                const posAttr = node.geometry.attributes && node.geometry.attributes.position;
+                if (posAttr) {
+                  const idxAttr = node.geometry.index;
+                  const slopeList = [];
+                  const triCount = idxAttr ? idxAttr.count : posAttr.count;
+                  let minTy = Infinity;
+                  let maxTy = -Infinity;
+                  for (let i = 0; i < triCount; i += 3) {
+                    const i0 = idxAttr ? idxAttr.getX(i)     : i;
+                    const i1 = idxAttr ? idxAttr.getX(i + 1) : i + 1;
+                    const i2 = idxAttr ? idxAttr.getX(i + 2) : i + 2;
+                    vA.fromBufferAttribute(posAttr, i0).applyMatrix4(node.matrixWorld);
+                    vB.fromBufferAttribute(posAttr, i1).applyMatrix4(node.matrixWorld);
+                    vC.fromBufferAttribute(posAttr, i2).applyMatrix4(node.matrixWorld);
+                    e1.subVectors(vB, vA);
+                    e2.subVectors(vC, vA);
+                    fn.crossVectors(e1, e2);
+                    const nLen = fn.length();
+                    if (nLen > 0.002 && (fn.y / nLen) > 0.55) {
+                      slopeList.push(vA.x, vA.y, vA.z, vB.x, vB.y, vB.z, vC.x, vC.y, vC.z);
+                      const triMinY = Math.min(vA.y, vB.y, vC.y);
+                      const triMaxY = Math.max(vA.y, vB.y, vC.y);
+                      if (triMinY < minTy) minTy = triMinY;
+                      if (triMaxY > maxTy) maxTy = triMaxY;
+                    }
+                  }
+                  if (slopeList.length >= 9) {
+                    floors.push({
+                      xMin: box.min.x,
+                      xMax: box.max.x,
+                      zMin: box.min.z,
+                      zMax: box.max.z,
+                      topY: maxTy,
+                      minTopY: minTy,
+                      tris: null,
+                      slopeTris: new Float32Array(slopeList),
+                      isElevated: true
+                    });
                   }
                 }
               }
-              if (triList.length >= 6) {
-                tris = new Float32Array(triList);
-              }
             }
           }
+        }
+      } else {
+        const isCrest = node.name === 'CourtyardSchoolCrest';
+        const skipMat = !mat || mat.wireframe || (!isCrest && (mat.depthWrite === false || mat.transparent));
 
-          floors.push({
-            xMin: box.min.x,
-            xMax: box.max.x,
-            zMin: box.min.z,
-            zMax: box.max.z,
-            topY,
-            tris
-          });
+        if (_FLOOR_GEO_TYPES.has(gType) && !skipMat) {
+          box.setFromObject(node);
+          const topY = box.max.y;
+          const sizeX = box.max.x - box.min.x;
+          const sizeY = box.max.y - box.min.y;
+          const sizeZ = box.max.z - box.min.z;
+
+          // Qualify flat 1F ground/slab/lawn/curb/step/stone meshes (0.015m .. 0.45m topY, <= 0.55m thick)
+          if (
+            topY >= 0.015 && topY <= 0.45 &&
+            sizeY <= 0.55 &&
+            sizeX >= 0.18 && sizeZ >= 0.18 &&
+            sizeX <= 360 && sizeZ <= 360
+          ) {
+            const isAxisBox = (gType === 'BoxGeometry' || gType === 'PlaneGeometry') &&
+              Math.abs(node.matrixWorld.elements[2]) < 1e-3 &&
+              Math.abs(node.matrixWorld.elements[8]) < 1e-3;
+
+            let tris = null;
+            if (!isAxisBox) {
+              const posAttr = node.geometry.attributes && node.geometry.attributes.position;
+              if (posAttr) {
+                const idxAttr = node.geometry.index;
+                const triList = [];
+                const triCount = idxAttr ? idxAttr.count : posAttr.count;
+                const yThresh = topY - 0.035;
+                for (let i = 0; i < triCount; i += 3) {
+                  const i0 = idxAttr ? idxAttr.getX(i)     : i;
+                  const i1 = idxAttr ? idxAttr.getX(i + 1) : i + 1;
+                  const i2 = idxAttr ? idxAttr.getX(i + 2) : i + 2;
+                  vA.fromBufferAttribute(posAttr, i0).applyMatrix4(node.matrixWorld);
+                  vB.fromBufferAttribute(posAttr, i1).applyMatrix4(node.matrixWorld);
+                  vC.fromBufferAttribute(posAttr, i2).applyMatrix4(node.matrixWorld);
+                  if (vA.y >= yThresh && vB.y >= yThresh && vC.y >= yThresh) {
+                    const area2 = Math.abs((vB.x - vA.x) * (vC.z - vA.z) - (vC.x - vA.x) * (vB.z - vA.z));
+                    if (area2 > 0.002) {
+                      triList.push(vA.x, vA.z, vB.x, vB.z, vC.x, vC.z);
+                    }
+                  }
+                }
+                if (triList.length >= 6) {
+                  tris = new Float32Array(triList);
+                }
+              }
+            }
+
+            floors.push({
+              xMin: box.min.x,
+              xMax: box.max.x,
+              zMin: box.min.z,
+              zMax: box.max.z,
+              topY,
+              minTopY: topY,
+              tris,
+              slopeTris: null,
+              isElevated: false
+            });
+          }
         }
       }
     }
 
     const ch = node.children;
     for (let i = 0; i < ch.length; i++) {
-      walkNode(ch[i]);
+      walkNode(ch[i], nextInRoof);
     }
   };
 
-  walkNode(scene);
+  walkNode(scene, false);
   return floors;
 }
 
-function findSupportBelow(x, z, footY, prevY, grounded, scanned1fFloors = null) {
+function findSupportBelow(x, z, footY, prevY, grounded, scannedSurfaces = null) {
   const baseGroundY = getGroundHeight(1, x, z, null);
   let bestY = baseGroundY;
   let bestPf = null;
-  const maxStep = grounded ? 0.38 : 0.22;
+  // 0.48m grounded step clearance lets the cat step cleanly onto low rooftop parapets (0.34–0.46m) without leg clipping
+  const maxStep = grounded ? 0.48 : 0.24;
   const ceilingRef = Math.max(footY, prevY) + maxStep;
 
-  // 1) Exact 1-time scanned 1F static floor meshes (lawns, rotary island, curbs, stones, porches, courts, slabs)
-  if (scanned1fFloors && scanned1fFloors.length > 0) {
-    for (let i = 0; i < scanned1fFloors.length; i++) {
-      const sf = scanned1fFloors[i];
-      if (sf.topY <= bestY || sf.topY > ceilingRef) continue;
-      if (x < sf.xMin || x > sf.xMax || z < sf.zMin || z > sf.zMax) continue;
-      if (sf.tris && !pointIn2DTriangles(x, z, sf.tris)) continue;
-      bestY = sf.topY;
+  // 1) Exact 1-time scanned static floor & rooftop meshes (1F lawns/slabs/curbs/stones + 2F terrace + roof decks/eaves/parapets/solar panels/HVAC)
+  if (scannedSurfaces && scannedSurfaces.length > 0) {
+    for (let i = 0; i < scannedSurfaces.length; i++) {
+      const sf = scannedSurfaces[i];
+      if (sf.topY <= bestY || sf.minTopY > ceilingRef) continue;
+      const surfY = evalScannedSurfaceY(sf, x, z, 0);
+      if (surfY !== null && surfY <= ceilingRef && surfY > bestY) {
+        bestY = surfY;
+      }
     }
   }
 
-  // 2) Upper-floor corridors, railings, beams, canopies, benches, roofs & observatory dome
+  // 2) Upper-floor corridors, railings, beams, canopies, benches, roofs & analytic observatory dome
   for (let i = 0; i < PARKOUR_PLATFORMS.length; i++) {
     const pf = PARKOUR_PLATFORMS[i];
     const surfY = getPlatformSurfaceY(pf, x, z, 0);
-    if (surfY === null) continue;
-    if (surfY <= ceilingRef && surfY > bestY) {
+    if (surfY === null || surfY > ceilingRef) continue;
+    if (surfY > bestY) {
       bestY = surfY;
+      bestPf = pf;
+    } else if (!bestPf && Math.abs(surfY - bestY) < 0.06) {
+      // Preserve location/openSky metadata when scanned mesh height matches a named platform (e.g. 2F West Terrace)
       bestPf = pf;
     }
   }
@@ -1784,14 +1987,15 @@ function resolveHorizontalSolids(curX, curZ, nextX, nextZ, footY, grounded = tru
   return { x, z };
 }
 
-function tryEdgeMantle(x, z, footY, moveDirX, moveDirZ) {
-  // Generous 0.36m feline mantle assist onto nearby railing/beam/roof ledges
+function tryEdgeMantle(x, z, footY, moveDirX, moveDirZ, scannedSurfaces = null) {
+  // Generous 0.38m feline mantle assist onto nearby railing/beam/roof/solar-panel ledges
   const probeX = x + moveDirX * 0.26;
   const probeZ = z + moveDirZ * 0.26;
   let bestPf = null;
   let bestY = -Infinity;
   let landX = x;
   let landZ = z;
+  let found = false;
 
   for (let i = 0; i < PARKOUR_PLATFORMS.length; i++) {
     const pf = PARKOUR_PLATFORMS[i];
@@ -1801,6 +2005,7 @@ function tryEdgeMantle(x, z, footY, moveDirX, moveDirZ) {
     if (dy > 0.02 && dy <= 0.38 && surfY > bestY) {
       bestY = surfY;
       bestPf = pf;
+      found = true;
       if (pf.isCyl || pf.isDome) {
         const dx = probeX - pf.cx;
         const dz = probeZ - pf.cz;
@@ -1819,7 +2024,41 @@ function tryEdgeMantle(x, z, footY, moveDirX, moveDirZ) {
       }
     }
   }
-  if (!bestPf) return null;
+
+  // Also check scanned elevated roof surfaces (parapets, HVAC, penthouse wings, tilted solar panels)
+  if (scannedSurfaces && scannedSurfaces.length > 0) {
+    for (let i = 0; i < scannedSurfaces.length; i++) {
+      const sf = scannedSurfaces[i];
+      if (!sf.isElevated) continue;
+      if (sf.topY <= footY + 0.02 || sf.minTopY > footY + 0.42) continue;
+      const surfY = evalScannedSurfaceY(sf, probeX, probeZ, 0.20);
+      if (surfY === null) continue;
+      const dy = surfY - footY;
+      if (dy > 0.02 && dy <= 0.38 && surfY > bestY) {
+        bestY = surfY;
+        bestPf = null;
+        found = true;
+        if (sf.isCyl) {
+          const dx = probeX - sf.cx;
+          const dz = probeZ - sf.cz;
+          const dist = Math.hypot(dx, dz);
+          const maxR = Math.max(0.2, sf.r - 0.14);
+          if (dist > maxR && dist > 0.001) {
+            landX = sf.cx + (dx / dist) * maxR;
+            landZ = sf.cz + (dz / dist) * maxR;
+          } else {
+            landX = probeX;
+            landZ = probeZ;
+          }
+        } else {
+          landX = Math.max(sf.xMin + 0.08, Math.min(sf.xMax - 0.08, probeX));
+          landZ = Math.max(sf.zMin + 0.08, Math.min(sf.zMax - 0.08, probeZ));
+        }
+      }
+    }
+  }
+
+  if (!found) return null;
   return { x: landX, z: landZ, y: bestY, platform: bestPf };
 }
 
@@ -1840,6 +2079,7 @@ function resolveCurrentLocationInfo(x, y, z, currentPlatform) {
     return z < 0 ? { name: '特別教室棟 3F 外廊下', sub: '3F' } : { name: '本館 3F 外廊下', sub: '3F' };
   }
   if (y >= 3.2) {
+    if (x >= -56.6 && x <= -46.3 && z >= 12.5 && z <= 25.8) return { name: '本館 2F 西テラス', sub: '2F' };
     if (x >= -37.5 && x <= -33.2 && z > -14.5 && z < 13.5) return { name: '2F 西側渡り廊下', sub: '2F' };
     if (x > 27.5 && z > 11.0) return { name: '2F 連絡渡り廊下', sub: '2F' };
     return z < 0 ? { name: '特別教室棟 2F 外廊下', sub: '2F' } : { name: '本館 2F 外廊下', sub: '2F' };
@@ -1885,9 +2125,9 @@ const STAR_CANDIDATES = {
     { id: 'st-m-crbeam',  x: 16.0,   y: 9.86, z: -14.78, label: '屋上渡り廊下 門型梁' }
   ],
   hard: [
-    { id: 'st-h-mroof-e', x: 22.0,   y: 14.84, z: 19.5,  label: '本館 屋上（東端）', priority: true },
+    { id: 'st-h-mroof-e', x: 22.0,   y: 14.82, z: 19.5,  label: '本館 屋上（東端）', priority: true },
     { id: 'st-h-mroof-r', x: -41.5,  y: 15.98, z: 12.62, label: '本館 屋上手すり', priority: true },
-    { id: 'st-h-mpent',   x: -32.3,  y: 17.74, z: 19.8,  label: '本館 屋上塔屋', priority: true },
+    { id: 'st-h-mpent',   x: -32.3,  y: 17.87, z: 19.8,  label: '本館 屋上塔屋', priority: true },
     { id: 'st-h-obsbase', x: -19.6,  y: 12.42, z: -18.0, label: '天文台 ドーム基壇', priority: true },
     { id: 'st-h-obsdeck', x: -31.0,  y: 13.68, z: -20.8, label: '天文台 展望デッキ', priority: true },
     { id: 'st-h-obsdome', x: -22.2,  y: 16.10, z: -20.5, label: '天文台ドーム頂上', priority: true },
@@ -2551,7 +2791,7 @@ export class CampusWalkController {
     this._runMomentum = 0;
     this._dashMomentum = 0;
     this._isDashing = false;
-    this._scanned1fFloors = null;
+    this._scannedSurfaces = null;
     this._currentPlatform = null;
     this.fallingDuration = 0;
     this.parachuteOpen = false;
@@ -2787,7 +3027,7 @@ export class CampusWalkController {
         this._setParachuteOpen(false, { manual: true, playSound: true });
         return;
       }
-      const sup = findSupportBelow(this.pos.x, this.pos.z, this.pos.y, this.pos.y, false, this._scanned1fFloors);
+      const sup = findSupportBelow(this.pos.x, this.pos.z, this.pos.y, this.pos.y, false, this._scannedSurfaces);
       const heightAbove = Math.max(0, this.pos.y - sup.topY);
       if (heightAbove >= 1.2 && this.vy <= 0.5) {
         this._setParachuteOpen(true, { manual: true, playSound: true });
@@ -3214,9 +3454,10 @@ export class CampusWalkController {
 
     // Activate Open-World Anime Visual Atmosphere + External TPS Camera
     this.campus.setOpenWorldVisualMode(true);
-    // One-time static 1F floor/slab/lawn/curb/stone Box3 + top-triangle scan (zero per-frame Raycaster!)
-    if (!this._scanned1fFloors) {
-      this._scanned1fFloors = scanStatic1fFloorSurfaces(this.scene, this.walkGroup);
+    // One-time static 1F + rooftop/terrace/solar-panel Box3 & slope-triangle scan + named platform sync (zero per-frame Raycaster!)
+    if (!this._scannedSurfaces) {
+      syncPlatformsToSceneMeshes(this.scene);
+      this._scannedSurfaces = scanStaticWalkSurfaces(this.scene, this.walkGroup);
     }
     this.setCalendarSeason(initialSeason, { silentCallback: false });
     this.jumpToLocation(initialLocation);
@@ -3331,8 +3572,8 @@ export class CampusWalkController {
     this.floor = sp.floor;
     const clamped = clampToFloorZones(this.floor, sp.x, sp.z, sp.x, sp.z);
     const baseY = getGroundHeight(this.floor, clamped.x, clamped.z, clamped.zone);
-    const sup = findSupportBelow(clamped.x, clamped.z, baseY, baseY, true, this._scanned1fFloors);
-    const spawnY = this.floor === 1 ? Math.max(baseY, sup.topY) : baseY;
+    const sup = findSupportBelow(clamped.x, clamped.z, baseY, baseY, true, this._scannedSurfaces);
+    const spawnY = Math.max(baseY, sup.topY);
     this.pos.set(clamped.x, spawnY, clamped.z);
     this.vy = 0;
     this.velX = 0;
@@ -3379,8 +3620,8 @@ export class CampusWalkController {
     const lz = t.z - Math.cos(exitYaw) * 1.35;
     const clamped = clampToFloorZones(this.floor, t.x, t.z, lx, lz);
     const baseY = getGroundHeight(this.floor, clamped.x, clamped.z, clamped.zone);
-    const sup = findSupportBelow(clamped.x, clamped.z, baseY, baseY, true, this._scanned1fFloors);
-    const spawnY = this.floor === 1 ? Math.max(baseY, sup.topY) : baseY;
+    const sup = findSupportBelow(clamped.x, clamped.z, baseY, baseY, true, this._scannedSurfaces);
+    const spawnY = Math.max(baseY, sup.topY);
     this.pos.set(clamped.x, spawnY, clamped.z);
     this.vy = 0;
     this.velX = 0;
@@ -3659,8 +3900,8 @@ export class CampusWalkController {
       }
     }
 
-    // 4) Vertical Gravity, Paw-Parachute Auto-Deploy/Glide, Landing & 0.35m Edge Mantle (Zero Raycaster!)
-    let support = findSupportBelow(this.pos.x, this.pos.z, this.pos.y, prevY, this.grounded, this._scanned1fFloors);
+    // 4) Vertical Gravity, Paw-Parachute Auto-Deploy/Glide, Landing & 0.38m Edge Mantle (Zero Raycaster!)
+    let support = findSupportBelow(this.pos.x, this.pos.z, this.pos.y, prevY, this.grounded, this._scannedSurfaces);
 
     if (this.grounded) {
       const dySup = support.topY - this.pos.y;
@@ -3718,12 +3959,12 @@ export class CampusWalkController {
       }
       const nextY = this.pos.y + this.vy * safeDelta;
 
-      // Check graceful feline edge mantle (+0.35m climb-up when jumping onto railing/beam/roof; disabled while gliding)
+      // Check graceful feline edge mantle (+0.38m climb-up when jumping onto railing/beam/roof/solar-panel; disabled while gliding)
       const hasHorizIntent = inputMag > 0.06 || Math.hypot(this.velX, this.velZ) > 0.85;
       const mantleDirX = inputMag > 0.06 ? moveDirX : -Math.sin(this.avatarYaw);
       const mantleDirZ = inputMag > 0.06 ? moveDirZ : -Math.cos(this.avatarYaw);
       const mantle = (!this.parachuteOpen && hasHorizIntent && this.vy <= 3.2 && this.vy >= -6.5)
-        ? tryEdgeMantle(this.pos.x, this.pos.z, nextY, mantleDirX, mantleDirZ)
+        ? tryEdgeMantle(this.pos.x, this.pos.z, nextY, mantleDirX, mantleDirZ, this._scannedSurfaces)
         : null;
 
       if (mantle) {

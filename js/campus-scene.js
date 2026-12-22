@@ -1085,6 +1085,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     // 5. GROUND, CAMPUS TERRAIN, COURTS, TREES & EXTERIOR LANDSCAPE
     // =========================================================================
     const staticGroup = new THREE.Group();
+    staticGroup.name = 'CampusStaticGround';
     scene.add(staticGroup);
 
     function addBox(parent, w, h, d, x, y, z, mat, cast = true, receive = true) {
@@ -1444,6 +1445,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     // =========================================================================
     const athletic1FGroup = new THREE.Group();
     const athleticRoofGroup = new THREE.Group();
+    athleticRoofGroup.name = 'CampusAthleticRoofs';
     scene.add(athletic1FGroup);
     scene.add(athleticRoofGroup);
 
@@ -2398,6 +2400,9 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     };
 
     [1, 2, 3, 4].forEach((f) => {
+      floorLayers[f].shell.name = `CampusFloorShell_${f}`;
+      floorLayers[f].interior.name = `CampusFloorInterior_${f}`;
+      roofLayers[f].name = `CampusRoofLayer_${f}`;
       scene.add(floorLayers[f].shell);
       scene.add(floorLayers[f].interior);
       scene.add(roofLayers[f]);
@@ -2664,7 +2669,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       const grp = floorLayers[floorNum].shell;
 
       // 1) Projecting cantilevered corridor floor slab
-      addBox(grp, len, slabH, CORRIDOR_DEPTH, cx, y0 + slabH * 0.5, midZ, corridorSlabMat, true, true);
+      const corridorSlabMesh = addBox(grp, len, slabH, CORRIDOR_DEPTH, cx, y0 + slabH * 0.5, midZ, corridorSlabMat, true, true);
+      corridorSlabMesh.userData.walkableSurface = true;
 
       // 2) Warm ochre-beige recessed classroom wall strip behind the corridor (lightweight MeshLambertMaterial)
       const repBack = Math.max(1, Math.round(len / 9.0));
@@ -3319,7 +3325,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       }
 
       // Cantilevered Exterior Open Corridors on North (Courtyard-facing) side of 本館 (2F〜4F)
-      // - West (Ground-side) dead-ends on 2F, 3F, 4F are CLOSED with L-return safety railings.
+      // - 2F West end stays completely OPEN at X=-46.4 so the 2F open corridor connects seamlessly onto the 2F West Terrace!
+      // - 3F & 4F West (Ground-side) dead-ends are CLOSED with L-return safety railings.
       // - 2F & 3F East ends stay completely OPEN at X=27.5 to join flush into the 2F & 3F Media Center skybridges!
       // - 4F East end has no skybridge and is CLOSED with an L-return safety railing.
       if (f === 1) {
@@ -3329,7 +3336,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         addCorridorCeilingLamps(1, -33.5, 11.9, MZ(10), -1);
         addCorridorCeilingLamps(1, 20.1, 27.5, MZ(10), -1);
       } else if (f === 2) {
-        addOpenCorridor(2, -46.4, -37.3, MZ(10), -1, { closeWest: true });
+        addOpenCorridor(2, -46.4, -37.3, MZ(10), -1);
         addOpenCorridor(2, -33.5, 11.9, MZ(10), -1);
         addOpenCorridor(2, 20.1, 27.5, MZ(10), -1);
       } else if (f === 3) {
@@ -3353,9 +3360,13 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       const wDepth = wzSouth - wzNorth, wCz = (wzNorth + wzSouth) * 0.5;
       const ry = FLOOR_H;
       // Flat roof terrace slab overhanging north to align seamlessly with the 2F open corridor
-      addBox(roofLayers[1], wLen + 0.5, 0.44, wDepth, wCx - 0.15, ry + 0.22, wCz, corridorSlabMat, true, true);
-      // White vertical-picket safety railings around North, West, and South edges of the 1F roof terrace
+      const terraceSlab = addBox(roofLayers[1], wLen + 0.5, 0.44, wDepth, wCx - 0.15, ry + 0.22, wCz, corridorSlabMat, true, true);
+      terraceSlab.name = 'MainBuilding2FWestTerraceSlab';
+      // White vertical-picket safety railings around North, West, and South outer perimeter (joined cleanly at corners & 2F corridor)
       const rH = 1.12;
+      const railNorthZ = wzNorth + 0.08;
+      const railSouthZ = wzSouth - 0.10;
+      const railWestX = wx1 - 0.18;
       const mkRail = (len, x, z, rotY = 0) => {
         const rTex = createRailingTexture(Math.max(2, Math.round(len / 2.2)));
         const rMat = new THREE.MeshStandardMaterial({ map: rTex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.45 });
@@ -3365,9 +3376,16 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         roofLayers[1].add(rp);
         addBox(roofLayers[1], rotY === 0 ? len : 0.10, 0.08, rotY === 0 ? 0.10 : len, x, ry + 0.44 + rH, z, corridorRailBarMat, false, false);
       };
-      mkRail(wLen, wCx, wzNorth + 0.08, 0);
-      mkRail(wDepth - 0.2, wx1 - 0.18, wCz, Math.PI / 2);
-      mkRail(wLen, wCx, wzSouth - 0.10, 0);
+      const northRailEndX = -46.40; // Flush with 2F open corridor outer railing start
+      const northRailLen = northRailEndX - railWestX;
+      mkRail(northRailLen, (railWestX + northRailEndX) * 0.5, railNorthZ, 0);
+      const westRailLen = railSouthZ - railNorthZ;
+      mkRail(westRailLen, railWestX, (railNorthZ + railSouthZ) * 0.5, Math.PI / 2);
+      const southRailLen = wx2 - railWestX;
+      mkRail(southRailLen, (railWestX + wx2) * 0.5, railSouthZ, 0);
+      // Crisp NW & SW outer corner posts closing the miter joints cleanly
+      addBox(roofLayers[1], 0.10, rH, 0.10, railWestX, ry + 0.44 + rH * 0.5, railNorthZ, corridorRailBarMat, false, false);
+      addBox(roofLayers[1], 0.10, rH, 0.10, railWestX, ry + 0.44 + rH * 0.5, railSouthZ, corridorRailBarMat, false, false);
     }
 
     // 本館 4F Main Roof + Sharp Overhanging Concrete South/Side Eaves + Stepped Eave over Protruding Stairwell + Solar Panel Racks
@@ -3375,7 +3393,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     const eaveOverS = 1.25;
     const eaveOverSide = 1.15;
     // Main roof waterproofing deck
-    addBox(roofLayers[4], mW4 + 0.4, 0.42, mD + 0.4, mCx4, 4 * FLOOR_H + 0.21, mCz, roofMat);
+    const mainRoofDeck = addBox(roofLayers[4], mW4 + 0.4, 0.42, mD + 0.4, mCx4, 4 * FLOOR_H + 0.21, mCz, roofMat);
+    mainRoofDeck.name = 'MainBuilding4FRoofDeck';
     // Sharp overhanging concrete slab eave (#9a958e) projecting cleanly across South front & East/West ends
     addBox(roofLayers[4], mW4 + eaveOverSide * 2, 0.34, eaveOverS + 0.5, mCx4, 4 * FLOOR_H + 0.22, mainFrontZ + eaveOverS * 0.5 - 0.1, mainRoofEaveMat, true, true);
     addBox(roofLayers[4], mW4 + eaveOverSide * 2 - 0.1, 0.06, eaveOverS + 0.2, mCx4, 4 * FLOOR_H + 0.03, mainFrontZ + eaveOverS * 0.5 - 0.05, mainRoofSoffitMat, false, true);
@@ -3406,7 +3425,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       addBox(roofLayers[4], 7.4, 2.8, 5.2, phX, mRoofY + 1.40, mCz - 0.2, phWarmMat);
       addBox(roofLayers[4], 1.8, 3.4, 5.4, phX + 2.8, mRoofY + 1.70, mCz - 0.2, phWarmMat);
       addBox(roofLayers[4], 5.0, 2.5, 1.6, phX - 0.5, mRoofY + 1.25, mCz - 2.3, phDarkMat);
-      addBox(roofLayers[4], 7.6, 0.26, 5.6, phX, mRoofY + 2.90, mCz - 0.2, roofMat);
+      const mainPentRoof = addBox(roofLayers[4], 7.6, 0.26, 5.6, phX, mRoofY + 2.90, mCz - 0.2, roofMat);
+      mainPentRoof.name = 'MainBuildingPenthouseRoof';
       // Compact rooftop HVAC service box beside penthouse (natural step-up toward penthouse roof)
       addBox(roofLayers[4], 2.0, 1.36, 1.8, phX + 4.8, mRoofY + 0.68, mCz - 0.2, hvacMat);
       // Slender rooftop antenna mast with crossbars
@@ -3420,7 +3440,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     // 2 elevated south-facing solar panel banks (太陽光パネル 2列: clearly raised on metal rack frames per photos 2 & 3)
     {
       const solarRackBoxes = [];
-      [[-17.2, 18.2], [9.2, 18.2]].forEach(([sx, sz]) => {
+      [[-17.2, 18.2], [9.2, 18.2]].forEach(([sx, sz], bankIdx) => {
         const bankLen = 18.0, bankD = 4.2;
         // Raised steel rack trusses (higher at north edge so south-facing panels tilt prominently above parapet)
         for (let dx = -8.0; dx <= 8.1; dx += 4.0) {
@@ -3431,6 +3451,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         solarRackBoxes.push({ x: sx, y: mRoofY + 0.78, z: sz + 1.55, w: bankLen - 0.6, h: 0.16, d: 0.18 });
 
         const panel = new THREE.Mesh(new THREE.BoxGeometry(bankLen, 0.12, bankD), solarMat);
+        panel.name = `MainRoofSolarPanel_${bankIdx}`;
         panel.position.set(sx, mRoofY + 1.52, sz);
         panel.rotation.x = 0.38;
         panel.castShadow = true;
@@ -3466,7 +3487,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
 
     // 特別教室棟 3F Roof + Top Open-Corridor Eave (ひさし) + Observatory Dome + Water Tank + HVAC
     const sW = SX(20) - SX(-24), sCx = (SX(-24) + SX(20)) / 2, sD = SZ(-8) - SZ(-17), sCz = (SZ(-17) + SZ(-8)) / 2;
-    addBox(roofLayers[3], sW + 0.8, 0.44, sD + 0.7, sCx, 3 * FLOOR_H + 0.22, sCz, roofMat);
+    const specRoofDeck = addBox(roofLayers[3], sW + 0.8, 0.44, sD + 0.7, sCx, 3 * FLOOR_H + 0.22, sCz, roofMat);
+    specRoofDeck.name = 'SpecialBuilding3FRoofDeck';
     addOpenCorridorEave(3, -38.0, 34.5, SZ(-8), +1, [-38.30, -13.0]);
     addBox(roofLayers[3], sW + 1.0, 0.52, 0.45, sCx, 3 * FLOOR_H + 0.52, SZ(-17) - 0.1, parapetMat);
     addBox(roofLayers[3], sW + 1.0, 0.52, 0.45, sCx, 3 * FLOOR_H + 0.52, SZ(-8) + 0.1, parapetMat);
@@ -3475,14 +3497,17 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     const domeZ = sCz;
     // West rooftop stairwell/penthouse box near west end (X: -35.8..-26.2)
     addBox(roofLayers[3], 9.6, 2.2, 5.8, -31.0, domeBaseY + 1.1, domeZ - 0.3, new THREE.MeshStandardMaterial({ color: COLORS.specialWall, roughness: 0.72 }));
-    addBox(roofLayers[3], 10.0, 0.26, 6.2, -31.0, domeBaseY + 2.33, domeZ - 0.3, roofMat);
+    const specPentRoof = addBox(roofLayers[3], 10.0, 0.26, 6.2, -31.0, domeBaseY + 2.33, domeZ - 0.3, roofMat);
+    specPentRoof.name = 'SpecialBuildingPenthouseRoof';
     // Astronomical Observatory Dome tucked inward immediately east of the penthouse (X = -22.2)
     const domeX = -22.2;
-    addBox(roofLayers[3], 6.4, 1.2, 6.2, domeX, domeBaseY + 0.6, domeZ, new THREE.MeshStandardMaterial({ color: COLORS.domeDrum, roughness: 0.75 }));
+    const obsBase = addBox(roofLayers[3], 6.4, 1.2, 6.2, domeX, domeBaseY + 0.6, domeZ, new THREE.MeshStandardMaterial({ color: COLORS.domeDrum, roughness: 0.75 }));
+    obsBase.name = 'ObservatoryBase';
     const domeDrum = new THREE.Mesh(
       new THREE.CylinderGeometry(2.4, 2.55, 1.25, 20),
       new THREE.MeshStandardMaterial({ color: COLORS.domeDrum, roughness: 0.62 })
     );
+    domeDrum.name = 'ObservatoryDomeDrum';
     domeDrum.position.set(domeX, domeBaseY + 1.82, domeZ);
     domeDrum.castShadow = true;
     roofLayers[3].add(domeDrum);
@@ -3491,6 +3516,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       new THREE.SphereGeometry(2.48, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2),
       new THREE.MeshStandardMaterial({ color: COLORS.domeCap, emissive: 0xffc864, emissiveIntensity: 0.0, roughness: 0.35, metalness: 0.12 })
     );
+    domeCap.name = 'ObservatoryDomeCap';
     domeCap.position.set(domeX, domeBaseY + 2.4, domeZ);
     domeCap.castShadow = true;
     roofLayers[3].add(domeCap);
@@ -3499,6 +3525,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       new THREE.BoxGeometry(0.58, 1.85, 2.5),
       new THREE.MeshStandardMaterial({ color: 0x64748b })
     );
+    slit.name = 'ObservatoryDomeSlit';
     slit.position.set(domeX, domeBaseY + 3.52, domeZ + 0.45);
     roofLayers[3].add(slit);
 
@@ -3966,7 +3993,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         // Concrete structural slab (flush with 本館 corridor slab; 3F slab forms the ceiling of 2F bridge)
         addBox(shellGrp, bW + 0.06, slabH, bD, bCx, y0 + slabH * 0.5, bCz, soffitConcMat, true, true);
         // Smooth gray mortar/waterproof walkway deck flush with corridor surface + center expansion seam line
-        addBox(shellGrp, bW + 0.08, 0.03, innerZ2 - innerZ1, bCx, yDeck + 0.015, bCz, deckMat, false, true);
+        const bridgeDeckMesh = addBox(shellGrp, bW + 0.08, 0.03, innerZ2 - innerZ1, bCx, yDeck + 0.015, bCz, deckMat, false, true);
+        bridgeDeckMesh.userData.walkableSurface = true;
         addBox(shellGrp, bW + 0.04, 0.012, 0.035, bCx, yDeck + 0.032, bCz, deckSeamMat, false, false);
 
         // South (bz2) & North (bz1) solid parapet waist walls: brown-gray tile exterior, raw concrete interior, concrete coping
