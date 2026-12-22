@@ -44,6 +44,11 @@ export const CORRIDOR_ROOM_SIGNS = [
   { id: 'sign-g1-train',    floor: 1, x: 38.2,  y: 2.65, z: -62.8,  name: 'トレーニングルーム',     sub: '運動部活動施設', cat: 'sports' },
   { id: 'sign-g1-tennis',   floor: 1, x: 37.0,  y: 2.35, z: -80.5,  name: 'テニスコート',           sub: '体育館東側（2面）', cat: 'sports' },
   { id: 'sign-g1-gym',      floor: 1, x: 26.8,  y: 3.10, z: -74.0,  name: '体育館',                 sub: '入口前アプローチ', cat: 'sports' },
+  // -------------------- 1F グラウンド（土トラック・人工芝フィールド全域） --------------------
+  { id: 'sign-g1-grd-ent',  floor: 1, x: -72.0, y: 2.55, z: 7.2,    name: 'グラウンド（トラック）', sub: '運動場 入口・土グラウンド', cat: 'sports', range: 15.0 },
+  { id: 'sign-g1-grd-trk',  floor: 1, x: -95.0, y: 2.55, z: 27.5,   name: 'グラウンド（トラック）', sub: '運動場 陸上トラック（56×107m）', cat: 'sports', range: 22.0 },
+  { id: 'sign-g1-grd-turf', floor: 1, x: -130.0, y: 2.55, z: 27.5,  name: 'グラウンド（人工芝）',   sub: '人工芝フィールド（78×107m）', cat: 'sports', range: 24.0 },
+  { id: 'sign-g1-grd-mid',  floor: 1, x: -162.0, y: 2.55, z: 27.5,  name: 'グラウンド（人工芝）',   sub: 'サッカー場 センターサークル', cat: 'sports', range: 26.0 },
 
   // -------------------- 特別教室棟 2F（南側外廊下沿い） --------------------
   { id: 'sign-s2-staff',    floor: 2, x: -24.5, y: 6.35, z: -14.88, name: '職員室',                 sub: '特別教室棟 2F', cat: 'admin' },
@@ -83,42 +88,53 @@ export const CORRIDOR_ROOM_SIGNS = [
 ];
 
 // ============================================================================
-// 3. 歩行可能ゾーン（1F地上は京教ロード〜常香庵〜昇降口ピロティ〜中庭〜体育館道までワープなしで完全連続！）
-//    ※ 外廊下・屋上の行き止まり手すりの約0.35m内側で安全にクランプ
+// 3. 歩行可能ゾーン（1F地上は京教ロード〜常香庵〜昇降口ピロティ〜中庭〜グラウンド人工芝〜体育館道までワープなしで完全連続！）
+//    ※ 外廊下・屋上の行き止まり手すりや敷地外周フェンスの内側で安全にクランプ
 // ============================================================================
 const WALK_ZONES = {
   1: [
     // 京教ロード（南口横断歩道〜正門まで全長徒歩アプローチ）
-    { id: 'g1-kyokyo',       xMin: -35.6, xMax: -25.2, zMin: 76.5,  zMax: 245.5, y: 0.08, openSky: true },
+    { id: 'g1-kyokyo',          xMin: -35.6,  xMax: -25.2, zMin: 76.5,   zMax: 245.5, y: 0.08, openSky: true },
     // 正門〜正面ロータリー南〜前庭東西アプローチ（常香庵前へ直結）
-    { id: 'g1-gate-drive',   xMin: -35.6, xMax: 35.15, zMin: 47.0,  zMax: 78.5,  y: 0.09, openSky: true },
+    { id: 'g1-gate-drive',      xMin: -35.6,  xMax: 35.15, zMin: 47.0,   zMax: 78.5,  y: 0.09, openSky: true },
     // 正面ロータリー西側・北側（本館正面玄関前）・東側
-    { id: 'g1-rotary-w',     xMin: -43.0, xMax: -34.2, zMin: 29.2,  zMax: 54.0,  y: 0.09, openSky: true },
-    { id: 'g1-rotary-n',     xMin: -43.0, xMax: -13.0, zMin: 27.6,  zMax: 35.2,  y: 0.09, openSky: true },
-    { id: 'g1-rotary-e',     xMin: -17.0, xMax: -9.0,  zMin: 29.2,  zMax: 54.0,  y: 0.09, openSky: true },
+    { id: 'g1-rotary-w',        xMin: -43.0,  xMax: -34.2, zMin: 29.2,   zMax: 54.0,  y: 0.09, openSky: true },
+    { id: 'g1-rotary-n',        xMin: -43.0,  xMax: -13.0, zMin: 27.6,   zMax: 35.2,  y: 0.09, openSky: true },
+    { id: 'g1-rotary-e',        xMin: -17.0,  xMax: -9.0,  zMin: 29.2,   zMax: 54.0,  y: 0.09, openSky: true },
+    // 正面ロータリー西側進入路 ＆ 西側駐車場（グラウンド南東側へ直接連続接続）
+    { id: 'g1-rotary-west-rd',  xMin: -67.5,  xMax: -42.2, zMin: 34.4,   zMax: 41.2,  y: 0.09, openSky: true },
+    { id: 'g1-west-parking',    xMin: -67.5,  xMax: -42.2, zMin: 40.5,   zMax: 79.0,  y: 0.04, openSky: true },
+    // 本館 1F 西端脇の南北連絡路（西側赤舗装 ⇄ ロータリー西進入路 ⇄ グラウンド）
+    { id: 'g1-main-west-pass',  xMin: -67.5,  xMax: -56.9, zMin: 13.2,   zMax: 35.4,  y: 0.09, openSky: true },
     // 本館前庭プロムナード ＆ 茶庭「常香庵」アプローチ（東西アプローチと渡り廊下下へ完全連結）
-    { id: 'g1-jokoan-lawn',  xMin: 10.50, xMax: 35.15, zMin: 26.40, zMax: 48.20, y: 0.16, openSky: true },
+    { id: 'g1-jokoan-lawn',     xMin: 10.50,  xMax: 35.15, zMin: 26.40,  zMax: 48.20, y: 0.16, openSky: true },
     // 渡り廊下下の通り抜け（前庭・常香庵 ⇄ 連絡棟東側広場へ連続接続）
-    { id: 'g1-under-sky',    xMin: 27.95, xMax: 35.15, zMin: 13.20, zMax: 29.20, y: 0.06, openSky: true },
+    { id: 'g1-under-sky',       xMin: 27.95,  xMax: 35.15, zMin: 13.20,  zMax: 29.20, y: 0.06, openSky: true },
     // 連絡棟東側広場（生徒昇降口正面・東側2段テラス含む）
-    { id: 'g1-east-plaza',   xMin: 20.45, xMax: 35.15, zMin: -14.8, zMax: 13.85, y: 0.06, openSky: true },
+    { id: 'g1-east-plaza',      xMin: 20.45,  xMax: 35.15, zMin: -14.8,  zMax: 13.85, y: 0.06, openSky: true },
     // 連絡棟（生徒昇降口）1F ピロティ吹き抜け通り抜け（東側テラス top=0.36 ⇄ 1F 校章の中庭コートへ徒歩直結！）
-    { id: 'g1-conn-piloti',  xMin: 10.80, xMax: 21.10, zMin: -5.85, zMax: -1.95, y: 0.36, ceilingY: 3.04 },
+    { id: 'g1-conn-piloti',     xMin: 10.80,  xMax: 21.10, zMin: -5.85,  zMax: -1.95, y: 0.36, ceilingY: 3.04 },
     // 1F 校章の中庭コート（コート上面 top=0.12、校章部 0.16）
-    { id: 'g1-court',        xMin: -33.2, xMax: 11.45, zMin: -14.35, zMax: 13.85, y: 0.12, openSky: true },
+    { id: 'g1-court',           xMin: -33.2,  xMax: 11.45, zMin: -14.35, zMax: 13.85, y: 0.12, openSky: true },
     // 1F 西側ピロティ下通路（床スラブ top=0.24）
-    { id: 'g1-piloti',       xMin: -37.2, xMax: -33.0, zMin: -14.35, zMax: 13.85, y: 0.24, ceilingY: 3.15 },
+    { id: 'g1-piloti',          xMin: -37.2,  xMax: -33.0, zMin: -14.35, zMax: 13.85, y: 0.24, ceilingY: 3.15 },
     // 1F 西側アプローチ（特別教室棟西脇・西側ヤード top=0.05/0.09）
-    { id: 'g1-west-link',    xMin: -41.0, xMax: -36.9, zMin: -35.2,  zMax: 13.85, y: 0.05, openSky: true },
+    { id: 'g1-west-link',       xMin: -41.0,  xMax: -36.9, zMin: -35.2,  zMax: 13.85, y: 0.05, openSky: true },
+    // 1F 西側赤舗装コート（西側ピロティ ⇄ グラウンドへ一直線に抜けるメイン動線）
+    { id: 'g1-west-red',        xMin: -67.5,  xMax: -36.8, zMin: 0.45,   zMax: 13.85, y: 0.09, openSky: true },
+    // 1F 西側ヤード中央広場（西倉庫列と東ロッカー列の間の開放空間・北側フェンス内側まで）
+    { id: 'g1-west-yard',       xMin: -59.5,  xMax: -45.6, zMin: -25.4,  zMax: 1.0,   y: 0.05, openSky: true },
+    // 1F グラウンド（運動場全域：東側 土トラック X:-123..-67 ＋ 西側 人工芝フィールド X:-201..-123、上面 Y=0.04）
+    { id: 'g1-ground',          xMin: -200.2, xMax: -66.8, zMin: -25.2,  zMax: 80.2,  y: 0.04, openSky: true },
     // 1F 特別教室棟北側プロムナード（キャンパス基壇 top=0.00）
-    { id: 'g1-north-walk',   xMin: -41.0, xMax: 36.65, zMin: -35.2,  zMax: -26.6, y: 0.00, openSky: true },
+    { id: 'g1-north-walk',      xMin: -41.0,  xMax: 36.65, zMin: -35.2,  zMax: -26.6, y: 0.00, openSky: true },
     // 1F 特別教室棟東脇の接続通路（東側広場 ⇄ 体育館への屋根付き通路）
-    { id: 'g1-east-link',    xMin: 34.75, xMax: 36.65, zMin: -27.2,  zMax: -14.4, y: 0.00, openSky: true },
+    { id: 'g1-east-link',       xMin: 34.75,  xMax: 36.65, zMin: -27.2,  zMax: -14.4, y: 0.00, openSky: true },
     // 1F 体育館への屋根付き屋外通路（バレーコートと格技室・トレ室の間）
-    { id: 'g1-gym-walk',     xMin: 35.10, xMax: 36.50, zMin: -73.8,  zMax: -26.2, y: 0.00, ceilingY: 3.04 },
+    { id: 'g1-gym-walk',        xMin: 35.10,  xMax: 36.50, zMin: -73.8,  zMax: -26.2, y: 0.00, ceilingY: 3.04 },
     // 1F 体育館入口前アプローチ（南側正面〜東側テニスコート脇）
-    { id: 'g1-gym-front',    xMin: 11.5,  xMax: 36.65, zMin: -73.4,  zMax: -71.3, y: 0.00, openSky: true },
-    { id: 'g1-gym-east',     xMin: 30.7,  xMax: 36.65, zMin: -87.5,  zMax: -71.3, y: 0.00, openSky: true }
+    { id: 'g1-gym-front',       xMin: 11.5,   xMax: 36.65, zMin: -73.4,  zMax: -71.3, y: 0.00, openSky: true },
+    { id: 'g1-gym-east',        xMin: 30.7,   xMax: 36.65, zMin: -87.5,  zMax: -71.3, y: 0.00, openSky: true }
   ],
   2: [
     // 本館 2F 北側外廊下（西端手すり -46.35 の0.37m内側〜中央）
@@ -256,15 +272,16 @@ PORTAL_LINKS.forEach((link) => {
 
 // ファストトラベル先プリセット（初期スタート地点 = 京教ロード南口からの登校スタート！）
 const LOCATION_SPAWNS = {
-  kyokyo:    { floor: 1, x: -30.4, z: 222.0,  yaw: 0.0,            pitch: 0.03  }, // 京教ロード南口（並木道の先に正門・校舎を望む登校スタート）
-  courtyard: { floor: 1, x: -10.8, z: 4.8,    yaw: 0.08,           pitch: 0.06  }, // 1F 校章の中庭コート
-  jokoan:    { floor: 1, x: 18.4,  z: 38.6,   yaw: 0.24,           pitch: 0.04  }, // 1F 前庭・常香庵（茶庭門前）
-  gymway:    { floor: 1, x: 35.8,  z: -41.5,  yaw: 0.04,           pitch: -0.02 }, // 1F 体育館への道
-  f2:        { floor: 2, x: 24.5,  z: 13.55,  yaw: Math.PI * 0.45, pitch: -0.05 }, // 本館 2F 外廊下
-  f3:        { floor: 3, x: 28.4,  z: 13.55,  yaw: Math.PI * 0.44, pitch: -0.06 }, // 本館 3F・露天渡り廊下入口
-  f4:        { floor: 4, x: 20.5,  z: 13.55,  yaw: Math.PI * 0.44, pitch: -0.08 }, // 本館 4F 最上階パノラマ
-  skybridge: { floor: 3, x: 31.2,  z: 13.55,  yaw: Math.PI * 0.48, pitch: -0.04 }, // 3F 露天渡り廊下中央
-  special:   { floor: 3, x: -4.5,  z: -14.05, yaw: Math.PI * 0.54, pitch: -0.05 }  // 特別教室棟 3F（物理・地学・天文台）
+  kyokyo:    { floor: 1, x: -30.4,  z: 222.0,  yaw: 0.0,            pitch: 0.03  }, // 京教ロード南口（並木道の先に正門・校舎を望む登校スタート）
+  courtyard: { floor: 1, x: -10.8,  z: 4.8,    yaw: 0.08,           pitch: 0.06  }, // 1F 校章の中庭コート
+  jokoan:    { floor: 1, x: 18.4,   z: 38.6,   yaw: 0.24,           pitch: 0.04  }, // 1F 前庭・常香庵（茶庭門前）
+  ground:    { floor: 1, x: -134.0, z: 27.5,   yaw: Math.PI * 0.48, pitch: 0.04  }, // 1F グラウンド（人工芝フィールド・西山方面ビュー）
+  gymway:    { floor: 1, x: 35.8,   z: -41.5,  yaw: 0.04,           pitch: -0.02 }, // 1F 体育館への道
+  f2:        { floor: 2, x: 24.5,   z: 13.55,  yaw: Math.PI * 0.45, pitch: -0.05 }, // 本館 2F 外廊下
+  f3:        { floor: 3, x: 28.4,   z: 13.55,  yaw: Math.PI * 0.44, pitch: -0.06 }, // 本館 3F・露天渡り廊下入口
+  f4:        { floor: 4, x: 20.5,   z: 13.55,  yaw: Math.PI * 0.44, pitch: -0.08 }, // 本館 4F 最上階パノラマ
+  skybridge: { floor: 3, x: 31.2,   z: 13.55,  yaw: Math.PI * 0.48, pitch: -0.04 }, // 3F 露天渡り廊下中央
+  special:   { floor: 3, x: -4.5,   z: -14.05, yaw: Math.PI * 0.54, pitch: -0.05 }  // 特別教室棟 3F（物理・地学・天文台）
 };
 
 const PORTAL_ARROW_SVGS = {
@@ -697,8 +714,13 @@ function getGroundHeight(floor, x, z, activeZone) {
     return activeZone ? activeZone.y : 0.08;
   }
 
-  // 1) 京教ロード（Z >= 78.5）：車道 top=0.07(+白線0.09 -> 0.08)、歩道 top=0.13
-  if (z >= 78.5) {
+  // 0) グラウンド（運動場全域：土トラック＋人工芝フィールド、X: -201..-67, Z: -26..81, 上面 Y=0.04）
+  if (x <= -67.15 && z >= -26.0 && z <= 81.0) {
+    return 0.04;
+  }
+
+  // 1) 京教ロード（Z >= 78.5、グラウンド東側以外）：車道 top=0.07(+白線0.09 -> 0.08)、歩道 top=0.13
+  if (z >= 78.5 && x >= -42.0) {
     const distFromCenter = Math.abs(x - (-30.4));
     if (distFromCenter <= 3.50) return 0.08;
     if (distFromCenter >= 3.80) return 0.13;
@@ -751,16 +773,42 @@ function getGroundHeight(floor, x, z, activeZone) {
       return 0.24;
     }
 
-    // 西側ヤード（Z > 0.15 赤舗装 Y=0.09、Z <= 0.15 濃グレー舗装 Y=0.05）
+    // 西側ヤード（Z > 0.15 赤舗装 Y=0.09、Z <= 0.15 濃グレー舗装 Y=0.05、西端 X=-67 付近でグラウンド Y=0.04 へ滑らか接続）
     const westBase = z > 0.15 ? 0.09 : 0.05;
+    if (x < -66.65) {
+      return 0.04 + (westBase - 0.04) * smoothstep(-67.15, -66.65, x);
+    }
     if (x >= -37.55 && x < -37.2) {
       return westBase + (0.24 - westBase) * smoothstep(-37.55, -37.2, x);
     }
     return westBase;
   }
 
-  // 3) 南側前庭・常香庵・ロータリー・渡り廊下下（Z: 14.5 .. 78.5）
+  // 3) 南側前庭・常香庵・ロータリー・西側駐車場・渡り廊下下（Z: 14.5 .. 81.0）
   if (z > 14.5) {
+    // グラウンド東縁の緑地土手（X: -67.0..-63.6, Z: 14.5..81.0, 上面 Y=0.12）
+    if (x < -63.35) {
+      const eastNeighborY = (z >= 46.0) ? 0.04 : (z >= 34.8 && z <= 40.2 ? 0.09 : 0.00);
+      if (x < -66.75) {
+        return 0.04 + 0.08 * smoothstep(-67.15, -66.75, x);
+      }
+      if (x > -63.85) {
+        return 0.12 + (eastNeighborY - 0.12) * smoothstep(-63.85, -63.35, x);
+      }
+      return 0.12;
+    }
+
+    // 西側駐車場（X: -63.35..-43.8, Z: 46.0..80.0, top=0.04）
+    if (x < -43.8 && z >= 45.8) {
+      return 0.04;
+    }
+
+    // 本館 1F 西端脇（X: -63.35..-56.2, Z: 14.5..34.8）：キャンパス基壇 Y=0.00（南側進入路 Z>=34.8 で Y=0.09 へ接続）
+    if (x < -56.2 && z < 34.8) {
+      if (z > 34.2) return 0.09 * smoothstep(34.2, 34.8, z);
+      return 0.00;
+    }
+
     // 本館 1F 正面玄関ステップ（X: -46.0..-38.0, Z: 26.0..29.0, top=0.14）
     if (x >= -46.0 && x <= -38.0 && z >= 26.0 && z <= 29.0) {
       return 0.14;
@@ -1011,6 +1059,7 @@ export class CampusWalkController {
       if (this.pos.z < -10.0) return 'special';
       return 'f3';
     }
+    if (this.pos.x < -66.5) return 'ground';
     if (this.pos.z > 74.0) return 'kyokyo';
     if (this.pos.z > 24.0) return 'jokoan';
     return this.pos.z < -24.0 ? 'gymway' : 'courtyard';
@@ -1676,13 +1725,15 @@ export class CampusWalkController {
     const w = this._viewW;
     const h = this._viewH;
     const refY = this.pos.y + 1.44;
-    const maxDist = 9.0;
-    const fullDist = 4.8;
+    const defaultMaxDist = 9.0;
+    const defaultFullDist = 4.8;
     let anyAnimating = false;
 
     for (let i = 0; i < this.signNodes.length; i++) {
       const node = this.signNodes[i];
       const s = node.sign;
+      const signMaxDist = s.range || defaultMaxDist;
+      const signFullDist = s.range ? Math.min(s.range * 0.52, 12.0) : defaultFullDist;
 
       if (s.floor !== this.floor || Math.abs(s.y - refY) > 2.2) {
         if (node.visible) {
@@ -1696,7 +1747,7 @@ export class CampusWalkController {
       }
 
       const d = Math.hypot(this.pos.x - s.x, (refY - s.y) * 0.55, this.pos.z - s.z);
-      if (d > maxDist) {
+      if (d > signMaxDist) {
         if (node.visible) {
           node.visible = false;
           node.popProgress = 0;
@@ -1745,7 +1796,7 @@ export class CampusWalkController {
       const p = node.popProgress;
       const bounce = p < 1 ? (1 - Math.pow(1 - p, 3) + Math.sin(p * Math.PI) * 0.09) : 1.0;
 
-      const distFade = d <= fullDist ? 1.0 : smoothstep(maxDist, fullDist, d);
+      const distFade = d <= signFullDist ? 1.0 : smoothstep(signMaxDist, signFullDist, d);
       const alpha = distFade * Math.min(1, p * 1.4) * 0.96;
       const scale = (0.88 + 0.12 * distFade) * bounce;
       const liftY = (1 - Math.min(1, p)) * 10;

@@ -2260,45 +2260,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         }
       };
 
-      const pushBush = (x, z, sideSign, rScale = 1.0) => {
-        if (sideSign < 0 && x < cx - 7.8 && z > 103.0 && z < 125.0) return;
-        const rx = (0.85 + kRand() * 0.65) * rScale;
-        const ry = (0.58 + kRand() * 0.52) * rScale;
-        const rz = (0.95 + kRand() * 0.75) * rScale;
-        const tone = Math.floor(kRand() * 12);
-        foliageEntries.push({
-          x, y: ry * 0.62, z,
-          sx: rx, sy: ry, sz: rz,
-          rx: (kRand() - 0.5) * 0.25, ry: kRand() * Math.PI * 2, rz: (kRand() - 0.5) * 0.25,
-          type: 'shrub',
-          tone
-        });
-        if (kRand() < 0.68) {
-          foliageEntries.push({
-            x: x + sideSign * (0.35 + kRand() * 0.45),
-            y: ry * 0.48,
-            z: z + (kRand() - 0.5) * 1.15,
-            sx: rx * 0.78, sy: ry * 0.76, sz: rz * 0.82,
-            rx: 0, ry: kRand() * Math.PI * 2, rz: 0,
-            type: 'shrub',
-            tone: tone + 1
-          });
-        }
-      };
-
-      // Build BOTH West (sideSign = -1) and East (sideSign = +1) multi-layer woodland flanks
+      // Build BOTH West (sideSign = -1) and East (sideSign = +1) multi-layer woodland flanks (tall tree rows only; no ground bushes)
       [-1, 1].forEach((sideSign) => {
-        // Layer A: Continuous roadside low shrubs & hedges right behind the sidewalk curb (fills eye-level gaps!)
-        for (let z = zStart + 3.5; z <= zEnd - 4.0; z += 2.6 + kRand() * 1.1) {
-          const bx = cx + sideSign * (6.25 + kRand() * 1.35);
-          pushBush(bx, z, sideSign, 0.92 + kRand() * 0.35);
-          // Secondary mid-verge understory bush tucked between tree trunks
-          if (kRand() < 0.72) {
-            const ux = cx + sideSign * (8.8 + kRand() * 4.4);
-            pushBush(ux, z + (kRand() - 0.5) * 1.8, sideSign, 1.15 + kRand() * 0.55);
-          }
-        }
-
         // Layer B: Front boulevard row (natural green base ~80% + graceful sakura accents ~20%)
         let rowIdx = 0;
         for (let z = zStart + 5.5 + (sideSign > 0 ? 3.2 : 0); z <= zEnd - 5.5; z += 6.8 + kRand() * 2.4) {
