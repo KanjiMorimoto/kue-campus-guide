@@ -99,26 +99,26 @@ const WALK_ZONES = {
     // 本館前庭プロムナード ＆ 茶庭「常香庵」アプローチ（東西アプローチと渡り廊下下へ完全連結）
     { id: 'g1-jokoan-lawn',  xMin: 10.50, xMax: 35.15, zMin: 26.40, zMax: 48.20, y: 0.16, openSky: true },
     // 渡り廊下下の通り抜け（前庭・常香庵 ⇄ 連絡棟東側広場へ連続接続）
-    { id: 'g1-under-sky',    xMin: 27.95, xMax: 35.15, zMin: 13.20, zMax: 29.20, y: 0.08, openSky: true },
-    // 連絡棟東側広場（生徒昇降口正面）
-    { id: 'g1-east-plaza',   xMin: 20.45, xMax: 35.15, zMin: -14.8, zMax: 13.85, y: 0.08, openSky: true },
-    // 連絡棟（生徒昇降口）1F ピロティ吹き抜け通り抜け（東側広場 ⇄ 1F 校章の中庭コートへ徒歩直結！）
-    { id: 'g1-conn-piloti',  xMin: 10.80, xMax: 21.10, zMin: -5.85, zMax: -1.95, y: 0.16, ceilingY: 3.04 },
-    // 1F 校章の中庭コート
-    { id: 'g1-court',        xMin: -33.2, xMax: 11.45, zMin: -14.35, zMax: 13.85, y: 0.16, openSky: true },
-    // 1F 西側ピロティ下通路
+    { id: 'g1-under-sky',    xMin: 27.95, xMax: 35.15, zMin: 13.20, zMax: 29.20, y: 0.06, openSky: true },
+    // 連絡棟東側広場（生徒昇降口正面・東側2段テラス含む）
+    { id: 'g1-east-plaza',   xMin: 20.45, xMax: 35.15, zMin: -14.8, zMax: 13.85, y: 0.06, openSky: true },
+    // 連絡棟（生徒昇降口）1F ピロティ吹き抜け通り抜け（東側テラス top=0.36 ⇄ 1F 校章の中庭コートへ徒歩直結！）
+    { id: 'g1-conn-piloti',  xMin: 10.80, xMax: 21.10, zMin: -5.85, zMax: -1.95, y: 0.36, ceilingY: 3.04 },
+    // 1F 校章の中庭コート（コート上面 top=0.12、校章部 0.16）
+    { id: 'g1-court',        xMin: -33.2, xMax: 11.45, zMin: -14.35, zMax: 13.85, y: 0.12, openSky: true },
+    // 1F 西側ピロティ下通路（床スラブ top=0.24）
     { id: 'g1-piloti',       xMin: -37.2, xMax: -33.0, zMin: -14.35, zMax: 13.85, y: 0.24, ceilingY: 3.15 },
-    // 1F 西側アプローチ（特別教室棟西脇）
-    { id: 'g1-west-link',    xMin: -41.0, xMax: -36.9, zMin: -35.2,  zMax: 13.85, y: 0.08, openSky: true },
-    // 1F 特別教室棟北側プロムナード（バレーコート南側沿い）
-    { id: 'g1-north-walk',   xMin: -41.0, xMax: 36.65, zMin: -35.2,  zMax: -26.6, y: 0.08, openSky: true },
+    // 1F 西側アプローチ（特別教室棟西脇・西側ヤード top=0.05/0.09）
+    { id: 'g1-west-link',    xMin: -41.0, xMax: -36.9, zMin: -35.2,  zMax: 13.85, y: 0.05, openSky: true },
+    // 1F 特別教室棟北側プロムナード（キャンパス基壇 top=0.00）
+    { id: 'g1-north-walk',   xMin: -41.0, xMax: 36.65, zMin: -35.2,  zMax: -26.6, y: 0.00, openSky: true },
     // 1F 特別教室棟東脇の接続通路（東側広場 ⇄ 体育館への屋根付き通路）
-    { id: 'g1-east-link',    xMin: 34.75, xMax: 36.65, zMin: -27.2,  zMax: -14.4, y: 0.08, openSky: true },
+    { id: 'g1-east-link',    xMin: 34.75, xMax: 36.65, zMin: -27.2,  zMax: -14.4, y: 0.00, openSky: true },
     // 1F 体育館への屋根付き屋外通路（バレーコートと格技室・トレ室の間）
-    { id: 'g1-gym-walk',     xMin: 35.10, xMax: 36.50, zMin: -73.8,  zMax: -26.2, y: 0.08, ceilingY: 3.04 },
+    { id: 'g1-gym-walk',     xMin: 35.10, xMax: 36.50, zMin: -73.8,  zMax: -26.2, y: 0.00, ceilingY: 3.04 },
     // 1F 体育館入口前アプローチ（南側正面〜東側テニスコート脇）
-    { id: 'g1-gym-front',    xMin: 11.5,  xMax: 36.65, zMin: -73.4,  zMax: -71.3, y: 0.08, openSky: true },
-    { id: 'g1-gym-east',     xMin: 30.7,  xMax: 36.65, zMin: -87.5,  zMax: -71.3, y: 0.08, openSky: true }
+    { id: 'g1-gym-front',    xMin: 11.5,  xMax: 36.65, zMin: -73.4,  zMax: -71.3, y: 0.00, openSky: true },
+    { id: 'g1-gym-east',     xMin: 30.7,  xMax: 36.65, zMin: -87.5,  zMax: -71.3, y: 0.00, openSky: true }
   ],
   2: [
     // 本館 2F 北側外廊下（西端手すり -46.35 の0.37m内側〜中央）
@@ -155,13 +155,13 @@ export const PORTAL_LINKS = [
   // 本館 中央・連絡棟側階段（1F 生徒昇降口・中庭 ⇄ 本館 2F 外廊下）
   {
     id: 'link-g1-m2c',
-    a: { floor: 1, x: 9.2,   z: 12.6,  y: 0.16, exitYaw: 0.08,           labelToB: '本館 2F 外廊下へ' },
+    a: { floor: 1, x: 9.2,   z: 12.6,  y: 0.12, exitYaw: 0.08,           labelToB: '本館 2F 外廊下へ' },
     b: { floor: 2, x: 9.0,   z: 13.55, y: 4.04, exitYaw: Math.PI * 0.5,  labelToA: '1F 生徒昇降口・中庭へ' }
   },
   // 本館 東側階段（1F 東側広場 ⇄ 本館 2F 渡り廊下側）
   {
     id: 'link-g1-m2e',
-    a: { floor: 1, x: 24.4,  z: 12.6,  y: 0.08, exitYaw: 0.0,            labelToB: '本館 2F（渡り廊下側）へ' },
+    a: { floor: 1, x: 24.4,  z: 12.6,  y: 0.06, exitYaw: 0.0,            labelToB: '本館 2F（渡り廊下側）へ' },
     b: { floor: 2, x: 24.4,  z: 13.55, y: 4.04, exitYaw: -Math.PI * 0.5, labelToA: '1F 昇降口広場へ' }
   },
   // 本館 2F 連絡棟横の東西通り抜け（中央外廊下 ⇄ 東・メディアC渡り廊下側）
@@ -184,7 +184,7 @@ export const PORTAL_LINKS = [
   // 本館 西階段（1F 中庭西側 ⇄ 本館 2F ⇄ 本館 3F ⇄ 本館 4F）
   {
     id: 'link-g1-m2w',
-    a: { floor: 1, x: -28.0, z: 12.6,  y: 0.16, exitYaw: -0.15,          labelToB: '本館 2F 外廊下（西）へ' },
+    a: { floor: 1, x: -28.0, z: 12.6,  y: 0.12, exitYaw: -0.15,          labelToB: '本館 2F 外廊下（西）へ' },
     b: { floor: 2, x: -29.0, z: 13.55, y: 4.04, exitYaw: -Math.PI * 0.5, labelToA: '1F 中庭（西側）へ' }
   },
   {
@@ -200,7 +200,7 @@ export const PORTAL_LINKS = [
   // 特別教室棟 西階段（1F 中庭北側 ⇄ 2F ⇄ 3F）
   {
     id: 'link-g1-s2w',
-    a: { floor: 1, x: -21.2, z: -13.2, y: 0.16, exitYaw: Math.PI,        labelToB: '特別教室棟 2F 外廊下へ' },
+    a: { floor: 1, x: -21.2, z: -13.2, y: 0.12, exitYaw: Math.PI,        labelToB: '特別教室棟 2F 外廊下へ' },
     b: { floor: 2, x: -21.8, z: -14.05, y: 4.04, exitYaw: -Math.PI * 0.5, labelToA: '1F 中庭へ' }
   },
   {
@@ -211,7 +211,7 @@ export const PORTAL_LINKS = [
   // 特別教室棟 東階段（1F 昇降口・体育館側 ⇄ 特別教室棟 2F 東 ⇄ 3F 東）
   {
     id: 'link-g1-s2e',
-    a: { floor: 1, x: 23.2,  z: -13.4, y: 0.08, exitYaw: Math.PI,        labelToB: '特別教室棟 2F（東）へ' },
+    a: { floor: 1, x: 23.2,  z: -13.4, y: 0.06, exitYaw: Math.PI,        labelToB: '特別教室棟 2F（東）へ' },
     b: { floor: 2, x: 23.2,  z: -14.05, y: 4.04, exitYaw: -Math.PI * 0.5, labelToA: '1F 昇降口広場・体育館方面へ' }
   },
   {
@@ -687,6 +687,120 @@ function smoothstep(edge0, edge1, x) {
   return t * t * (3 - 2 * t);
 }
 
+/**
+ * O(1) analytical floor & step height lookup (zero Raycaster overhead).
+ * Matches exact 3D slab / terrace / step / sidewalk top-surface Y coordinates in campus-scene.js,
+ * with smooth ramp transitions across step risers so shoes and contact shadow never sink or pop.
+ */
+function getGroundHeight(floor, x, z, activeZone) {
+  if (floor !== 1) {
+    return activeZone ? activeZone.y : 0.08;
+  }
+
+  // 1) 京教ロード（Z >= 78.5）：車道 top=0.07(+白線0.09 -> 0.08)、歩道 top=0.13
+  if (z >= 78.5) {
+    const distFromCenter = Math.abs(x - (-30.4));
+    if (distFromCenter <= 3.50) return 0.08;
+    if (distFromCenter >= 3.80) return 0.13;
+    return 0.08 + 0.05 * smoothstep(3.50, 3.80, distFromCenter);
+  }
+
+  // 2) 中庭・連絡棟（生徒昇降口）・東側広場・西側ピロティ帯（Z: -15.0 .. 14.5）
+  if (z >= -15.0 && z <= 14.5) {
+    // 連絡棟 1F 生徒昇降口ピロティ内部（X: 12.0..20.0, Z: -6.5..-1.3, 床スラブ上面 Y=0.36）
+    if (x >= 12.0 && x <= 20.0 && z >= -6.6 && z <= -1.2) {
+      return 0.36;
+    }
+
+    // 連絡棟 1F 東側2段テラコッタテラス（X: 20.0..21.75、上段 Y=0.36、下段 Y=0.20、東側広場 Y=0.06）
+    if (x > 20.0 && x <= 22.05) {
+      if (x <= 21.12) return 0.36;
+      if (x < 21.32) return 0.36 - 0.16 * smoothstep(21.12, 21.32, x);
+      if (x <= 21.68) return 0.20;
+      return 0.20 - 0.14 * smoothstep(21.68, 22.05, x);
+    }
+
+    // 連絡棟 1F 東側広場（アスファルト上面 Y=0.06、X > 33.4 はキャンパス基壇 Y=0.00）
+    if (x > 22.05) {
+      if (x <= 33.30) return 0.06;
+      if (x < 33.65) return 0.06 * (1 - smoothstep(33.30, 33.65, x));
+      return 0.00;
+    }
+
+    // 連絡棟 1F 西側（中庭側）3段ステップ（X: 10.55..12.0, Z: -7.1..-0.75, 中庭 0.12 -> 0.20 -> 0.28 -> 0.36）
+    if (x >= 10.55 && x < 12.0 && z >= -7.1 && z <= -0.75) {
+      if (x >= 11.52) return 0.36;
+      if (x >= 11.18) return 0.28 + 0.08 * smoothstep(11.18, 11.52, x);
+      if (x >= 10.82) return 0.20 + 0.08 * smoothstep(10.82, 11.18, x);
+      return 0.12 + 0.08 * smoothstep(10.55, 10.82, x);
+    }
+
+    // 1F 中庭コート（青コート上面 Y=0.12、中央の校章プレート部 Y=0.16、西ピロティ境界で 0.24 へ滑らか接続）
+    if (x >= -33.6 && x < 12.0) {
+      if (x < -33.25) {
+        return 0.24 - 0.12 * smoothstep(-33.6, -33.25, x);
+      }
+      if (x >= -14.3 && x <= -7.3 && z >= -3.5 && z <= 3.5) {
+        return 0.16;
+      }
+      return 0.12;
+    }
+
+    // 1F 西側ピロティ下通路（スラブ上面 Y=0.24）
+    if (x >= -37.2 && x < -33.6) {
+      return 0.24;
+    }
+
+    // 西側ヤード（Z > 0.15 赤舗装 Y=0.09、Z <= 0.15 濃グレー舗装 Y=0.05）
+    const westBase = z > 0.15 ? 0.09 : 0.05;
+    if (x >= -37.55 && x < -37.2) {
+      return westBase + (0.24 - westBase) * smoothstep(-37.55, -37.2, x);
+    }
+    return westBase;
+  }
+
+  // 3) 南側前庭・常香庵・ロータリー・渡り廊下下（Z: 14.5 .. 78.5）
+  if (z > 14.5) {
+    // 本館 1F 正面玄関ステップ（X: -46.0..-38.0, Z: 26.0..29.0, top=0.14）
+    if (x >= -46.0 && x <= -38.0 && z >= 26.0 && z <= 29.0) {
+      return 0.14;
+    }
+
+    // 前庭東芝生 ＆ 常香庵エリア（X: -12.0..28.1, Z: 27.5..46.6, 芝生 top=0.16、飛び石アプローチ top=0.18）
+    if (x >= -12.0 && x <= 28.15 && z >= 26.4 && z <= 46.6) {
+      const lawnY = (x >= 13.5 && x <= 24.8 && z >= 26.8 && z <= 44.5) ? 0.18 : 0.16;
+      let blend = 1.0;
+      if (x > 27.65) blend = Math.min(blend, 1 - smoothstep(27.65, 28.15, x));
+      if (z > 46.0) blend = Math.min(blend, 1 - smoothstep(46.0, 46.6, z));
+      return 0.09 + (lawnY - 0.09) * blend;
+    }
+
+    // 南側アスファルト道路網・ロータリー・縦道路（Z >= 21.6, top=0.09）
+    if (z >= 21.6) {
+      return 0.09;
+    }
+
+    // 渡り廊下下（Z: 14.5..21.6）：東側広場(0.06)/基壇(0.00) ⇄ 縦道路(0.09) への滑らかな接続
+    const northEdgeY = x <= 33.4 ? 0.06 : 0.00;
+    if (z >= 21.1) {
+      return northEdgeY + (0.09 - northEdgeY) * smoothstep(21.1, 21.6, z);
+    }
+    return northEdgeY;
+  }
+
+  // 4) 北側プロムナード・バレーコート・体育館への道（Z < -15.0）
+  if (x >= -3.0 && x <= 34.0 && z >= -71.0 && z <= -36.0) {
+    return 0.08; // バレーコート上面
+  }
+  if (x >= 31.5 && x <= 60.0 && z >= -108.0 && z <= -75.0) {
+    return 0.08; // テニスコート上面
+  }
+  if (x < -37.2 && z >= -26.5) {
+    return 0.05; // 西側アスファルトヤード
+  }
+  return 0.00; // キャンパス基壇上面（特別教室棟北プロムナード・体育館屋根付き通路・体育館前）
+}
+
 // ============================================================================
 // 10. 独立モード「キャンパスウォーク」コントローラ（?mode=walk・TPS専用）
 // ============================================================================
@@ -749,6 +863,7 @@ export class CampusWalkController {
     this._lastPortalId = null;
     this._camSettling = false;
     this._signAnimating = false;
+    this._ySettling = false;
 
     // Input states (Keyboard + 360° Mouse Orbit + Disappearing Touch Joystick)
     this.keys = new Set();
@@ -870,7 +985,7 @@ export class CampusWalkController {
       return false;
     }
     if (this.avatar && this.avatar.stride > 0.001) return false;
-    if (this._camSettling || this._signAnimating) return false;
+    if (this._camSettling || this._signAnimating || this._ySettling) return false;
     return true;
   }
 
@@ -1299,7 +1414,9 @@ export class CampusWalkController {
     const sp = LOCATION_SPAWNS[locKey] || LOCATION_SPAWNS.kyokyo;
     this.floor = sp.floor;
     const clamped = clampToFloorZones(this.floor, sp.x, sp.z, sp.x, sp.z);
-    this.pos.set(clamped.x, clamped.zone ? clamped.zone.y : 0.06, clamped.z);
+    const groundY = getGroundHeight(this.floor, clamped.x, clamped.z, clamped.zone);
+    this.pos.set(clamped.x, groundY, clamped.z);
+    this._ySettling = false;
     this.avatarYaw = sp.yaw;
     this.camYaw = sp.yaw;
     this.camPitch = sp.pitch;
@@ -1324,7 +1441,9 @@ export class CampusWalkController {
     const lx = t.x - Math.sin(exitYaw) * 1.35;
     const lz = t.z - Math.cos(exitYaw) * 1.35;
     const clamped = clampToFloorZones(this.floor, t.x, t.z, lx, lz);
-    this.pos.set(clamped.x, clamped.zone ? clamped.zone.y : this.pos.y, clamped.z);
+    const groundY = getGroundHeight(this.floor, clamped.x, clamped.z, clamped.zone);
+    this.pos.set(clamped.x, groundY, clamped.z);
+    this._ySettling = false;
     this.avatarYaw = exitYaw;
     this.camYaw = exitYaw;
     this.avatar.root.position.copy(this.pos);
@@ -1365,7 +1484,10 @@ export class CampusWalkController {
       if (typeof activeZone.wallNorth === 'number' && dz < -0.01) clipPlane(targetPos.z, activeZone.wallNorth, dz, 0.24);
       if (typeof activeZone.wallEast === 'number' && dx > 0.01) clipPlane(targetPos.x, activeZone.wallEast, dx, 0.24);
       if (typeof activeZone.ceilingY === 'number' && dy > 0.01) clipPlane(targetPos.y, activeZone.ceilingY, dy, 0.22);
-      if (dy < -0.01) clipPlane(targetPos.y, activeZone.y + 0.30, dy, 0.08);
+      if (dy < -0.01) {
+        const floorMinY = Math.max(activeZone.y, this.pos.y) + 0.30;
+        clipPlane(targetPos.y, floorMinY, dy, 0.08);
+      }
     }
 
     if (this.floor === 1) {
@@ -1455,12 +1577,17 @@ export class CampusWalkController {
       }
     }
 
-    const targetY = activeZone ? activeZone.y : this.pos.y;
+    // Exact analytical floor/step height (prevents shoe sinking on Student Entrance steps & piloti)
+    const targetY = getGroundHeight(this.floor, this.pos.x, this.pos.z, activeZone);
     const dyFloor = targetY - this.pos.y;
-    if (Math.abs(dyFloor) < 0.001) {
+    if (Math.abs(dyFloor) < 0.0015) {
       this.pos.y = targetY;
+      this._ySettling = false;
     } else {
-      this.pos.y += dyFloor * (1 - Math.exp(-26.0 * safeDelta));
+      // Slightly faster step-up than step-down so soles never clip into rising stairs
+      const yRate = dyFloor > 0 ? 34.0 : 24.0;
+      this.pos.y += dyFloor * (1 - Math.exp(-yRate * safeDelta));
+      this._ySettling = true;
     }
 
     this.avatar.root.position.copy(this.pos);

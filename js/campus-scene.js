@@ -2057,6 +2057,74 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     kyokyoRoadGroup.visible = false; // Default OFF in aerial PR/Staff/Bousai; auto-ON in Campus Walk
     scene.add(kyokyoRoadGroup);
 
+    // Kyokyo Road ultra-lightweight 2-draw-call InstancedMesh woodland (1 trunk InstancedMesh + 1 multi-cluster foliage/bush InstancedMesh)
+    const kyokyoTrunkMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const kyokyoFoliageMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    let kyokyoTrunksInst = null;
+    let kyokyoFoliageInst = null;
+    const kyokyoFoliageMeta = []; // [{ type: 'evergreen'|'deciduous'|'sakura'|'shrub', tone: number, origMatrix: THREE.Matrix4 }]
+    const kyokyoZeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
+    let kyokyoFoliageWinterHidden = false;
+
+    const KYOKYO_SEASON_PALETTES = {
+      default: {
+        evergreen: [0x2f5a36, 0x3b6c42, 0x284e2f, 0x457a4a],
+        deciduous: [0x588c48, 0x6ba052, 0x4c7c3e, 0x7ab05d],
+        sakura:    [0x6ea656, 0x7cb462, 0x62994c],
+        shrub:     [0x3a6c3e, 0x487c4a, 0x2f5b34, 0x578c52],
+        hideDeciduous: false
+      },
+      spring: {
+        evergreen: [0x2d5c36, 0x376d41, 0x244c2c, 0x427b49],
+        deciduous: [0x6bb449, 0x80c757, 0x5aa33c, 0x92d467],
+        sakura:    [0xf6bdd2, 0xf2a6c2, 0xfbe0ea, 0xefb0c8],
+        shrub:     [0x3b7441, 0x4b874e, 0x2e5f36, 0x5d9a55],
+        hideDeciduous: false
+      },
+      summer: {
+        evergreen: [0x1f4627, 0x295631, 0x1a3b22, 0x33653b],
+        deciduous: [0x367035, 0x478640, 0x2c602c, 0x579a4b],
+        sakura:    [0x3c7539, 0x4b8745, 0x31632f],
+        shrub:     [0x2e6334, 0x3d773f, 0x25512b, 0x4c8947],
+        hideDeciduous: false
+      },
+      autumn: {
+        evergreen: [0x274d2f, 0x325d3a, 0x204127, 0x3b6841],
+        deciduous: [0xe0a228, 0xd45b28, 0xbd3426, 0xebbc3a, 0xc87424],
+        sakura:    [0xc95a32, 0xd97838, 0xb54428],
+        shrub:     [0x345b36, 0x486a3b, 0x696b38, 0x2b4e2f, 0x8a5932],
+        hideDeciduous: false
+      },
+      winter: {
+        evergreen: [0x224329, 0x2d5235, 0x1d3823, 0x355d3c],
+        deciduous: [0x5c4e41],
+        sakura:    [0x5c4e41],
+        shrub:     [0x2b4a30, 0x37583a, 0x243f28, 0x475a3c],
+        hideDeciduous: true
+      }
+    };
+
+    const _kyokyoTmpCol = new THREE.Color();
+    function updateKyokyoFoliageSeason(seasonKey) {
+      if (!kyokyoFoliageInst || !kyokyoFoliageMeta.length) return;
+      const pal = KYOKYO_SEASON_PALETTES[seasonKey] || KYOKYO_SEASON_PALETTES.default;
+      const hideDecid = !!pal.hideDeciduous;
+      const matrixChanged = hideDecid !== kyokyoFoliageWinterHidden;
+      kyokyoFoliageWinterHidden = hideDecid;
+
+      for (let i = 0; i < kyokyoFoliageMeta.length; i++) {
+        const meta = kyokyoFoliageMeta[i];
+        const list = pal[meta.type] || pal.evergreen;
+        _kyokyoTmpCol.setHex(list[meta.tone % list.length]);
+        kyokyoFoliageInst.setColorAt(i, _kyokyoTmpCol);
+        if (matrixChanged && (meta.type === 'deciduous' || meta.type === 'sakura')) {
+          kyokyoFoliageInst.setMatrixAt(i, hideDecid ? kyokyoZeroMatrix : meta.origMatrix);
+        }
+      }
+      if (kyokyoFoliageInst.instanceColor) kyokyoFoliageInst.instanceColor.needsUpdate = true;
+      if (matrixChanged) kyokyoFoliageInst.instanceMatrix.needsUpdate = true;
+    }
+
     function buildKyokyoRoad() {
       const roadLen = 170.0;      // Z: 78.5 -> 248.5 (south from main gate)
       const zStart = 78.5;
@@ -2066,19 +2134,19 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
 
       const sidewalkMat = new THREE.MeshLambertMaterial({ color: 0xcfd5dc });
       const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 });
-      const woodlandMat = new THREE.MeshLambertMaterial({ color: 0x7cad6a });
+      const woodlandMat = new THREE.MeshLambertMaterial({ color: 0x679458 });
       const poleMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6 });
       const lampMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7 });
       const annexWallMat = new THREE.MeshStandardMaterial({ color: 0xd8d5ce, roughness: 0.82 });
       const annexRoofMat = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.85 });
 
-      // Lush woodland ground strips bordering both sides of Kyokyo Road
-      addBox(kyokyoRoadGroup, 14.0, 0.16, roadLen, cx - 12.6, -0.02, zMid, woodlandMat, false, true);
-      addBox(kyokyoRoadGroup, 16.0, 0.16, roadLen, cx + 13.6, -0.02, zMid, woodlandMat, false, true);
+      // Lush widened woodland ground verges bordering both sides of Kyokyo Road
+      addBox(kyokyoRoadGroup, 18.0, 0.16, roadLen, cx - 14.6, -0.02, zMid, woodlandMat, false, true);
+      addBox(kyokyoRoadGroup, 19.0, 0.16, roadLen, cx + 15.1, -0.02, zMid, woodlandMat, false, true);
 
-      // Main asphalt roadbed (continuing south from the main gate approach)
+      // Main asphalt roadbed (top Y = +0.07)
       addBox(kyokyoRoadGroup, 7.2, 0.12, roadLen + 2.0, cx, 0.01, zMid, asphaltMat, false, true);
-      // Raised sidewalks / curbs on West and East edges
+      // Raised sidewalks / curbs on West and East edges (top Y = +0.13)
       addBox(kyokyoRoadGroup, 2.0, 0.18, roadLen, cx - 4.6, 0.04, zMid, sidewalkMat, false, true);
       addBox(kyokyoRoadGroup, 2.0, 0.18, roadLen, cx + 4.6, 0.04, zMid, sidewalkMat, false, true);
 
@@ -2099,33 +2167,249 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       addBox(kyokyoRoadGroup, 12.0, 4.6, 18.0, cx - 14.5, 2.3, 114.0, annexWallMat);
       addBox(kyokyoRoadGroup, 12.5, 0.34, 18.5, cx - 14.5, 4.75, 114.0, annexRoofMat);
 
-      // Dense seasonal tree-lined avenue: inner boulevard = Sakura & Zelkova (桜並木・ケヤキ), outer woodland = Deciduous & Evergreen
-      for (let i = 0; i < 14; i++) {
-        const z = zStart + 8.5 + i * 11.8;
-        const sW = 1.15 + (i % 3) * 0.14;
-        const sE = 1.18 + ((i + 1) % 3) * 0.14;
-        const innerTypeW = (i % 3 === 1) ? 'deciduous' : 'sakura';
-        const innerTypeE = (i % 3 === 2) ? 'deciduous' : 'sakura';
-        const outerTypeW = (i % 3 === 0) ? 'evergreen' : 'deciduous';
-        const outerTypeE = (i % 3 === 1) ? 'evergreen' : 'deciduous';
-        if (z < 101 || z > 127) {
-          addTree(cx - 7.6, z, sW, i % 3, kyokyoRoadGroup, innerTypeW);
-        }
-        addTree(cx + 7.6, z + 2.5, sE, (i + 1) % 3, kyokyoRoadGroup, innerTypeE);
+      // Multi-layered lush Kyokyo Road woodland & continuous roadside bushes (2 InstancedMesh draw calls total!)
+      let kSeed = 202704;
+      const kRand = () => {
+        kSeed = (kSeed * 16807) % 2147483647;
+        return (kSeed - 1) / 2147483646;
+      };
+      const inWestAnnex = (x, z) => (x < cx - 7.6 && z > 102.5 && z < 125.5);
 
-        if (z < 98 || z > 129) {
-          addTree(cx - 14.5 + (i % 2) * 1.6, z + 4.5, 1.3 + (i % 2) * 0.15, (i + 2) % 3, kyokyoRoadGroup, outerTypeW);
+      const trunkEntries = [];
+      const foliageEntries = [];
+
+      const pushTree = (x, z, sideSign, { hMin, hMax, rMin, rMax, type, overhang = 0 }) => {
+        if (sideSign < 0 && inWestAnnex(x, z)) return;
+        const trunkH = hMin + kRand() * (hMax - hMin);
+        const rad = rMin + kRand() * (rMax - rMin);
+        const leanX = (kRand() - 0.5) * 0.10 - sideSign * overhang * 0.04;
+        const leanZ = (kRand() - 0.5) * 0.10;
+        const barkTone = Math.floor(kRand() * 4);
+
+        // Main trunk (Cylinder height=1.0 scaled to trunkH)
+        trunkEntries.push({
+          x, y: trunkH * 0.5, z,
+          sx: rad * 0.55, sy: trunkH, sz: rad * 0.55,
+          rx: leanZ, ry: kRand() * Math.PI, rz: leanX,
+          tone: barkTone
+        });
+
+        // Two natural upper forked boughs rooted inside the trunk top (clean V-fork in winter)
+        if (type !== 'evergreen') {
+          const bLen = trunkH * 0.46;
+          const bScale = Math.max(0.24, rad * 0.18);
+          const rootY = trunkH * 0.78;
+          const tilt1 = -0.42;
+          const tilt2 = 0.40;
+          trunkEntries.push({
+            x: x - Math.sin(tilt1) * (bLen * 0.46),
+            y: rootY + Math.cos(tilt1) * (bLen * 0.46),
+            z: z + 0.08,
+            sx: bScale, sy: bLen, sz: bScale,
+            rx: 0.14, ry: 0, rz: tilt1,
+            tone: barkTone
+          });
+          trunkEntries.push({
+            x: x - Math.sin(tilt2) * (bLen * 0.42),
+            y: rootY + Math.cos(tilt2) * (bLen * 0.42),
+            z: z - 0.08,
+            sx: bScale * 0.92, sy: bLen * 0.90, sz: bScale * 0.92,
+            rx: -0.14, ry: 0, rz: tilt2,
+            tone: barkTone
+          });
         }
-        addTree(cx + 14.8 - (i % 2) * 1.8, z - 1.5, 1.35 + (i % 3) * 0.12, (i + 1) % 3, kyokyoRoadGroup, outerTypeE);
+
+        // Organic 2-3 cluster low-poly canopy (IcosahedronGeometry(1, 1) — eliminates round balloon monotony)
+        const crownBaseY = trunkH + rad * 0.48;
+        const baseTone = Math.floor(kRand() * 12);
+        const mainRx = rad * (1.02 + kRand() * 0.24);
+        const mainRy = rad * (0.76 + kRand() * 0.24);
+        const mainRz = rad * (1.02 + kRand() * 0.24);
+        foliageEntries.push({
+          x: x - sideSign * overhang * 0.22,
+          y: crownBaseY,
+          z,
+          sx: mainRx, sy: mainRy, sz: mainRz,
+          rx: (kRand() - 0.5) * 0.4, ry: kRand() * Math.PI * 2, rz: (kRand() - 0.5) * 0.4,
+          type,
+          tone: baseTone
+        });
+
+        // Secondary offset crown lobe (gently arches toward sidewalk verge at high clearance y >= 4.2m)
+        const lobeCount = rad > 2.2 ? 3 : 2;
+        for (let c = 1; c < lobeCount; c++) {
+          const ang = (c === 1 && overhang > 0)
+            ? (sideSign > 0 ? Math.PI : 0) + (kRand() - 0.5) * 0.85
+            : kRand() * Math.PI * 2;
+          const dist = rad * (0.48 + kRand() * 0.28);
+          let lx = x + Math.cos(ang) * dist;
+          // Preserve wide central road & TPS camera corridor (|lx - cx| >= 4.4m even high overhead)
+          if (Math.abs(lx - cx) < 4.5) {
+            lx = cx + sideSign * 4.5;
+          }
+          const lz = z + Math.sin(ang) * dist;
+          const ly = crownBaseY + (c === 1 ? -0.18 : 0.34) * rad + (kRand() - 0.5) * 0.4;
+          const sScale = 0.64 + kRand() * 0.22;
+          foliageEntries.push({
+            x: lx, y: Math.max(3.6, ly), z: lz,
+            sx: mainRx * sScale, sy: mainRy * (sScale * 0.92), sz: mainRz * sScale,
+            rx: (kRand() - 0.5) * 0.5, ry: kRand() * Math.PI * 2, rz: (kRand() - 0.5) * 0.5,
+            type,
+            tone: baseTone + c
+          });
+        }
+      };
+
+      const pushBush = (x, z, sideSign, rScale = 1.0) => {
+        if (sideSign < 0 && x < cx - 7.8 && z > 103.0 && z < 125.0) return;
+        const rx = (0.85 + kRand() * 0.65) * rScale;
+        const ry = (0.58 + kRand() * 0.52) * rScale;
+        const rz = (0.95 + kRand() * 0.75) * rScale;
+        const tone = Math.floor(kRand() * 12);
+        foliageEntries.push({
+          x, y: ry * 0.62, z,
+          sx: rx, sy: ry, sz: rz,
+          rx: (kRand() - 0.5) * 0.25, ry: kRand() * Math.PI * 2, rz: (kRand() - 0.5) * 0.25,
+          type: 'shrub',
+          tone
+        });
+        if (kRand() < 0.68) {
+          foliageEntries.push({
+            x: x + sideSign * (0.35 + kRand() * 0.45),
+            y: ry * 0.48,
+            z: z + (kRand() - 0.5) * 1.15,
+            sx: rx * 0.78, sy: ry * 0.76, sz: rz * 0.82,
+            rx: 0, ry: kRand() * Math.PI * 2, rz: 0,
+            type: 'shrub',
+            tone: tone + 1
+          });
+        }
+      };
+
+      // Build BOTH West (sideSign = -1) and East (sideSign = +1) multi-layer woodland flanks
+      [-1, 1].forEach((sideSign) => {
+        // Layer A: Continuous roadside low shrubs & hedges right behind the sidewalk curb (fills eye-level gaps!)
+        for (let z = zStart + 3.5; z <= zEnd - 4.0; z += 2.6 + kRand() * 1.1) {
+          const bx = cx + sideSign * (6.25 + kRand() * 1.35);
+          pushBush(bx, z, sideSign, 0.92 + kRand() * 0.35);
+          // Secondary mid-verge understory bush tucked between tree trunks
+          if (kRand() < 0.72) {
+            const ux = cx + sideSign * (8.8 + kRand() * 4.4);
+            pushBush(ux, z + (kRand() - 0.5) * 1.8, sideSign, 1.15 + kRand() * 0.55);
+          }
+        }
+
+        // Layer B: Front boulevard row (natural green base ~80% + graceful sakura accents ~20%)
+        let rowIdx = 0;
+        for (let z = zStart + 5.5 + (sideSign > 0 ? 3.2 : 0); z <= zEnd - 5.5; z += 6.8 + kRand() * 2.4) {
+          const tx = cx + sideSign * (7.4 + kRand() * 1.45);
+          const pick = kRand();
+          const type = (rowIdx % 5 === 1 || pick < 0.18) ? 'sakura' : (pick < 0.60 ? 'evergreen' : 'deciduous');
+          pushTree(tx, z, sideSign, {
+            hMin: 3.1, hMax: 4.6, rMin: 1.85, rMax: 2.65,
+            type, overhang: 1.0
+          });
+          rowIdx++;
+        }
+
+        // Layer C: Middle woodland layer (taller staggered canopy screening sky & buildings)
+        for (let z = zStart + 7.5 + (sideSign < 0 ? 3.8 : 0); z <= zEnd - 5.0; z += 7.8 + kRand() * 2.6) {
+          const tx = cx + sideSign * (11.2 + kRand() * 2.8);
+          const pick = kRand();
+          const type = pick < 0.50 ? 'evergreen' : (pick < 0.88 ? 'deciduous' : 'sakura');
+          pushTree(tx, z, sideSign, {
+            hMin: 4.2, hMax: 6.2, rMin: 2.35, rMax: 3.35,
+            type, overhang: 0.3
+          });
+        }
+
+        // Layer D: Outer forest backdrop row (deep dense green canopy silhouette)
+        for (let z = zStart + 6.0; z <= zEnd - 5.0; z += 9.2 + kRand() * 3.2) {
+          const tx = cx + sideSign * (15.6 + kRand() * 3.8);
+          const type = kRand() < 0.62 ? 'evergreen' : 'deciduous';
+          pushTree(tx, z, sideSign, {
+            hMin: 4.8, hMax: 7.0, rMin: 2.75, rMax: 3.9,
+            type, overhang: 0.0
+          });
+        }
+      });
+
+      // Emit ONLY 1 InstancedMesh for ALL trunks/boughs + 1 InstancedMesh for ALL foliage/shrubs (zero shadow cost!)
+      const dummyObj = new THREE.Object3D();
+      const barkPalette = [0x5c4433, 0x694f3c, 0x4e3b2e, 0x735945];
+      if (trunkEntries.length > 0) {
+        const trunkGeo = new THREE.CylinderGeometry(0.18, 0.34, 1.0, 6);
+        kyokyoTrunksInst = new THREE.InstancedMesh(trunkGeo, kyokyoTrunkMat, trunkEntries.length);
+        kyokyoTrunksInst.castShadow = false;
+        kyokyoTrunksInst.receiveShadow = false;
+        for (let i = 0; i < trunkEntries.length; i++) {
+          const t = trunkEntries[i];
+          dummyObj.position.set(t.x, t.y, t.z);
+          dummyObj.rotation.set(t.rx, t.ry, t.rz);
+          dummyObj.scale.set(t.sx, t.sy, t.sz);
+          dummyObj.updateMatrix();
+          kyokyoTrunksInst.setMatrixAt(i, dummyObj.matrix);
+          _kyokyoTmpCol.setHex(barkPalette[t.tone % barkPalette.length]);
+          kyokyoTrunksInst.setColorAt(i, _kyokyoTmpCol);
+        }
+        kyokyoTrunksInst.instanceMatrix.needsUpdate = true;
+        if (kyokyoTrunksInst.instanceColor) kyokyoTrunksInst.instanceColor.needsUpdate = true;
+        kyokyoRoadGroup.add(kyokyoTrunksInst);
       }
 
-      // Streetlights along both sidewalks
+      if (foliageEntries.length > 0) {
+        const foliageGeo = new THREE.IcosahedronGeometry(1, 1);
+        kyokyoFoliageInst = new THREE.InstancedMesh(foliageGeo, kyokyoFoliageMat, foliageEntries.length);
+        kyokyoFoliageInst.castShadow = false;
+        kyokyoFoliageInst.receiveShadow = false;
+        kyokyoFoliageMeta.length = 0;
+        for (let i = 0; i < foliageEntries.length; i++) {
+          const f = foliageEntries[i];
+          dummyObj.position.set(f.x, f.y, f.z);
+          dummyObj.rotation.set(f.rx, f.ry, f.rz);
+          dummyObj.scale.set(f.sx, f.sy, f.sz);
+          dummyObj.updateMatrix();
+          kyokyoFoliageInst.setMatrixAt(i, dummyObj.matrix);
+          kyokyoFoliageMeta.push({
+            type: f.type,
+            tone: f.tone,
+            origMatrix: dummyObj.matrix.clone()
+          });
+        }
+        kyokyoFoliageInst.instanceMatrix.needsUpdate = true;
+        kyokyoRoadGroup.add(kyokyoFoliageInst);
+        updateKyokyoFoliageSeason('default');
+      }
+
+      // Streetlights along both sidewalks (batched into 2 single InstancedMeshes)
+      const poleBoxes = [];
+      const lampBoxes = [];
       for (let z = zStart + 16; z <= zEnd - 14; z += 30) {
         [-5.0, 5.0].forEach((ox) => {
-          addBox(kyokyoRoadGroup, 0.16, 4.5, 0.16, cx + ox, 2.25, z, poleMat, false, false);
-          addBox(kyokyoRoadGroup, 0.48, 0.48, 0.48, cx + ox, 4.65, z, lampMat, false, false);
+          poleBoxes.push({ x: cx + ox, y: 2.25, z, w: 0.16, h: 4.5, d: 0.16 });
+          lampBoxes.push({ x: cx + ox, y: 4.65, z, w: 0.48, h: 0.48, d: 0.48 });
         });
       }
+      const streetlightBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+      [
+        { mat: poleMat, list: poleBoxes },
+        { mat: lampMat, list: lampBoxes }
+      ].forEach(({ mat, list }) => {
+        if (!list.length) return;
+        const im = new THREE.InstancedMesh(streetlightBoxGeo, mat, list.length);
+        im.castShadow = false;
+        im.receiveShadow = false;
+        for (let i = 0; i < list.length; i++) {
+          const b = list[i];
+          dummyObj.position.set(b.x, b.y, b.z);
+          dummyObj.rotation.set(0, 0, 0);
+          dummyObj.scale.set(b.w, b.h, b.d);
+          dummyObj.updateMatrix();
+          im.setMatrixAt(i, dummyObj.matrix);
+        }
+        im.instanceMatrix.needsUpdate = true;
+        kyokyoRoadGroup.add(im);
+      });
     }
     buildKyokyoRoad();
 
@@ -3345,9 +3629,9 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
           southMesh.receiveShadow = true;
           floorLayers[1].shell.add(southMesh);
 
-          // Piloti overhead lintel soffit (Y: 3.12..3.60) + smooth walk-through tiled floor (Y: 0..0.16)
+          // Piloti overhead lintel soffit (Y: 3.12..3.60) + smooth walk-through tiled floor flush with East/West terrace (top Y = 0.36, exact span cW to avoid threshold z-fighting)
           addBox(floorLayers[1].shell, cW, 0.48, pilotiLen + 0.1, cCx, FLOOR_H - 0.24, pilotiCz, pilotiCeilingMat, true, true);
-          addBox(floorLayers[1].shell, cW + 0.4, 0.16, pilotiLen + 0.2, cCx, 0.08, pilotiCz, pilotiFloorMat, false, true);
+          addBox(floorLayers[1].shell, cW - 0.01, 0.36, pilotiLen + 0.2, cCx, 0.18, pilotiCz, pilotiFloorMat, false, true);
         } else {
           // BoxGeometry material order: [+X (East), -X (West), +Y, -Y, +Z, -Z]
           const shellMesh = new THREE.Mesh(
@@ -3373,11 +3657,11 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       }
 
       // West (Courtyard-side) 1F architectural details (matches photo 2):
-      // 1) 3-step terracotta brick entrance steps at Bay 2 (Z: -7.1..-0.75)
+      // 1) 3-step terracotta brick entrance steps at Bay 2 (Z: -7.1..-0.75, rising smoothly 0.12 -> 0.20 -> 0.28 -> 0.36 flush with piloti)
       const entZ = cz1 + cL * 0.375;
       addBox(floorLayers[1].shell, 1.18, 0.16, 6.4, cx1 - 0.59, 0.12, entZ, stepTileMat, false, true);
-      addBox(floorLayers[1].shell, 0.82, 0.16, 5.8, cx1 - 0.41, 0.28, entZ, stepTileMat, false, true);
-      addBox(floorLayers[1].shell, 0.48, 0.14, 5.2, cx1 - 0.24, 0.43, entZ, stepTileMat, false, true);
+      addBox(floorLayers[1].shell, 0.82, 0.16, 5.8, cx1 - 0.41, 0.20, entZ, stepTileMat, false, true);
+      addBox(floorLayers[1].shell, 0.48, 0.16, 5.2, cx1 - 0.24, 0.28, entZ, stepTileMat, false, true);
       // 2) Two low galvanized steel utility enclosures at north & south corners
       addBox(floorLayers[1].shell, 1.25, 1.52, 4.6, cx1 - 0.66, 0.82, cz1 + 2.8, galvMat);
       addBox(floorLayers[1].shell, 1.25, 1.52, 4.4, cx1 - 0.66, 0.82, cz2 - 2.6, galvMat);
@@ -5027,6 +5311,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         if (jokoanSeasonalMats.camelliaMid) jokoanSeasonalMats.camelliaMid.color.setHex(defaultTreeColors.jokoanCam[1]);
         for (let i = 0; i < deciduousCrownNodes.length; i++) deciduousCrownNodes[i].visible = true;
         for (let i = 0; i < winterBranchNodes.length; i++) winterBranchNodes[i].visible = false;
+        updateKyokyoFoliageSeason('default');
         return;
       }
 
@@ -5043,6 +5328,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       const showCrowns = !st.hideDeciduous;
       for (let i = 0; i < deciduousCrownNodes.length; i++) deciduousCrownNodes[i].visible = showCrowns;
       for (let i = 0; i < winterBranchNodes.length; i++) winterBranchNodes[i].visible = st.hideDeciduous;
+      updateKyokyoFoliageSeason(seasonKey);
 
       // Update breeze particle palette & size in-place (zero allocations)
       const pal = SEASON_MOTE_PALETTES[seasonKey] || SEASON_MOTE_PALETTES.spring;
@@ -5079,7 +5365,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
           targetRoots.push(roofLayers[f]);
         }
       }
-      // Exclude seasonal foliage mats from generic boost so seasonal palettes stay exact
+      // Exclude seasonal & instanced-color foliage mats from generic boost so seasonal palettes stay exact
       const seasonalMatSet = new Set([
         ...treeLeafPools.sakura,
         ...treeLeafPools.deciduous,
@@ -5088,7 +5374,9 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         jokoanSeasonalMats.mapleOlive,
         jokoanSeasonalMats.mapleAutumn,
         jokoanSeasonalMats.camelliaDark,
-        jokoanSeasonalMats.camelliaMid
+        jokoanSeasonalMats.camelliaMid,
+        kyokyoTrunkMat,
+        kyokyoFoliageMat
       ].filter(Boolean));
 
       const processed = new Set();
