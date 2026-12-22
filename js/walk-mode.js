@@ -2134,55 +2134,69 @@ class CatStarSynth {
     } catch (_) {}
   }
 
-  // Soft, cute "てち、てち…" paw-pad tap synced to quadruped footfalls (gentler when walking, perkier when dashing)
+  // Light, cute "て・ち・て・ち…" paw-pad tap synced to quadruped footfalls (zero heavy bass, 35–40ms crisp envelope)
   playPawStep(isDashing = false) {
     if (!this.enabled) return;
     try {
       this.unlock();
       if (!this.ctx || this.ctx.state === 'suspended') return;
       const ctx = this.ctx;
-      const t0 = ctx.currentTime + 0.004;
-      this._stepParity = this._stepParity ? 0 : 1;
-      const parityMul = this._stepParity ? 1.045 : 0.985;
-      const jitter = 0.95 + Math.random() * 0.10;
-      const dashMul = isDashing ? 1.15 : 1.0;
+      const t0 = ctx.currentTime + 0.003;
 
-      // 1) Soft rounded paw-pad pop ("てち")
+      // Alternate odd ("て": x1.06) and even ("ち": x0.95) steps + ±2% micro-jitter + +9% dash lift
+      this._stepParity = this._stepParity ? 0 : 1;
+      const parityMul = this._stepParity ? 1.06 : 0.95;
+      const jitter = 0.98 + Math.random() * 0.04;
+      const dashMul = isDashing ? 1.09 : 1.0;
+      const pitchScale = parityMul * dashMul * jitter;
+
+      // 1) Main rounded mid-high tone: soft felt-marimba "ちょん" pitch drop (1120Hz -> 700Hz, zero low-end)
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'triangle';
-      const fStart = 290 * dashMul * parityMul * jitter;
-      const fEnd = 128 * dashMul * jitter;
-      const dur = isDashing ? 0.036 : 0.044;
-      osc.frequency.setValueAtTime(fStart, t0);
-      osc.frequency.exponentialRampToValueAtTime(fEnd, t0 + dur);
+      osc.type = 'sine';
+      const pitchDropDur = isDashing ? 0.026 : 0.032;
+      const toneDur = isDashing ? 0.035 : 0.042;
+      osc.frequency.setValueAtTime(1120 * pitchScale, t0);
+      osc.frequency.exponentialRampToValueAtTime(700 * pitchScale, t0 + pitchDropDur);
 
+      const tonePeak = isDashing ? 0.052 : 0.044;
       gain.gain.setValueAtTime(0.0001, t0);
-      gain.gain.linearRampToValueAtTime(isDashing ? 0.064 : 0.050, t0 + 0.006);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      gain.gain.linearRampToValueAtTime(tonePeak, t0 + 0.003);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + toneDur);
 
       osc.connect(gain);
       gain.connect(ctx.destination);
+      osc.onended = () => {
+        try { osc.disconnect(); gain.disconnect(); } catch (_) {}
+      };
       osc.start(t0);
-      osc.stop(t0 + dur + 0.012);
+      osc.stop(t0 + toneDur + 0.006);
 
-      // 2) Whisper-soft cushioned pad brush (lowpass cached noise)
+      // 2) Crisp dry paw-pad contact attack (1800–2400Hz bandpass noise, 18ms ultra-short decay, zero bass mud)
       const noiseBuf = this._getNoiseBuffer();
       if (noiseBuf) {
         const src = ctx.createBufferSource();
         src.buffer = noiseBuf;
-        const lp = ctx.createBiquadFilter();
-        lp.type = 'lowpass';
-        lp.frequency.setValueAtTime(isDashing ? 1350 : 1050, t0);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.setValueAtTime(2.4, t0);
+        bp.frequency.setValueAtTime(Math.min(2400, Math.max(1800, 2050 * pitchScale)), t0);
+
         const nGain = ctx.createGain();
+        const tapDur = isDashing ? 0.016 : 0.019;
+        const tapPeak = isDashing ? 0.026 : 0.020;
         nGain.gain.setValueAtTime(0.0001, t0);
-        nGain.gain.linearRampToValueAtTime(isDashing ? 0.024 : 0.017, t0 + 0.005);
-        nGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.028);
-        src.connect(lp);
-        lp.connect(nGain);
+        nGain.gain.linearRampToValueAtTime(tapPeak, t0 + 0.0025);
+        nGain.gain.exponentialRampToValueAtTime(0.0001, t0 + tapDur);
+
+        src.connect(bp);
+        bp.connect(nGain);
         nGain.connect(ctx.destination);
+        src.onended = () => {
+          try { src.disconnect(); bp.disconnect(); nGain.disconnect(); } catch (_) {}
+        };
         src.start(t0);
-        src.stop(t0 + 0.036);
+        src.stop(t0 + tapDur + 0.006);
       }
     } catch (_) {}
   }
