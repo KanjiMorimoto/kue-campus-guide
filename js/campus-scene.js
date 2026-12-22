@@ -3407,6 +3407,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       addBox(roofLayers[4], 1.8, 3.4, 5.4, phX + 2.8, mRoofY + 1.70, mCz - 0.2, phWarmMat);
       addBox(roofLayers[4], 5.0, 2.5, 1.6, phX - 0.5, mRoofY + 1.25, mCz - 2.3, phDarkMat);
       addBox(roofLayers[4], 7.6, 0.26, 5.6, phX, mRoofY + 2.90, mCz - 0.2, roofMat);
+      // Compact rooftop HVAC service box beside penthouse (natural step-up toward penthouse roof)
+      addBox(roofLayers[4], 2.0, 1.36, 1.8, phX + 4.8, mRoofY + 0.68, mCz - 0.2, hvacMat);
       // Slender rooftop antenna mast with crossbars
       const antX = phX + 1.4, antZ = mCz - 1.6;
       const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 3.6, 6), antMat);
@@ -3666,6 +3668,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
         addBox(floorLayers[1].shell, 0.40, 0.38, 0.08, cx2 + 0.62, 0.52, bz + 0.66, benchLegMat, false, false);
       });
       addBox(floorLayers[1].shell, 0.42, 0.85, 0.52, cx2 + 0.48, 0.78, cz1 + 2.3, galvMat);
+      // 5) Compact outdoor AC service unit on South-East terrace (natural stepping ledge up to the 3.53m rain canopy)
+      addBox(floorLayers[1].shell, 0.90, 1.22, 1.55, cx2 + 0.56, 0.36 + 0.61, 4.6, hvacMat);
     }
 
     // 2F Roof = 3F 屋上の渡り廊下（本館3F ↔ 特別教室棟3F を結ぶ屋外屋上渡り廊下）

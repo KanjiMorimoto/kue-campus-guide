@@ -80,7 +80,15 @@ export const CORRIDOR_ROOM_SIGNS = [
   { id: 'sign-m4-geo',      floor: 4, x: -39.5, y: 13.55, z: 14.38, name: '地理教室',               sub: '本館 4F 西側', cat: 'science' },
   { id: 'sign-m4-hr-w',     floor: 4, x: -22.5, y: 13.55, z: 14.38, name: '普通教室（1-1・1-2）',   sub: '本館 4F', cat: 'homeroom' },
   { id: 'sign-m4-hr-e',     floor: 4, x: 3.5,   y: 13.55, z: 14.38, name: '普通教室（1-3・1-4）',   sub: '本館 4F', cat: 'homeroom' },
-  { id: 'sign-m4-study',    floor: 4, x: 23.8,  y: 13.55, z: 14.38, name: '学習室（4F）',           sub: '本館 4F 東端', cat: 'study' }
+  { id: 'sign-m4-study',    floor: 4, x: 23.8,  y: 13.55, z: 14.38, name: '学習室（4F）',           sub: '本館 4F 東端', cat: 'study' },
+
+  // -------------------- 屋上・天文台パルクール到達スポット --------------------
+  { id: 'sign-rf-main',     floor: 'roof', x: -10.0, y: 16.9, z: 20.0,  name: '本館 屋上',            sub: '4F 屋上パノラマデッキ', cat: 'common', range: 26.0 },
+  { id: 'sign-rf-pent',     floor: 'roof', x: -32.3, y: 19.6, z: 19.8,  name: '本館 屋上塔屋',        sub: 'キャンパス最高展望ポイント', cat: 'common', range: 15.0 },
+  { id: 'sign-rf-obs',      floor: 'roof', x: -22.2, y: 14.4, z: -20.5, name: '天文台',               sub: '特別教室棟 屋上・天体観測ドーム', cat: 'science', range: 18.0 },
+  { id: 'sign-rf-dome',     floor: 'roof', x: -22.2, y: 17.6, z: -20.5, name: '天文台ドーム',         sub: 'ドーム頂上パノラマ', cat: 'science', range: 11.0 },
+  { id: 'sign-rf-tank',     floor: 'roof', x: 14.2,  y: 14.2, z: -20.5, name: '高架水槽テラス',       sub: '特別教室棟 屋上東側', cat: 'common', range: 14.0 },
+  { id: 'sign-rf-mc',       floor: 'roof', x: 48.8,  y: 13.4, z: 15.6,  name: 'メディアセンター 屋上', sub: '3F 屋上テラス', cat: 'media', range: 18.0 }
 ];
 
 // ============================================================================
@@ -477,17 +485,77 @@ class ProceduralCatAvatar {
     this.walkPhase = 0;
     this.stride = 0;
     this._idlePoseApplied = true;
+    this.perchIdleTimer = 0;
+    this.sitProgress = 0;
+    this._sittingOnPerch = false;
   }
 
-  updatePose(dt, speedRatio) {
-    const targetStride = Math.min(1, Math.max(0, speedRatio));
+  isBusySitting() {
+    return this._sittingOnPerch && (this.perchIdleTimer < 0.80 || this.sitProgress < 0.999);
+  }
 
-    // Zero per-frame idle work when standing still so Smart Idle completely suspends GPU rendering
-    if (this.stride === 0 && targetStride === 0 && this._idlePoseApplied) {
+  setShadowOffset(groundDeltaY) {
+    const clampedDelta = Math.min(0, groundDeltaY);
+    this.contactShadow.position.y = clampedDelta + 0.015;
+    const h = Math.max(0, -clampedDelta);
+    const sc = Math.max(0.42, 1.0 - h * 0.095);
+    this.contactShadow.scale.set(0.84 * sc, 1.0, 1.38 * sc);
+    this.contactShadow.material.opacity = Math.max(0.24, 0.86 - h * 0.11);
+  }
+
+  updatePose(dt, speedRatio, { grounded = true, vy = 0, landSquash = 0, onHighPerch = false } = {}) {
+    const targetStride = grounded ? Math.min(1, Math.max(0, speedRatio)) : 0;
+    const safeDelta = Math.min(Math.max(dt, 0), 0.1);
+
+    // 1) Airborne feline leap / descent pose (nose up & front paws reaching when rising; paws down when descending)
+    if (!grounded) {
+      this._idlePoseApplied = false;
+      this.perchIdleTimer = 0;
+      this.sitProgress = 0;
+      this._sittingOnPerch = false;
+      this.stride = 0;
+      this.bodyGroup.scale.set(1, 1, 1);
+      this.headGroup.position.y = 0.086;
+
+      if (vy >= 0) {
+        const up = Math.min(1, vy / 8.5);
+        this.bodyGroup.position.y = this.baseBodyY + 0.014 * up;
+        this.bodyGroup.rotation.set(-0.30 * up, 0, 0);
+        this.headGroup.rotation.set(0.14 * up, 0, 0);
+        this.legs.fl.rotation.x = -0.68 * up;
+        this.legs.fr.rotation.x = -0.64 * up;
+        this.legs.bl.rotation.x =  0.58 * up;
+        this.legs.br.rotation.x =  0.54 * up;
+        this.tailBase.rotation.set(-0.36 * up, 0, 0);
+        this.tailMid.rotation.set(-0.22 * up, 0, 0);
+      } else {
+        const dn = Math.min(1, -vy / 10.5);
+        this.bodyGroup.position.y = this.baseBodyY;
+        this.bodyGroup.rotation.set(0.22 * dn, 0, 0);
+        this.headGroup.rotation.set(-0.14 * dn, 0, 0);
+        this.legs.fl.rotation.x = -0.34 * dn;
+        this.legs.fr.rotation.x = -0.34 * dn;
+        this.legs.bl.rotation.x = -0.18 * dn;
+        this.legs.br.rotation.x = -0.18 * dn;
+        this.tailBase.rotation.set(0.24 * dn, 0, 0);
+        this.tailMid.rotation.set(0.18 * dn, 0, 0);
+      }
       return;
     }
 
-    const safeDelta = Math.min(Math.max(dt, 0), 0.1);
+    // 2) Zero per-frame idle work when fully settled (standing OR completed high-perch loaf sit)
+    const shouldSit = onHighPerch && targetStride === 0 && landSquash < 0.005;
+    if (
+      this.stride === 0 &&
+      targetStride === 0 &&
+      landSquash < 0.005 &&
+      this._idlePoseApplied &&
+      (!shouldSit || this.sitProgress >= 0.999)
+    ) {
+      this._sittingOnPerch = shouldSit;
+      return;
+    }
+
     const strideAlpha = safeDelta > 0 ? (1 - Math.exp(-18.0 * safeDelta)) : 1;
     this.stride += (targetStride - this.stride) * strideAlpha;
 
@@ -495,6 +563,9 @@ class ProceduralCatAvatar {
       // Peppy quadruped cat trot rhythm matching campus walk speed
       this.walkPhase += safeDelta * (9.2 + 4.8 * this.stride);
       this._idlePoseApplied = false;
+      this.perchIdleTimer = 0;
+      this.sitProgress = 0;
+      this._sittingOnPerch = false;
     } else {
       this.stride = 0;
       this._idlePoseApplied = true;
@@ -504,20 +575,72 @@ class ProceduralCatAvatar {
     const wp = this.walkPhase;
 
     if (s === 0) {
-      // Clean resting stance: all 4 white paws planted flush at Y = 0.000
+      // Touchdown squash cushion right after landing
+      if (landSquash > 0.005) {
+        this.perchIdleTimer = 0;
+        this.sitProgress = 0;
+        this._sittingOnPerch = false;
+        this._idlePoseApplied = false;
+        this.bodyGroup.position.y = this.baseBodyY - 0.032 * landSquash;
+        this.bodyGroup.scale.set(1 + 0.06 * landSquash, 1 - 0.10 * landSquash, 1 + 0.04 * landSquash);
+        this.bodyGroup.rotation.set(0.06 * landSquash, 0, 0);
+        this.headGroup.position.y = 0.086;
+        this.headGroup.rotation.set(-0.04 * landSquash, 0, 0);
+        this.legs.fl.rotation.x = 0.14 * landSquash;
+        this.legs.fr.rotation.x = 0.14 * landSquash;
+        this.legs.bl.rotation.x = -0.14 * landSquash;
+        this.legs.br.rotation.x = -0.14 * landSquash;
+        this.tailBase.rotation.set(0.10 * landSquash, 0, 0);
+        this.tailMid.rotation.set(0, 0, 0);
+        return;
+      }
+
+      // High-perch cozy "Loaf Sit" (香箱座り) after 0.80s of stillness on railings / roofs / observatory
+      if (shouldSit) {
+        this._sittingOnPerch = true;
+        this.perchIdleTimer += safeDelta;
+        if (this.perchIdleTimer >= 0.80) {
+          this.sitProgress = Math.min(1, this.sitProgress + safeDelta / 0.36);
+        }
+        const t = this.sitProgress;
+        const e = 1 - Math.pow(1 - t, 3);
+        this.bodyGroup.position.y = this.baseBodyY + (0.098 - this.baseBodyY) * e;
+        this.bodyGroup.scale.set(1 + 0.06 * e, 1 - 0.06 * e, 1 - 0.06 * e);
+        this.bodyGroup.rotation.set(0.03 * e, 0, 0);
+        this.headGroup.position.y = 0.086 - 0.014 * e;
+        this.headGroup.rotation.set(0.07 * e, 0.10 * e, 0.04 * e);
+        // Tuck front paws under chest & fold hind legs neatly alongside haunches
+        this.legs.fl.rotation.x =  1.20 * e;
+        this.legs.fr.rotation.x =  1.20 * e;
+        this.legs.bl.rotation.x = -1.14 * e;
+        this.legs.br.rotation.x = -1.14 * e;
+        // Curl tail gently around side
+        this.tailBase.rotation.set(-0.54 * e, 0.72 * e, 0.16 * e);
+        this.tailMid.rotation.set(-0.18 * e, 0.58 * e, 0);
+        return;
+      }
+
+      // Clean resting stance on regular ground/corridors: all 4 white paws planted flush at Y = 0.000
+      this.perchIdleTimer = 0;
+      this.sitProgress = 0;
+      this._sittingOnPerch = false;
+      this.bodyGroup.scale.set(1, 1, 1);
+      this.bodyGroup.position.y = this.baseBodyY;
+      this.bodyGroup.rotation.set(0, 0, 0);
+      this.headGroup.position.y = 0.086;
+      this.headGroup.rotation.set(0, 0, 0);
       this.legs.fl.rotation.x = 0;
       this.legs.fr.rotation.x = 0;
       this.legs.bl.rotation.x = 0;
       this.legs.br.rotation.x = 0;
-      this.bodyGroup.position.y = this.baseBodyY;
-      this.bodyGroup.rotation.set(0, 0, 0);
-      this.headGroup.rotation.set(0, 0, 0);
       this.tailBase.rotation.set(0, 0, 0);
       this.tailMid.rotation.set(0, 0, 0);
       return;
     }
 
     // Diagonal quadruped trot: (FR + BL) alternate with (FL + BR)
+    this.bodyGroup.scale.set(1, 1, 1);
+    this.headGroup.position.y = 0.086;
     const swing = Math.sin(wp) * 0.56 * s;
     this.legs.fr.rotation.x =  swing;
     this.legs.bl.rotation.x =  swing * 0.92;
@@ -749,6 +872,301 @@ function getGroundHeight(floor, x, z, activeZone) {
 }
 
 // ============================================================================
+// 9B. 軽量3Dパルクール足場コライダー（AABB・円柱・天文台ドーム解析曲面／Raycaster完全不使用）
+//     - 手すり・梁・ひさし・室外機・各階廊下・連絡棟屋上・特別教室棟屋上・天文台ドーム・本館4F屋上
+// ============================================================================
+const PARKOUR_PLATFORMS = [
+  // --- 1F パルクール足場（ベンチ・室外機・設備囲い・庇・西側倉庫群） ---
+  { id: 'pf-1f-east-bench',   xMin: 20.28, xMax: 20.96, zMin: -12.15, zMax: -8.05,  topY: 0.79, isHighPerch: true, loc: '生徒昇降口テラス', sub: '1F' },
+  { id: 'pf-1f-east-box',     xMin: 20.20, xMax: 20.78, zMin: -13.05, zMax: -12.35, topY: 1.21, isHighPerch: true, loc: '生徒昇降口テラス', sub: '1F' },
+  { id: 'pf-1f-east-ac',      xMin: 20.06, xMax: 21.08, zMin: 3.78,   zMax: 5.42,   topY: 1.58, isHighPerch: true, loc: '生徒昇降口 室外機', sub: '1F' },
+  { id: 'pf-1f-east-canopy',  xMin: 19.95, xMax: 21.68, zMin: -15.20, zMax: 14.70,  topY: 3.53, isHighPerch: true, openSky: true, loc: '生徒昇降口 ひさし', sub: '1F上' },
+  { id: 'pf-1f-west-encl-n',  xMin: 10.65, xMax: 12.02, zMin: -14.55, zMax: -9.85,  topY: 1.58, isHighPerch: true, loc: '中庭 設備囲い', sub: '1F' },
+  { id: 'pf-1f-west-encl-s',  xMin: 10.65, xMax: 12.02, zMin: 9.65,   zMax: 14.15,  topY: 1.58, isHighPerch: true, loc: '中庭 設備囲い', sub: '1F' },
+  { id: 'pf-1f-main-util',    xMin: -21.45, xMax: -16.95, zMin: 26.25, zMax: 27.65, topY: 1.60, isHighPerch: true, loc: '本館正面 設備囲い', sub: '1F' },
+  { id: 'pf-1f-main-porch',   xMin: -44.2, xMax: -36.0, zMin: 25.40,  zMax: 28.80,  topY: 3.22, isHighPerch: true, openSky: true, loc: '本館正面玄関 ひさし', sub: '1F上' },
+  { id: 'pf-1f-mc-canopy',    xMin: 43.2,  xMax: 49.8,  zMin: 19.50,  zMax: 22.40,  topY: 3.16, isHighPerch: true, openSky: true, loc: 'メディアC 南庇', sub: '1F上' },
+  { id: 'pf-1f-mc-nw-roof',   xMin: 33.1,  xMax: 36.2,  zMin: 1.00,   zMax: 4.30,   topY: 3.86, isHighPerch: true, openSky: true, loc: 'メディアC 北西屋根', sub: '2F相当' },
+  { id: 'pf-1f-west-sheds',   xMin: -63.5, xMax: -60.1, zMin: -25.0,  zMax: -3.85,  topY: 2.62, isHighPerch: true, openSky: true, loc: '西側倉庫 屋根', sub: '1F上' },
+  { id: 'pf-1f-west-lockers', xMin: -45.1, xMax: -41.5, zMin: -24.7,  zMax: -0.95,  topY: 2.55, isHighPerch: true, openSky: true, loc: '西側ロッカー上', sub: '1F上' },
+
+  // --- 2F 外廊下・渡り廊下・西テラス ---
+  { id: 'pf-2f-main-w-terrace', xMin: -56.4, xMax: -46.3, zMin: 14.40, zMax: 25.60, topY: 4.04, isHighPerch: true, openSky: true, loc: '本館 2F 西テラス', sub: '2F' },
+  { id: 'pf-2f-main-w',       xMin: -46.45, xMax: -37.1, zMin: 12.60, zMax: 14.55,  topY: 4.04, ceilingY: 7.12, wallSouth: 14.38, loc: '本館 2F 外廊下', sub: '2F' },
+  { id: 'pf-2f-main-m',       xMin: -33.7,  xMax: 12.05, zMin: 12.60, zMax: 14.55,  topY: 4.04, ceilingY: 7.12, wallSouth: 14.38, loc: '本館 2F 外廊下', sub: '2F' },
+  { id: 'pf-2f-main-e',       xMin: 19.95,  xMax: 27.60, zMin: 12.60, zMax: 14.55,  topY: 4.04, ceilingY: 7.12, wallSouth: 14.38, loc: '本館 2F 外廊下', sub: '2F' },
+  { id: 'pf-2f-skybridge',    xMin: 27.40,  xMax: 36.00, zMin: 12.60, zMax: 14.55,  topY: 4.04, ceilingY: 7.12, wallEast: 35.75, loc: '2F 連絡渡り廊下', sub: '2F' },
+  { id: 'pf-2f-west-bridge',  xMin: -37.25, xMax: -33.55, zMin: -15.05, zMax: 14.55, topY: 3.84, openSky: true, loc: '2F 西側渡り廊下', sub: '2F' },
+  { id: 'pf-2f-spec-m',       xMin: -33.7,  xMax: 12.05, zMin: -15.05, zMax: -13.10, topY: 4.04, ceilingY: 7.12, wallNorth: -14.88, loc: '特別教室棟 2F 外廊下', sub: '2F' },
+  { id: 'pf-2f-spec-e',       xMin: 19.95,  xMax: 34.45, zMin: -15.05, zMax: -13.10, topY: 4.04, ceilingY: 7.12, wallNorth: -14.88, loc: '特別教室棟 2F 外廊下', sub: '2F' },
+  { id: 'pf-2f-mc-terrace',   xMin: 43.9,   xMax: 63.6,  zMin: -4.55, zMax: -1.40,  topY: 3.78, isHighPerch: true, openSky: true, loc: 'メディアC 2F テラス', sub: '2F' },
+
+  // --- 2F 手すり・パラペット・門型フレーム梁（2F → 3F へのステップ） ---
+  { id: 'pf-2f-rail-mw',      xMin: -46.45, xMax: -37.25, zMin: 12.56, zMax: 12.92, topY: 5.16, isHighPerch: true, isThinRail: true, openSky: true, loc: '本館 2F 手すり', sub: '2F' },
+  { id: 'pf-2f-rail-mm',      xMin: -33.55, xMax: 11.95,  zMin: 12.56, zMax: 12.92, topY: 5.16, isHighPerch: true, isThinRail: true, openSky: true, loc: '本館 2F 手すり', sub: '2F' },
+  { id: 'pf-2f-rail-me',      xMin: 20.05,  xMax: 27.55,  zMin: 12.56, zMax: 12.92, topY: 5.16, isHighPerch: true, isThinRail: true, openSky: true, loc: '本館 2F 手すり', sub: '2F' },
+  { id: 'pf-2f-rail-sky-n',   xMin: 27.50,  xMax: 36.00,  zMin: 12.34, zMax: 12.70, topY: 5.16, isHighPerch: true, isThinRail: true, openSky: true, loc: '2F 渡り廊下 手すり', sub: '2F' },
+  { id: 'pf-2f-rail-sky-s',   xMin: 27.50,  xMax: 36.00,  zMin: 14.44, zMax: 14.80, topY: 5.16, isHighPerch: true, isThinRail: true, openSky: true, loc: '2F 渡り廊下 手すり', sub: '2F' },
+  { id: 'pf-2f-rail-wb-w',    xMin: -37.24, xMax: -36.88, zMin: -14.90, zMax: 12.70, topY: 4.94, isHighPerch: true, isThinRail: true, openSky: true, loc: '西渡り廊下 手すり', sub: '2F' },
+  { id: 'pf-2f-rail-wb-e',    xMin: -33.92, xMax: -33.56, zMin: -13.15, zMax: 12.70, topY: 4.94, isHighPerch: true, isThinRail: true, openSky: true, loc: '西渡り廊下 手すり', sub: '2F' },
+  { id: 'pf-2f-beam-wb-n',    xMin: -37.25, xMax: -33.55, zMin: -15.05, zMax: -14.55, topY: 6.18, isHighPerch: true, isThinRail: true, openSky: true, loc: '西渡り廊下 門型梁', sub: '2F上' },
+  { id: 'pf-2f-beam-wb-s',    xMin: -37.25, xMax: -33.55, zMin: 14.08,  zMax: 14.58,  topY: 6.18, isHighPerch: true, isThinRail: true, openSky: true, loc: '西渡り廊下 門型梁', sub: '2F上' },
+  { id: 'pf-2f-rail-sm',      xMin: -33.55, xMax: 11.95,  zMin: -13.36, zMax: -13.00, topY: 5.16, isHighPerch: true, isThinRail: true, openSky: true, loc: '特別教室棟 2F 手すり', sub: '2F' },
+  { id: 'pf-2f-rail-se',      xMin: 20.05,  xMax: 34.45,  zMin: -13.36, zMax: -13.00, topY: 5.16, isHighPerch: true, isThinRail: true, openSky: true, loc: '特別教室棟 2F 手すり', sub: '2F' },
+
+  // --- 3F 外廊下・屋上渡り廊下・露天渡り廊下・メディアC開放テラス ---
+  { id: 'pf-3f-main-all',     xMin: -46.45, xMax: 27.60, zMin: 12.60, zMax: 14.55,  topY: 7.64, ceilingY: 10.72, wallSouth: 14.38, loc: '本館 3F 外廊下', sub: '3F' },
+  { id: 'pf-3f-skybridge',    xMin: 27.40,  xMax: 36.00, zMin: 12.60, zMax: 14.55,  topY: 7.64, openSky: true, wallEast: 35.75, loc: '3F 露天渡り廊下', sub: '3F' },
+  { id: 'pf-3f-conn-roof',    xMin: 11.95,  xMax: 20.05, zMin: -15.05, zMax: 14.55, topY: 7.71, openSky: true, loc: '屋上の渡り廊下', sub: '3F' },
+  { id: 'pf-3f-spec-all',     xMin: -37.95, xMax: 34.45, zMin: -15.05, zMax: -13.10, topY: 7.64, ceilingY: 10.72, wallNorth: -14.88, loc: '特別教室棟 3F 外廊下', sub: '3F' },
+  { id: 'pf-3f-mc-terrace-a', xMin: 43.9,   xMax: 53.7,  zMin: -1.65, zMax: 4.30,   topY: 7.38, isHighPerch: true, openSky: true, loc: 'メディアC 3F 開放テラス', sub: '3F' },
+  { id: 'pf-3f-mc-terrace-b', xMin: 51.1,   xMax: 53.7,  zMin: 4.20,  zMax: 13.30,  topY: 7.38, isHighPerch: true, openSky: true, loc: 'メディアC 3F 開放テラス', sub: '3F' },
+
+  // --- 3F 手すり・パイプ・門型フレーム梁（3F → 屋上・4F へのステップ） ---
+  { id: 'pf-3f-rail-mw',      xMin: -46.45, xMax: 11.95, zMin: 12.56, zMax: 12.92,  topY: 8.76, isHighPerch: true, isThinRail: true, openSky: true, loc: '本館 3F 手すり', sub: '3F' },
+  { id: 'pf-3f-rail-me',      xMin: 20.05,  xMax: 27.55, zMin: 12.56, zMax: 12.92,  topY: 8.76, isHighPerch: true, isThinRail: true, openSky: true, loc: '本館 3F 手すり', sub: '3F' },
+  { id: 'pf-3f-rail-sky-n',   xMin: 27.50,  xMax: 36.00, zMin: 12.34, zMax: 12.70,  topY: 9.06, isHighPerch: true, isThinRail: true, openSky: true, loc: '3F 渡り廊下 パイプ手すり', sub: '3F' },
+  { id: 'pf-3f-rail-sky-s',   xMin: 27.50,  xMax: 36.00, zMin: 14.44, zMax: 14.80,  topY: 9.06, isHighPerch: true, isThinRail: true, openSky: true, loc: '3F 渡り廊下 パイプ手すり', sub: '3F' },
+  { id: 'pf-3f-rail-cr-w',    xMin: 11.54,  xMax: 11.90, zMin: -13.15, zMax: 12.70, topY: 8.80, isHighPerch: true, isThinRail: true, openSky: true, loc: '屋上渡り廊下 手すり', sub: '3F' },
+  { id: 'pf-3f-rail-cr-e',    xMin: 20.10,  xMax: 20.46, zMin: -13.15, zMax: 12.70, topY: 8.80, isHighPerch: true, isThinRail: true, openSky: true, loc: '屋上渡り廊下 手すり', sub: '3F' },
+  { id: 'pf-3f-beam-cr-n',    xMin: 12.25,  xMax: 19.75, zMin: -15.05, zMax: -14.50, topY: 9.86, isHighPerch: true, isThinRail: true, openSky: true, loc: '屋上渡り廊下 門型梁', sub: '3F上' },
+  { id: 'pf-3f-beam-cr-s',    xMin: 12.25,  xMax: 19.75, zMin: 14.00,  zMax: 14.55,  topY: 9.86, isHighPerch: true, isThinRail: true, openSky: true, loc: '屋上渡り廊下 門型梁', sub: '3F上' },
+  { id: 'pf-3f-rail-sw',      xMin: -37.95, xMax: 11.95, zMin: -13.36, zMax: -13.00, topY: 8.76, isHighPerch: true, isThinRail: true, openSky: true, loc: '特別教室棟 3F 手すり', sub: '3F' },
+  { id: 'pf-3f-rail-se',      xMin: 20.05,  xMax: 34.45, zMin: -13.36, zMax: -13.00, topY: 8.76, isHighPerch: true, isThinRail: true, openSky: true, loc: '特別教室棟 3F 手すり', sub: '3F' },
+
+  // --- 4F 本館外廊下・手すり（4F → 本館屋上 へのステップ） ---
+  { id: 'pf-4f-main-all',     xMin: -46.45, xMax: 27.55, zMin: 12.60, zMax: 14.55,  topY: 11.24, ceilingY: 14.32, wallSouth: 14.38, loc: '本館 4F 外廊下', sub: '4F' },
+  { id: 'pf-4f-rail-main',    xMin: -46.45, xMax: 27.55, zMin: 12.56, zMax: 12.92,  topY: 12.36, isHighPerch: true, isThinRail: true, openSky: true, loc: '本館 4F 手すり', sub: '4F' },
+
+  // --- 特別教室棟 屋上・天文台・ドーム・高架水槽・室外機 ---
+  { id: 'pf-rf-spec-deck',    xMin: -38.45, xMax: 34.95, zMin: -26.45, zMax: -13.00, topY: 11.24, isHighPerch: true, openSky: true, loc: '特別教室棟 屋上', sub: '屋上' },
+  { id: 'pf-rf-spec-rail',    xMin: -38.35, xMax: -12.95, zMin: -13.28, zMax: -12.86, topY: 12.38, isHighPerch: true, isThinRail: true, openSky: true, loc: '特別教室棟 屋上手すり', sub: '屋上' },
+  { id: 'pf-rf-spec-pent',    xMin: -36.05, xMax: -25.95, zMin: -23.95, zMax: -17.65, topY: 13.68, isHighPerch: true, openSky: true, loc: '天文台 展望デッキ', sub: '屋上' },
+  { id: 'pf-rf-obs-base',     xMin: -25.45, xMax: -18.95, zMin: -23.65, zMax: -17.35, topY: 12.42, isHighPerch: true, openSky: true, loc: '天文台', sub: 'ドーム基壇' },
+  { id: 'pf-rf-obs-drum',     isCyl: true, cx: -22.2, cz: -20.5, r: 2.58, topY: 13.67, isHighPerch: true, openSky: true, loc: '天文台', sub: 'ドーム台座' },
+  { id: 'pf-rf-obs-dome',     isDome: true, cx: -22.2, cz: -20.5, r: 2.48, baseY: 13.62, domeH: 2.48, topY: 16.10, isHighPerch: true, openSky: true, loc: '天文台ドーム', sub: '最上展望' },
+  { id: 'pf-rf-wt-base',      xMin: 10.45,  xMax: 17.95,  zMin: -23.65, zMax: -17.35, topY: 11.92, isHighPerch: true, openSky: true, loc: '高架水槽テラス', sub: '屋上' },
+  { id: 'pf-rf-wt-tank',      xMin: 12.05,  xMax: 16.35,  zMin: -22.15, zMax: -18.85, topY: 14.62, isHighPerch: true, openSky: true, loc: '高架水槽上', sub: '屋上' },
+  { id: 'pf-rf-spec-hvac-a',  xMin: 20.90,  xMax: 29.30,  zMin: -23.00, zMax: -21.20, topY: 12.38, isHighPerch: true, openSky: true, loc: '特別教室棟 屋上設備', sub: '屋上' },
+  { id: 'pf-rf-spec-hvac-b',  xMin: 21.70,  xMax: 27.90,  zMin: -19.55, zMax: -17.85, topY: 12.38, isHighPerch: true, openSky: true, loc: '特別教室棟 屋上設備', sub: '屋上' },
+
+  // --- メディアセンター 屋上・塔屋 ---
+  { id: 'pf-rf-mc-w',         xMin: 35.50,  xMax: 44.30,  zMin: -1.70,  zMax: 18.55,  topY: 11.22, isHighPerch: true, openSky: true, loc: 'メディアセンター 屋上', sub: '屋上' },
+  { id: 'pf-rf-mc-e',         xMin: 53.30,  xMax: 63.95,  zMin: -1.70,  zMax: 18.55,  topY: 11.22, isHighPerch: true, openSky: true, loc: 'メディアセンター 屋上', sub: '屋上' },
+  { id: 'pf-rf-mc-s',         xMin: 44.20,  xMax: 53.40,  zMin: 12.85,  zMax: 18.55,  topY: 11.22, isHighPerch: true, openSky: true, loc: 'メディアセンター 屋上', sub: '屋上' },
+  { id: 'pf-rf-mc-tower',     xMin: 49.90,  xMax: 55.40,  zMin: 18.00,  zMax: 22.45,  topY: 13.30, isHighPerch: true, openSky: true, loc: 'メディアセンター 塔屋', sub: '屋上' },
+
+  // --- 本館 4F 屋上全面・屋上手すり・塔屋 ---
+  { id: 'pf-rf-main-deck',    xMin: -47.65, xMax: 28.65,  zMin: 12.45,  zMax: 26.95,  topY: 14.84, isHighPerch: true, openSky: true, loc: '本館 屋上', sub: 'RF' },
+  { id: 'pf-rf-main-rail',    xMin: -46.80, xMax: -35.75, zMin: 12.40,  zMax: 12.84,  topY: 15.98, isHighPerch: true, isThinRail: true, openSky: true, loc: '本館 屋上手すり', sub: 'RF' },
+  { id: 'pf-rf-main-hvac',    xMin: -28.55, xMax: -26.45, zMin: 18.85,  zMax: 20.75,  topY: 16.20, isHighPerch: true, openSky: true, loc: '本館 屋上設備', sub: 'RF' },
+  { id: 'pf-rf-main-pent',    xMin: -36.15, xMax: -28.45, zMin: 16.95,  zMax: 22.65,  topY: 17.74, isHighPerch: true, openSky: true, loc: '本館 屋上塔屋', sub: '最上階' }
+];
+
+// 建物外壁・屋上塔屋壁・腰高フェンスの立体ソリッドAABB（yMax - 0.35 以上では上を歩ける！）
+const BUILDING_SOLIDS = [
+  // 本館 1F-4F コア本体（屋上 Y=14.84 上は歩行可能）
+  { xMin: -46.45, xMax: 27.45, zMin: 14.55, zMax: 25.45, yMin: 0.0, yMax: 14.82 },
+  // 本館 1F 西ウイング（2F 西テラス Y=4.04 上は歩行可能）
+  { xMin: -56.25, xMax: -46.40, zMin: 14.55, zMax: 25.45, yMin: 0.0, yMax: 4.02 },
+  // 特別教室棟 1F-3F コア本体（屋上 Y=11.24 上は歩行可能）
+  { xMin: -37.95, xMax: 34.45, zMin: -25.95, zMax: -15.05, yMin: 0.0, yMax: 11.22 },
+  // 連絡棟 1F 北側・南側ソリッド（Z: -6.4..-1.4 の生徒昇降口ピロティは完全開放）
+  { xMin: 12.05, xMax: 19.95, zMin: -14.95, zMax: -6.45, yMin: 0.0, yMax: 3.60 },
+  { xMin: 12.05, xMax: 19.95, zMin: -1.35,  zMax: 14.45, yMin: 0.0, yMax: 3.60 },
+  // 連絡棟 2F ソリッド（3F 屋上渡り廊下 Y=7.71 上は歩行可能）
+  { xMin: 12.05, xMax: 19.95, zMin: -14.95, zMax: 14.45, yMin: 3.60, yMax: 7.68 },
+  // メディアセンター 1F-3F 本体ウイング（屋上 Y=11.22 上は歩行可能）
+  { xMin: 36.05, xMax: 43.95, zMin: -1.40, zMax: 18.25, yMin: 0.0, yMax: 11.20 },
+  { xMin: 53.50, xMax: 63.45, zMin: -1.40, zMax: 18.25, yMin: 0.0, yMax: 11.20 },
+  { xMin: 43.95, xMax: 53.50, zMin: 13.10, zMax: 18.25, yMin: 0.0, yMax: 11.20 },
+  // 体育館・格技室
+  { xMin: -12.0, xMax: 30.0, zMin: -108.0, zMax: -74.0, yMin: 0.0, yMax: 10.6 },
+  { xMin: 37.0,  xMax: 50.0, zMin: -71.0,  zMax: -36.0, yMin: 0.0, yMax: 7.4 },
+  // 西側倉庫列・東側ロッカー列・北側フェンス（ジャンプで上に乗れる）
+  { xMin: -63.45, xMax: -60.15, zMin: -24.95, zMax: -3.90, yMin: 0.0, yMax: 2.58 },
+  { xMin: -45.05, xMax: -41.55, zMin: -24.65, zMax: -1.00, yMin: 0.0, yMax: 2.52 },
+  { xMin: -66.90, xMax: -37.90, zMin: -26.70, zMax: -26.25, yMin: 0.0, yMax: 2.08 },
+  // 屋上構造物（塔屋・天文台基壇 — ジャンプで上に登れる！）
+  { xMin: -35.85, xMax: -26.15, zMin: -23.75, zMax: -17.85, yMin: 11.24, yMax: 13.64 },
+  { xMin: -25.35, xMax: -19.05, zMin: -23.55, zMax: -17.45, yMin: 11.24, yMax: 12.38 },
+  { xMin: -35.95, xMax: -28.65, zMin: 17.15,  zMax: 22.45,  yMin: 14.84, yMax: 17.70 },
+
+  // 外廊下の手すり腰壁（通常歩行でうっかり転落せず、ジャンプ中は自由に飛び越え・上の階へ飛び乗れる！）
+  { xMin: -46.45, xMax: -37.25, zMin: 12.66, zMax: 12.82, yMin: 4.04, yMax: 5.04, groundOnly: true },
+  { xMin: -33.55, xMax: 11.95,  zMin: 12.66, zMax: 12.82, yMin: 4.04, yMax: 5.04, groundOnly: true },
+  { xMin: 20.05,  xMax: 27.55,  zMin: 12.66, zMax: 12.82, yMin: 4.04, yMax: 5.04, groundOnly: true },
+  { xMin: -33.55, xMax: 11.95,  zMin: -13.26, zMax: -13.10, yMin: 4.04, yMax: 5.04, groundOnly: true },
+  { xMin: 20.05,  xMax: 34.45,  zMin: -13.26, zMax: -13.10, yMin: 4.04, yMax: 5.04, groundOnly: true },
+  { xMin: -46.45, xMax: 11.95,  zMin: 12.66, zMax: 12.82, yMin: 7.64, yMax: 8.64, groundOnly: true },
+  { xMin: 20.05,  xMax: 27.55,  zMin: 12.66, zMax: 12.82, yMin: 7.64, yMax: 8.64, groundOnly: true },
+  { xMin: -37.95, xMax: 11.95,  zMin: -13.26, zMax: -13.10, yMin: 7.64, yMax: 8.64, groundOnly: true },
+  { xMin: 20.05,  xMax: 34.45,  zMin: -13.26, zMax: -13.10, yMin: 7.64, yMax: 8.64, groundOnly: true },
+  { xMin: -46.45, xMax: 27.55,  zMin: 12.66, zMax: 12.82, yMin: 11.24, yMax: 12.24, groundOnly: true }
+];
+
+function getPlatformSurfaceY(pf, x, z, padExtra = 0) {
+  if (pf.isDome) {
+    const rEff = pf.r + padExtra;
+    const dx = x - pf.cx;
+    const dz = z - pf.cz;
+    const d2 = dx * dx + dz * dz;
+    if (d2 > rEff * rEff) return null;
+    const clampedD2 = Math.min(d2, pf.r * pf.r * 0.99);
+    return pf.baseY + Math.sqrt(Math.max(0, pf.r * pf.r - clampedD2));
+  }
+  if (pf.isCyl) {
+    const rEff = pf.r + padExtra;
+    const dx = x - pf.cx;
+    const dz = z - pf.cz;
+    if (dx * dx + dz * dz > rEff * rEff) return null;
+    return pf.topY;
+  }
+  const pad = padExtra + (pf.isThinRail ? 0.18 : 0.06);
+  if (x >= pf.xMin - pad && x <= pf.xMax + pad && z >= pf.zMin - pad && z <= pf.zMax + pad) {
+    return pf.topY;
+  }
+  return null;
+}
+
+function findSupportBelow(x, z, footY, prevY, grounded) {
+  const baseGroundY = getGroundHeight(1, x, z, null);
+  let bestY = baseGroundY;
+  let bestPf = null;
+  const maxStep = grounded ? 0.38 : 0.22;
+  const ceilingRef = Math.max(footY, prevY) + maxStep;
+
+  for (let i = 0; i < PARKOUR_PLATFORMS.length; i++) {
+    const pf = PARKOUR_PLATFORMS[i];
+    const surfY = getPlatformSurfaceY(pf, x, z, 0);
+    if (surfY === null) continue;
+    if (surfY <= ceilingRef && surfY > bestY) {
+      bestY = surfY;
+      bestPf = pf;
+    }
+  }
+  return { topY: bestY, platform: bestPf };
+}
+
+function clampCampusOuter(x, z) {
+  let cx = x;
+  let cz = z;
+  if (cz > 79.5) {
+    // Kyokyo Road south avenue corridor
+    cx = Math.max(-35.6, Math.min(-25.2, cx));
+    cz = Math.min(245.5, cz);
+  } else {
+    cx = Math.max(-200.2, Math.min(68.5, cx));
+    cz = Math.max(-105.0, Math.min(80.2, cz));
+  }
+  return { x: cx, z: cz };
+}
+
+function resolveHorizontalSolids(curX, curZ, nextX, nextZ, footY, grounded = true) {
+  let x = nextX;
+  let z = nextZ;
+  const catR = 0.20;
+  const catH = 0.34;
+
+  for (let i = 0; i < BUILDING_SOLIDS.length; i++) {
+    const s = BUILDING_SOLIDS[i];
+    if (s.groundOnly && !grounded) continue;
+    // Allow stepping/mantling cleanly once feet are within 0.35m of solid top
+    if (footY >= s.yMax - 0.35 || footY + catH <= s.yMin + 0.04) continue;
+    const minX = s.xMin - catR;
+    const maxX = s.xMax + catR;
+    const minZ = s.zMin - catR;
+    const maxZ = s.zMax + catR;
+    if (x > minX && x < maxX && z > minZ && z < maxZ) {
+      const penL = Math.abs(x - minX);
+      const penR = Math.abs(maxX - x);
+      const penN = Math.abs(z - minZ);
+      const penS = Math.abs(maxZ - z);
+      const minPen = Math.min(penL, penR, penN, penS);
+      if (minPen === penL) x = minX;
+      else if (minPen === penR) x = maxX;
+      else if (minPen === penN) z = minZ;
+      else z = maxZ;
+    }
+  }
+  return { x, z };
+}
+
+function tryEdgeMantle(x, z, footY, moveDirX, moveDirZ) {
+  // Generous 0.36m feline mantle assist onto nearby railing/beam/roof ledges
+  const probeX = x + moveDirX * 0.26;
+  const probeZ = z + moveDirZ * 0.26;
+  let bestPf = null;
+  let bestY = -Infinity;
+  let landX = x;
+  let landZ = z;
+
+  for (let i = 0; i < PARKOUR_PLATFORMS.length; i++) {
+    const pf = PARKOUR_PLATFORMS[i];
+    const surfY = getPlatformSurfaceY(pf, probeX, probeZ, 0.24);
+    if (surfY === null) continue;
+    const dy = surfY - footY;
+    if (dy > 0.02 && dy <= 0.38 && surfY > bestY) {
+      bestY = surfY;
+      bestPf = pf;
+      if (pf.isCyl || pf.isDome) {
+        const dx = probeX - pf.cx;
+        const dz = probeZ - pf.cz;
+        const dist = Math.hypot(dx, dz);
+        const maxR = Math.max(0.2, pf.r - 0.14);
+        if (dist > maxR && dist > 0.001) {
+          landX = pf.cx + (dx / dist) * maxR;
+          landZ = pf.cz + (dz / dist) * maxR;
+        } else {
+          landX = probeX;
+          landZ = probeZ;
+        }
+      } else {
+        landX = Math.max(pf.xMin + 0.08, Math.min(pf.xMax - 0.08, probeX));
+        landZ = Math.max(pf.zMin + 0.08, Math.min(pf.zMax - 0.08, probeZ));
+      }
+    }
+  }
+  if (!bestPf) return null;
+  return { x: landX, z: landZ, y: bestY, platform: bestPf };
+}
+
+function resolveCurrentLocationInfo(x, y, z, currentPlatform) {
+  if (currentPlatform && currentPlatform.loc) {
+    return { name: currentPlatform.loc, sub: currentPlatform.sub || '' };
+  }
+  if (y >= 16.4 && x < -26.0 && z > 14.0) return { name: '本館 屋上塔屋', sub: '最上階' };
+  if (y >= 14.4 && z > 12.0) return { name: '本館 屋上', sub: 'RF' };
+  if (y >= 13.5 && Math.hypot(x - (-22.2), z - (-20.5)) < 4.5) return { name: '天文台ドーム', sub: '最上展望' };
+  if (y >= 11.8 && x >= -36.5 && x <= -17.5 && z <= -15.0) return { name: '天文台', sub: '屋上' };
+  if (y >= 10.8 && z < -12.0) return { name: '特別教室棟 屋上', sub: '屋上' };
+  if (y >= 10.8 && x > 35.0) return { name: 'メディアセンター 屋上', sub: '屋上' };
+  if (y >= 10.6) return { name: '本館 4F 外廊下', sub: '4F' };
+  if (y >= 7.0) {
+    if (x > 27.5 && z > 11.0) return { name: '3F 露天渡り廊下', sub: '3F' };
+    if (x >= 11.5 && x <= 20.5 && z > -14.5 && z < 13.5) return { name: '屋上の渡り廊下', sub: '3F' };
+    return z < 0 ? { name: '特別教室棟 3F 外廊下', sub: '3F' } : { name: '本館 3F 外廊下', sub: '3F' };
+  }
+  if (y >= 3.2) {
+    if (x >= -37.5 && x <= -33.2 && z > -14.5 && z < 13.5) return { name: '2F 西側渡り廊下', sub: '2F' };
+    if (x > 27.5 && z > 11.0) return { name: '2F 連絡渡り廊下', sub: '2F' };
+    return z < 0 ? { name: '特別教室棟 2F 外廊下', sub: '2F' } : { name: '本館 2F 外廊下', sub: '2F' };
+  }
+  // 1F ground areas
+  if (x <= -123.0) return { name: 'グラウンド（人工芝）', sub: '1F' };
+  if (x < -66.8) return { name: 'グラウンド（トラック）', sub: '1F' };
+  if (z >= 78.5) return { name: '京教ロード', sub: '1F' };
+  if (x >= 11.0 && x <= 26.5 && z >= 26.5 && z <= 46.5) return { name: '常香庵・前庭', sub: '1F' };
+  if (z >= 25.5) return { name: '正面ロータリー・前庭', sub: '1F' };
+  if (x >= 11.0 && x <= 22.0 && z >= -7.0 && z <= -0.5) return { name: '生徒昇降口', sub: '1F' };
+  if (z <= -70.0) return { name: '体育館前', sub: '1F' };
+  if (z <= -26.0) return { name: '体育館への道', sub: '1F' };
+  if (x >= -33.5 && x <= 11.5 && z >= -14.8 && z <= 14.2) return { name: '校章の中庭コート', sub: '1F' };
+  if (x > 20.0) return { name: '生徒昇降口 広場', sub: '1F' };
+  return { name: 'キャンパス 1F', sub: '1F' };
+}
+
+// ============================================================================
 // 10. 独立モード「キャンパスウォーク」コントローラ（?mode=walk・TPS専用）
 // ============================================================================
 export class CampusWalkController {
@@ -812,6 +1230,19 @@ export class CampusWalkController {
     this._signAnimating = false;
     this._ySettling = false;
 
+    // 3D Cat Parkour physics state (zero Raycaster)
+    this.vy = 0;
+    this.velX = 0;
+    this.velZ = 0;
+    this.grounded = true;
+    this.coyoteTimer = 0;
+    this.jumpBufferTimer = 0;
+    this.landSquash = 0;
+    this._runMomentum = 0;
+    this._currentPlatform = null;
+    this._lastLocName = '';
+    this._lastLocSub = '';
+
     // Input states (Keyboard + 360° Mouse Orbit + Disappearing Touch Joystick)
     this.keys = new Set();
     this.mouseDragging = false;
@@ -871,6 +1302,10 @@ export class CampusWalkController {
     this.elPortalBtn = document.getElementById('walk-portal-pill');
     this.elPortalIcon = document.getElementById('walk-portal-icon');
     this.elPortalLabel = document.getElementById('walk-portal-label');
+    this.elLocPill = document.getElementById('walk-loc-pill');
+    this.elLocName = document.getElementById('walk-loc-name');
+    this.elLocSub = document.getElementById('walk-loc-sub');
+    this.elJumpBtn = document.getElementById('walk-jump-btn');
     this.elTouchRing = document.getElementById('walk-touch-ring');
     this.elTouchKnob = document.getElementById('walk-touch-knob');
     this.elHint = document.getElementById('walk-hint');
@@ -926,12 +1361,35 @@ export class CampusWalkController {
     }
   }
 
+  _updateLocationDisplay() {
+    if (!this.elLocName) return;
+    const info = resolveCurrentLocationInfo(this.pos.x, this.pos.y, this.pos.z, this._currentPlatform);
+    if (info.name !== this._lastLocName) {
+      this._lastLocName = info.name;
+      this.elLocName.textContent = info.name;
+    }
+    if (this.elLocSub && info.sub !== this._lastLocSub) {
+      this._lastLocSub = info.sub;
+      this.elLocSub.textContent = info.sub;
+    }
+  }
+
+  _requestJump() {
+    if (!this.active) return;
+    if (this._popoverOpen) this._setPopoverOpen(false);
+    this.jumpBufferTimer = 0.14;
+    this.wakeWalkRender();
+  }
+
   isIdleReady() {
     if (!this.active) return true;
     if (this.keys.size > 0 || this.mouseDragging || this.touchMoveId !== null || this.touchLookId !== null) {
       return false;
     }
-    if (this.avatar && this.avatar.stride > 0.001) return false;
+    if (!this.grounded || Math.abs(this.vy) > 0.01 || this.landSquash > 0.005 || this.jumpBufferTimer > 0) {
+      return false;
+    }
+    if (this.avatar && (this.avatar.stride > 0.001 || this.avatar.isBusySitting())) return false;
     if (this._camSettling || this._signAnimating || this._ySettling) return false;
     return true;
   }
@@ -1081,12 +1539,36 @@ export class CampusWalkController {
       });
     }
 
+    if (this.elJumpBtn) {
+      const pressJump = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.elJumpBtn.classList.add('is-pressed');
+        this._requestJump();
+      };
+      const releaseJump = (e) => {
+        e.stopPropagation();
+        this.elJumpBtn.classList.remove('is-pressed');
+      };
+      this.elJumpBtn.addEventListener('touchstart', pressJump, { passive: false });
+      this.elJumpBtn.addEventListener('touchend', releaseJump, { passive: true });
+      this.elJumpBtn.addEventListener('touchcancel', releaseJump, { passive: true });
+      this.elJumpBtn.addEventListener('mousedown', pressJump);
+      this.elJumpBtn.addEventListener('mouseup', releaseJump);
+      this.elJumpBtn.addEventListener('mouseleave', releaseJump);
+    }
+
     window.addEventListener('keydown', (e) => {
       if (!this.active) return;
       const code = e.code;
       if (code === 'Escape') {
         e.preventDefault();
         this.exit();
+        return;
+      }
+      if (code === 'Space') {
+        e.preventDefault();
+        if (!e.repeat) this._requestJump();
         return;
       }
       if ((code === 'KeyE' || code === 'Enter') && this._nearestPortal && !this._popoverOpen) {
@@ -1267,6 +1749,8 @@ export class CampusWalkController {
       this.elHud.setAttribute('aria-hidden', 'false');
       this.elHud.classList.remove('is-dimmed');
     }
+    if (this.elLocPill) this.elLocPill.setAttribute('aria-hidden', 'false');
+    if (this.elJumpBtn) this.elJumpBtn.setAttribute('aria-hidden', 'false');
     this._setPopoverOpen(false);
     this._touchHudActivity();
 
@@ -1287,7 +1771,7 @@ export class CampusWalkController {
       this.elHint.classList.add('is-visible');
       this._hintTimer = setTimeout(() => {
         if (this.elHint) this.elHint.classList.remove('is-visible');
-      }, 2600);
+      }, 3400);
     }
   }
 
@@ -1300,6 +1784,14 @@ export class CampusWalkController {
     this.touchLookId = null;
     this.touchMoveVec.x = 0;
     this.touchMoveVec.y = 0;
+    this.vy = 0;
+    this.velX = 0;
+    this.velZ = 0;
+    this.grounded = true;
+    this.jumpBufferTimer = 0;
+    this.coyoteTimer = 0;
+    this.landSquash = 0;
+    this._runMomentum = 0;
     this._hideTouchRing();
     this._setPopoverOpen(false);
     clearTimeout(this._hintTimer);
@@ -1307,6 +1799,11 @@ export class CampusWalkController {
     if (this.elHint) this.elHint.classList.remove('is-visible');
     if (this._portalBtnVisible && this.elPortalBtn) {
       this.elPortalBtn.classList.remove('is-visible');
+    }
+    if (this.elLocPill) this.elLocPill.setAttribute('aria-hidden', 'true');
+    if (this.elJumpBtn) {
+      this.elJumpBtn.setAttribute('aria-hidden', 'true');
+      this.elJumpBtn.classList.remove('is-pressed');
     }
     this._portalBtnVisible = false;
     this._hudDimmed = false;
@@ -1359,7 +1856,17 @@ export class CampusWalkController {
     const clamped = clampToFloorZones(this.floor, sp.x, sp.z, sp.x, sp.z);
     const groundY = getGroundHeight(this.floor, clamped.x, clamped.z, clamped.zone);
     this.pos.set(clamped.x, groundY, clamped.z);
+    this.vy = 0;
+    this.velX = 0;
+    this.velZ = 0;
+    this.grounded = true;
+    this.coyoteTimer = 0.12;
+    this.jumpBufferTimer = 0;
+    this.landSquash = 0;
+    this._runMomentum = 0;
     this._ySettling = false;
+    const sup = findSupportBelow(this.pos.x, this.pos.z, this.pos.y, this.pos.y, true);
+    this._currentPlatform = sup.platform;
     this.avatarYaw = sp.yaw;
     this.camYaw = sp.yaw;
     this.camPitch = sp.pitch;
@@ -1367,7 +1874,9 @@ export class CampusWalkController {
     this._portalCooldownUntil = performance.now() + 500;
     this.avatar.root.position.copy(this.pos);
     this.avatar.root.rotation.y = this.avatarYaw + Math.PI;
+    this.avatar.setShadowOffset(0);
     this._syncPopoverState();
+    this._updateLocationDisplay();
     this.wakeWalkRender();
   }
 
@@ -1386,12 +1895,24 @@ export class CampusWalkController {
     const clamped = clampToFloorZones(this.floor, t.x, t.z, lx, lz);
     const groundY = getGroundHeight(this.floor, clamped.x, clamped.z, clamped.zone);
     this.pos.set(clamped.x, groundY, clamped.z);
+    this.vy = 0;
+    this.velX = 0;
+    this.velZ = 0;
+    this.grounded = true;
+    this.coyoteTimer = 0.12;
+    this.jumpBufferTimer = 0;
+    this.landSquash = 0;
+    this._runMomentum = 0;
     this._ySettling = false;
+    const sup = findSupportBelow(this.pos.x, this.pos.z, this.pos.y, this.pos.y, true);
+    this._currentPlatform = sup.platform;
     this.avatarYaw = exitYaw;
     this.camYaw = exitYaw;
     this.avatar.root.position.copy(this.pos);
     this.avatar.root.rotation.y = this.avatarYaw + Math.PI;
+    this.avatar.setShadowOffset(0);
     this._syncPopoverState();
+    this._updateLocationDisplay();
     if (this._portalBtnVisible && this.elPortalBtn) {
       this.elPortalBtn.classList.remove('is-visible');
     }
@@ -1401,8 +1922,10 @@ export class CampusWalkController {
     this.wakeWalkRender();
   }
 
-  _resolveTpsCamera(targetPos, desiredPos, activeZone, safeDelta) {
-    const maxDist = (activeZone && activeZone.openSky && this.floor === 1) ? 2.65 : 2.38;
+  _resolveTpsCamera(targetPos, desiredPos, activeZone, currentPlatform, safeDelta) {
+    const isHighRoof = this.pos.y >= 10.9 && (!currentPlatform || currentPlatform.openSky);
+    const isOpenSky = isHighRoof || !!(currentPlatform && currentPlatform.openSky) || !!(activeZone && activeZone.openSky && this.floor === 1);
+    const maxDist = isHighRoof ? 2.90 : (isOpenSky ? 2.65 : 2.38);
     const minDist = 0.62;
     this._rayDir.subVectors(desiredPos, targetPos);
     const fullDist = this._rayDir.length();
@@ -1422,21 +1945,23 @@ export class CampusWalkController {
       }
     };
 
-    if (activeZone) {
-      if (typeof activeZone.wallSouth === 'number' && dz > 0.01) clipPlane(targetPos.z, activeZone.wallSouth, dz, 0.24);
-      if (typeof activeZone.wallNorth === 'number' && dz < -0.01) clipPlane(targetPos.z, activeZone.wallNorth, dz, 0.24);
-      if (typeof activeZone.wallEast === 'number' && dx > 0.01) clipPlane(targetPos.x, activeZone.wallEast, dx, 0.24);
-      if (typeof activeZone.ceilingY === 'number' && dy > 0.01) clipPlane(targetPos.y, activeZone.ceilingY, dy, 0.22);
-      if (dy < -0.01) {
-        const floorMinY = Math.max(activeZone.y, this.pos.y) + 0.22;
-        clipPlane(targetPos.y, floorMinY, dy, 0.06);
-      }
+    // Only apply interior corridor wall/ceiling clips when standing inside a covered corridor (never on open roofs/railings!)
+    const clipSrc = currentPlatform || activeZone;
+    if (clipSrc && !isHighRoof) {
+      if (typeof clipSrc.wallSouth === 'number' && dz > 0.01) clipPlane(targetPos.z, clipSrc.wallSouth, dz, 0.24);
+      if (typeof clipSrc.wallNorth === 'number' && dz < -0.01) clipPlane(targetPos.z, clipSrc.wallNorth, dz, 0.24);
+      if (typeof clipSrc.wallEast === 'number' && dx > 0.01) clipPlane(targetPos.x, clipSrc.wallEast, dx, 0.24);
+      if (typeof clipSrc.ceilingY === 'number' && dy > 0.01) clipPlane(targetPos.y, clipSrc.ceilingY, dy, 0.22);
+    }
+    if (dy < -0.01) {
+      const floorBase = currentPlatform ? currentPlatform.topY : (activeZone ? activeZone.y : this.pos.y);
+      const floorMinY = Math.min(this.pos.y, floorBase) + 0.22;
+      clipPlane(targetPos.y, floorMinY, dy, 0.06);
     }
 
-    if (this.floor === 1) {
+    if (this.floor === 1 && this.pos.y < 2.6) {
       const inPilotiBand = targetPos.z > -6.3 && targetPos.z < -1.5;
       if (targetPos.z > -14.8 && targetPos.z < 14.3) {
-        // Exempt open 1F Student Entrance Piloti breezeway (Z: -6.3..-1.5) from solid connector wall clip
         if (!inPilotiBand) {
           if (targetPos.x < 11.8 && dx > 0.01) clipPlane(targetPos.x, 11.85, dx, 0.22);
           if (targetPos.x > 20.2 && targetPos.x < 35.6 && dx < -0.01) clipPlane(targetPos.x, 20.15, dx, 0.22);
@@ -1451,7 +1976,7 @@ export class CampusWalkController {
       }
     }
 
-    if (this.floor === 2) {
+    if (this.floor === 2 && this.pos.y >= 3.5 && this.pos.y < 5.0) {
       if (targetPos.x < 11.8 && dx > 0.01) clipPlane(targetPos.x, 11.75, dx, 0.22);
       if (targetPos.x > 20.2 && dx < -0.01) clipPlane(targetPos.x, 20.25, dx, 0.22);
     }
@@ -1466,12 +1991,27 @@ export class CampusWalkController {
     } else {
       this._camSettling = true;
     }
-    return this._desiredCamPos.copy(targetPos).addScaledVector(this._rayDir, this.currentCamDist);
+
+    const out = this._desiredCamPos.copy(targetPos).addScaledVector(this._rayDir, this.currentCamDist);
+
+    // Keep camera smoothly outside the Astronomical Observatory dome sphere so dome never occludes view
+    if (out.y > 13.1 && out.x > -26.0 && out.x < -18.5 && out.z > -24.2 && out.z < -16.8) {
+      const ddx = out.x - (-22.2);
+      const ddy = out.y - 13.62;
+      const ddz = out.z - (-20.5);
+      const dLen = Math.hypot(ddx, ddy, ddz);
+      const minDomeR = 2.74;
+      if (dLen < minDomeR && dLen > 0.001) {
+        const push = minDomeR / dLen;
+        out.set(-22.2 + ddx * push, Math.max(out.y, 13.62 + ddy * push), -20.5 + ddz * push);
+      }
+    }
+    return out;
   }
 
   _tick(dt, now) {
     if (!this.active) return;
-    // Allow full 30–36fps delta (up to 0.1s) so walk speed is 100% consistent at 33fps cap
+    // Allow full 30–36fps delta (up to 0.1s) so walk & jump physics stay 100% consistent at 33fps cap
     const safeDelta = Math.min(Math.max(dt, 0), 0.1);
 
     let inFwd = 0;
@@ -1487,71 +2027,189 @@ export class CampusWalkController {
     }
 
     const inputMag = Math.min(1, Math.hypot(inFwd, inRight));
-    let speedRatio = 0;
-    let activeZone = findZone(this.floor, this.pos.x, this.pos.z);
-
+    let moveDirX = 0;
+    let moveDirZ = 0;
     if (inputMag > 0.06) {
       if (this._popoverOpen) this._setPopoverOpen(false);
       this._fwdVec.set(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw));
       this._rightVec.set(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw));
+      moveDirX = (this._fwdVec.x * inFwd + this._rightVec.x * inRight) / Math.max(inputMag, 0.001);
+      moveDirZ = (this._fwdVec.z * inFwd + this._rightVec.z * inRight) / Math.max(inputMag, 0.001);
+    }
 
-      const moveDirX = (this._fwdVec.x * inFwd + this._rightVec.x * inRight) / Math.max(inputMag, 0.001);
-      const moveDirZ = (this._fwdVec.z * inFwd + this._rightVec.z * inRight) / Math.max(inputMag, 0.001);
+    // Brisk pace on Kyokyo Road, Sports Ground & open roofs; nimble pace on corridors/railings
+    const isWideOpen = this.pos.y >= 10.9 || (this.pos.y < 2.6 && (this.pos.z > 65 || this.pos.x < -66.5));
+    const baseSpeed = isWideOpen ? 5.4 : (this.pos.y < 2.6 ? 4.4 : 3.9);
+    const prevX = this.pos.x;
+    const prevY = this.pos.y;
+    const prevZ = this.pos.z;
 
-      // Brisk exploration pace on Kyokyo Road & wide Sports Ground, comfortable pace on campus & corridors
-      const baseSpeed = this.floor === 1 ? ((this.pos.z > 65 || this.pos.x < -66.5) ? 5.6 : 4.3) : 3.5;
-      const walkSpeed = baseSpeed * inputMag;
-      const nextX = this.pos.x + moveDirX * walkSpeed * safeDelta;
-      const nextZ = this.pos.z + moveDirZ * walkSpeed * safeDelta;
-
-      const clamped = clampToFloorZones(this.floor, this.pos.x, this.pos.z, nextX, nextZ);
-      const actualMoved = Math.hypot(clamped.x - this.pos.x, clamped.z - this.pos.z);
-      this.pos.x = clamped.x;
-      this.pos.z = clamped.z;
-      activeZone = clamped.zone;
-
-      if (actualMoved > 0.0005) {
-        speedRatio = Math.min(1, actualMoved / Math.max(0.001, baseSpeed * safeDelta));
-        const targetYaw = Math.atan2(-moveDirX, -moveDirZ);
-        let diff = targetYaw - this.avatarYaw;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        this.avatarYaw += diff * (1 - Math.exp(-20.0 * safeDelta));
+    // 1) Horizontal velocity (snappy on ground, momentum-preserving with responsive air control while jumping)
+    if (this.grounded) {
+      const targetVx = inputMag > 0.06 ? moveDirX * baseSpeed * inputMag : 0;
+      const targetVz = inputMag > 0.06 ? moveDirZ * baseSpeed * inputMag : 0;
+      this.velX = targetVx;
+      this.velZ = targetVz;
+    } else {
+      if (inputMag > 0.06) {
+        const airTargetVx = moveDirX * baseSpeed * inputMag;
+        const airTargetVz = moveDirZ * baseSpeed * inputMag;
+        const airAlpha = 1 - Math.exp(-7.5 * safeDelta);
+        this.velX += (airTargetVx - this.velX) * airAlpha;
+        this.velZ += (airTargetVz - this.velZ) * airAlpha;
+      } else {
+        const drag = Math.exp(-1.4 * safeDelta);
+        this.velX *= drag;
+        this.velZ *= drag;
       }
     }
 
-    // Exact analytical floor/step height (keeps cat paws & contact shadow flush on steps, piloti & artificial turf)
-    const targetY = getGroundHeight(this.floor, this.pos.x, this.pos.z, activeZone);
-    const dyFloor = targetY - this.pos.y;
-    if (Math.abs(dyFloor) < 0.0015) {
-      this.pos.y = targetY;
-      this._ySettling = false;
-    } else {
-      // Slightly faster step-up than step-down so paws never clip into rising stairs
-      const yRate = dyFloor > 0 ? 34.0 : 24.0;
-      this.pos.y += dyFloor * (1 - Math.exp(-yRate * safeDelta));
-      this._ySettling = true;
+    // 2) Trigger 2-Tier Momentum Jump (Standing ~1.30m vs Full Running ~2.64m + forward boost!)
+    this.coyoteTimer = this.grounded ? 0.12 : Math.max(0, this.coyoteTimer - safeDelta);
+    this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - safeDelta);
+
+    if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0) {
+      const curHorizRatio = Math.min(1, Math.hypot(this.velX, this.velZ) / Math.max(1, baseSpeed));
+      const runFactor = smoothstep(0.22, 0.85, Math.max(curHorizRatio, this._runMomentum));
+      // Gravity = 18.0 m/s² -> vy 6.85 => 1.30m (standing); vy 9.75 => 2.64m (running!)
+      this.vy = 6.85 + (9.75 - 6.85) * runFactor;
+      if (runFactor > 0.08 && inputMag > 0.06) {
+        const boost = 1.35 * runFactor;
+        this.velX += moveDirX * boost;
+        this.velZ += moveDirZ * boost;
+      }
+      this.grounded = false;
+      this.coyoteTimer = 0;
+      this.jumpBufferTimer = 0;
+      this.landSquash = 0;
+      this._currentPlatform = null;
+      this.wakeWalkRender();
     }
 
+    // 3) Advance Horizontal Position + Outer Campus Clamp + 3D Solid Wall Resolution
+    const rawNextX = this.pos.x + this.velX * safeDelta;
+    const rawNextZ = this.pos.z + this.velZ * safeDelta;
+    const outer = clampCampusOuter(rawNextX, rawNextZ);
+    const resolved = resolveHorizontalSolids(this.pos.x, this.pos.z, outer.x, outer.z, this.pos.y, this.grounded);
+    this.pos.x = resolved.x;
+    this.pos.z = resolved.z;
+
+    const actualMoved = Math.hypot(this.pos.x - prevX, this.pos.z - prevZ);
+    let speedRatio = 0;
+    if (actualMoved > 0.0005 && inputMag > 0.06) {
+      speedRatio = Math.min(1, actualMoved / Math.max(0.001, baseSpeed * safeDelta));
+      const targetYaw = Math.atan2(-moveDirX, -moveDirZ);
+      let diff = targetYaw - this.avatarYaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      this.avatarYaw += diff * (1 - Math.exp(-20.0 * safeDelta));
+    }
+
+    // Track running momentum with short 0.14s grace window so releasing W right as Space is pressed still sprint-jumps
+    if (this.grounded) {
+      if (speedRatio > this._runMomentum) {
+        this._runMomentum = speedRatio;
+      } else {
+        this._runMomentum = Math.max(0, this._runMomentum - safeDelta * 5.2);
+      }
+    }
+
+    // 4) Vertical Gravity, Platform Landing & 0.35m Edge Mantle Assist (Zero Raycaster!)
+    let support = findSupportBelow(this.pos.x, this.pos.z, this.pos.y, prevY, this.grounded);
+
+    if (this.grounded) {
+      const dySup = support.topY - this.pos.y;
+      if (dySup < -0.42) {
+        // Stepped off a railing / ledge / roof -> enter smooth freefall!
+        this.grounded = false;
+        this.vy = 0;
+        this._currentPlatform = null;
+        this._ySettling = false;
+      } else {
+        if (Math.abs(dySup) < 0.0015) {
+          this.pos.y = support.topY;
+          this._ySettling = false;
+        } else {
+          const yRate = dySup > 0 ? 34.0 : 24.0;
+          this.pos.y += dySup * (1 - Math.exp(-yRate * safeDelta));
+          this._ySettling = true;
+        }
+        this._currentPlatform = support.platform;
+      }
+    } else {
+      const prevVy = this.vy;
+      this.vy = Math.max(-22.0, this.vy - 18.0 * safeDelta);
+      const nextY = this.pos.y + this.vy * safeDelta;
+
+      // Check graceful feline edge mantle (+0.35m climb-up when reaching top lip of railing/beam/roof)
+      const hasHorizIntent = inputMag > 0.06 || Math.hypot(this.velX, this.velZ) > 0.85;
+      const mantleDirX = inputMag > 0.06 ? moveDirX : -Math.sin(this.avatarYaw);
+      const mantleDirZ = inputMag > 0.06 ? moveDirZ : -Math.cos(this.avatarYaw);
+      const mantle = (hasHorizIntent && this.vy <= 3.2 && this.vy >= -6.5)
+        ? tryEdgeMantle(this.pos.x, this.pos.z, nextY, mantleDirX, mantleDirZ)
+        : null;
+
+      if (mantle) {
+        this.pos.set(mantle.x, mantle.y, mantle.z);
+        this.vy = 0;
+        this.grounded = true;
+        this.landSquash = 0.52;
+        this._currentPlatform = mantle.platform;
+        this._ySettling = false;
+        support = { topY: mantle.y, platform: mantle.platform };
+      } else if (this.vy <= 0 && nextY <= support.topY) {
+        // Touchdown!
+        this.pos.y = support.topY;
+        this.vy = 0;
+        this.grounded = true;
+        this.landSquash = Math.min(1.0, Math.max(0.25, Math.abs(prevVy) / 11.5));
+        this._currentPlatform = support.platform;
+        this._ySettling = false;
+      } else {
+        this.pos.y = nextY;
+        this._ySettling = false;
+      }
+    }
+
+    if (this.landSquash > 0) {
+      this.landSquash = Math.max(0, this.landSquash - safeDelta * 7.5);
+    }
+
+    // 5) Sync logical floor & dynamic current location badge
+    const nextFloor = this.pos.y < 2.8 ? 1 : (this.pos.y < 6.4 ? 2 : (this.pos.y < 10.2 ? 3 : 4));
+    if (nextFloor !== this.floor) {
+      this.floor = nextFloor;
+      this._syncPopoverState();
+    }
+    this._updateLocationDisplay();
+
+    // 6) Update Cat Avatar Pose (trot, leap, touchdown cushion, high-perch 香箱座り loaf sit) & Projected Contact Shadow
+    const onHighPerch = !!(this._currentPlatform && this._currentPlatform.isHighPerch) || this.pos.y >= 11.0;
     this.avatar.root.position.copy(this.pos);
     this.avatar.root.rotation.y = this.avatarYaw + Math.PI;
-    this.avatar.updatePose(safeDelta, speedRatio);
+    this.avatar.setShadowOffset(support.topY - this.pos.y);
+    this.avatar.updatePose(safeDelta, speedRatio, {
+      grounded: this.grounded,
+      vy: this.vy,
+      landSquash: this.landSquash,
+      onHighPerch
+    });
 
-    // Wide-View Cat TPS Chase Camera:
-    // Target sits at Y+0.90m (above the cat's ~0.36m back) so the cat rests cleanly in the lower ~20-26%
-    // of the frame while opening up the upper ~75% to school facades, Kyokyo Road trees, and sunset sky.
+    // 7) Wide-View Cat TPS Chase Camera (scenic wider framing on roofs/observatory, zero dome/wall occlusion)
+    const activeZone = findZone(this.floor, this.pos.x, this.pos.z);
+    const isHighRoof = this.pos.y >= 10.9 && (!this._currentPlatform || this._currentPlatform.openSky);
     this._targetPos.set(this.pos.x, this.pos.y + 0.90, this.pos.z);
     const tpsPitch = Math.max(-0.58, Math.min(0.44, this.camPitch));
     const cP = Math.cos(tpsPitch);
     const sP = Math.sin(tpsPitch);
-    const nominalDist = (activeZone && activeZone.openSky && this.floor === 1) ? 2.60 : 2.35;
+    const nominalDist = isHighRoof ? 2.88 : ((activeZone && activeZone.openSky && this.floor === 1) ? 2.60 : 2.35);
 
     this._desiredCamPos.set(
       this._targetPos.x + Math.sin(this.camYaw) * cP * nominalDist,
       this._targetPos.y + (-sP + 0.16) * nominalDist,
       this._targetPos.z + Math.cos(this.camYaw) * cP * nominalDist
     );
-    const safePos = this._resolveTpsCamera(this._targetPos, this._desiredCamPos, activeZone, safeDelta);
+    const safePos = this._resolveTpsCamera(this._targetPos, this._desiredCamPos, activeZone, this._currentPlatform, safeDelta);
     this.camera.position.copy(safePos);
     this.camera.lookAt(this._targetPos);
 
@@ -1568,7 +2226,7 @@ export class CampusWalkController {
     for (let i = 0; i < this.portalMeshes.length; i++) {
       const pm = this.portalMeshes[i];
       const p = pm.portal;
-      if (p.floor !== this.floor) {
+      if (p.floor !== this.floor || Math.abs(this.pos.y - p.y) > 2.2) {
         pm.grp.visible = false;
         continue;
       }
@@ -1584,7 +2242,7 @@ export class CampusWalkController {
       const sc = 0.92 + 0.10 * pulse;
       pm.grp.scale.set(sc, 1, sc);
 
-      if (!inCooldown && d < 2.15 && d < nearestDist) {
+      if (!inCooldown && this.grounded && d < 2.15 && d < nearestDist) {
         nearestDist = d;
         nearest = p;
       }
@@ -1630,8 +2288,11 @@ export class CampusWalkController {
       const s = node.sign;
       const signMaxDist = s.range || defaultMaxDist;
       const signFullDist = s.range ? Math.min(s.range * 0.52, 12.0) : defaultFullDist;
+      const isRoofSign = s.floor === 'roof';
+      const yTol = isRoofSign ? 3.8 : 2.2;
+      const floorOk = isRoofSign ? (this.pos.y >= 10.6) : (s.floor === this.floor);
 
-      if (s.floor !== this.floor || Math.abs(s.y - refY) > 2.2) {
+      if (!floorOk || Math.abs(s.y - refY) > yTol) {
         if (node.visible) {
           node.visible = false;
           node.popProgress = 0;

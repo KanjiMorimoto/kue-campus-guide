@@ -666,6 +666,20 @@
     </div>
   </div>
 
+  <div id="walk-loc-pill" class="walk-loc-pill" aria-live="polite" aria-hidden="true">
+    <span class="walk-loc-diamond" aria-hidden="true"></span>
+    <span id="walk-loc-name" class="walk-loc-name">京教ロード</span>
+    <span id="walk-loc-sub" class="walk-loc-sub">1F</span>
+  </div>
+
+  <button id="walk-jump-btn" class="walk-jump-btn" type="button" aria-label="ジャンプ" aria-hidden="true">
+    <svg viewBox="0 0 28 28" aria-hidden="true">
+      <polyline points="8 15 14 8 20 15"></polyline>
+      <path d="M9 21 Q14 17.5 19 21"></path>
+    </svg>
+    <span class="walk-jump-label">JUMP</span>
+  </button>
+
   <button id="walk-portal-pill" class="walk-portal-pill" type="button" aria-live="polite">
     <span class="walk-portal-diamond" aria-hidden="true"></span>
     <span id="walk-portal-icon" class="walk-portal-icon" aria-hidden="true"></span>
@@ -678,7 +692,7 @@
   </div>
 
   <div id="walk-hint" class="walk-hint" aria-live="polite">
-    ドラッグで見回し ／ WASDまたは左画面タッチで移動
+    ドラッグで見回し ／ WASDまたは左画面タッチで移動 ／ Spaceでジャンプ（助走で大ジャンプ）
   </div>
 
   <script type="module" src="./js/app.js"></script>

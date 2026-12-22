@@ -3298,6 +3298,119 @@ body.walk-active .walk-portal-pill.is-visible {
   opacity: 1;
 }
 
+/* Walk Mode Current Location Pill (Top-Left, Minimal Semi-Transparent, Zero Blur) */
+.walk-loc-pill {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  z-index: 41;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  background: rgba(11, 18, 34, 0.72);
+  color: #f8fafc;
+  font-family: 'Inter', 'Noto Sans JP', system-ui, sans-serif;
+  box-shadow: 0 8px 20px rgba(4, 10, 24, 0.30);
+  pointer-events: none;
+  user-select: none;
+}
+
+body.mode-walk .walk-loc-pill {
+  display: inline-flex;
+}
+
+.walk-loc-diamond {
+  width: 7px;
+  height: 7px;
+  border-radius: 1px;
+  background: #f59e0b;
+  transform: rotate(45deg);
+  flex-shrink: 0;
+}
+
+.walk-loc-name {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #f8fafc;
+  white-space: nowrap;
+}
+
+.walk-loc-sub {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: #93c5fd;
+  padding-left: 7px;
+  border-left: 1px solid rgba(255, 255, 255, 0.22);
+  white-space: nowrap;
+}
+
+/* Walk Mode Bottom-Right Geometric SVG JUMP Button (Multi-Touch Friendly, Walk Mode Only) */
+.walk-jump-btn {
+  position: fixed;
+  right: 22px;
+  bottom: 26px;
+  z-index: 42;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.34);
+  background: rgba(11, 18, 34, 0.72);
+  color: #f8fafc;
+  box-shadow: 0 10px 26px rgba(4, 10, 24, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.10s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+body.mode-walk .walk-jump-btn {
+  display: flex;
+}
+
+.walk-jump-btn svg {
+  width: 22px;
+  height: 22px;
+  stroke: currentColor;
+  stroke-width: 2.3;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.walk-jump-label {
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  color: rgba(248, 250, 252, 0.88);
+  line-height: 1;
+  pointer-events: none;
+}
+
+.walk-jump-btn:hover {
+  background: rgba(24, 38, 68, 0.84);
+  border-color: rgba(147, 197, 253, 0.65);
+}
+
+.walk-jump-btn.is-pressed,
+.walk-jump-btn:active {
+  transform: scale(0.92);
+  background: rgba(37, 99, 235, 0.86);
+  border-color: rgba(191, 219, 254, 0.90);
+}
+
 @media (max-width: 768px) {
   .walk-launch-btn {
     top: 62px;
@@ -3310,6 +3423,27 @@ body.walk-active .walk-portal-pill.is-visible {
   .walk-hud {
     top: 10px;
     right: 10px;
+  }
+
+  .walk-loc-pill {
+    top: 10px;
+    left: 10px;
+    padding: 5px 10px 5px 9px;
+  }
+
+  .walk-loc-name {
+    font-size: 11px;
+  }
+
+  .walk-loc-sub {
+    font-size: 9.5px;
+  }
+
+  .walk-jump-btn {
+    right: 18px;
+    bottom: 24px;
+    width: 62px;
+    height: 62px;
   }
 
   .walk-circle-btn {
