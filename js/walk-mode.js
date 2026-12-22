@@ -598,15 +598,15 @@ class ProceduralCatAvatar {
       opacity: 0.86,
       depthWrite: false,
       polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -6
     });
     this.contactShadow = new THREE.Mesh(shadowGeo, shadowMat);
     this.contactShadow.scale.set(0.84, 1.0, 1.38); // Soft oval hugging paws (~0.40m W x 0.66m L)
-    this.contactShadow.position.set(0, 0.015, 0.0);
+    this.contactShadow.position.set(0, 0.014, 0.0);
     this.contactShadow.castShadow = false;
     this.contactShadow.receiveShadow = false;
-    this.contactShadow.renderOrder = 1;
+    this.contactShadow.renderOrder = 3;
     this.root.add(this.contactShadow);
 
     // 2) Lightweight Lambert materials with subtle warmth so ginger/white fur stays crisp at dusk & on green turf
@@ -645,8 +645,8 @@ class ProceduralCatAvatar {
       return m;
     };
 
-    // 3) Body root (+Z forward, -Z backward toward chase camera, paws flush at Y = 0.000)
-    this.baseBodyY = 0.175;
+    // 3) Body root (+Z forward, -Z backward toward chase camera; baseBodyY=0.181 keeps lowest paw vertex >= +0.006m)
+    this.baseBodyY = 0.181;
     this.bodyGroup = new THREE.Group();
     this.bodyGroup.position.set(0, this.baseBodyY, 0);
     this.root.add(this.bodyGroup);
@@ -805,6 +805,9 @@ class ProceduralCatAvatar {
 
     this.walkPhase = 0;
     this.stride = 0;
+    this.dashBlend = 0;
+    this._lastStepHalfCycle = 0;
+    this._legBaseY = -0.033;
     this._idlePoseApplied = true;
     this.perchIdleTimer = 0;
     this.sitProgress = 0;
@@ -916,7 +919,7 @@ class ProceduralCatAvatar {
 
   setShadowOffset(groundDeltaY) {
     const clampedDelta = Math.min(0, groundDeltaY);
-    this.contactShadow.position.y = clampedDelta + 0.015;
+    this.contactShadow.position.y = clampedDelta + 0.014;
     const h = Math.max(0, -clampedDelta);
     // Gradual shrink & soften across full 0m..16m rooftop glide range so landing spot stays easy to aim
     const sc = Math.max(0.46, 1.0 - Math.min(h, 16.0) * 0.034);
@@ -924,15 +927,31 @@ class ProceduralCatAvatar {
     this.contactShadow.material.opacity = Math.max(0.24, 0.86 - Math.min(h, 16.0) * 0.039);
   }
 
-  updatePose(dt, speedRatio, { grounded = true, vy = 0, landSquash = 0, onHighPerch = false, parachuting = false } = {}) {
+  updatePose(dt, speedRatio, {
+    grounded = true,
+    vy = 0,
+    landSquash = 0,
+    onHighPerch = false,
+    parachuting = false,
+    dashing = false,
+    onFootstep = null
+  } = {}) {
     const targetStride = grounded ? Math.min(1, Math.max(0, speedRatio)) : 0;
+    const targetDash = (grounded && dashing && targetStride > 0.15) ? 1 : 0;
     const safeDelta = Math.min(Math.max(dt, 0), 0.1);
 
     // Always advance snappy parachute pop-open / fold-close spring animation (halts completely at 0 or 1!)
     this._updateParachuteVisual(safeDelta);
 
+    // Reset any per-leg vertical swing lifts unless actively trotting/dashing below
+    this.legs.fl.position.y = this._legBaseY;
+    this.legs.fr.position.y = this._legBaseY;
+    this.legs.bl.position.y = this._legBaseY;
+    this.legs.br.position.y = this._legBaseY;
+
     // 0) 7/7 Star Hunt Complete Reward: Upright Sit + Smiling Eyes (^ ^) + Maneki-Neko Beckoning Paw!
     if (this.celebrating && grounded) {
+      this.dashBlend = 0;
       const waveEnd = this.celebrateWaveDuration;
       const settleEnd = waveEnd + 0.35;
       if (this.celebrateTimer >= settleEnd && this._celebrateHoldApplied) {
@@ -949,7 +968,8 @@ class ProceduralCatAvatar {
         : Math.max(0, 1 - (t - waveEnd) / 0.35);
 
       this.bodyGroup.scale.set(1 + 0.04 * se, 1 - 0.03 * se, 1 - 0.04 * se);
-      this.bodyGroup.position.y = this.baseBodyY + (0.145 - this.baseBodyY) * se;
+      // baseBodyY -> 0.158 keeps planted front-left paw & tucked rear haunches flush >= 0.000
+      this.bodyGroup.position.y = this.baseBodyY + (0.158 - this.baseBodyY) * se;
       this.bodyGroup.rotation.set(-0.56 * se, 0, 0.04 * Math.sin(t * 4.8) * waveAmp);
 
       // Head stays level & cheerful with cute rhythmic tilt
@@ -986,6 +1006,8 @@ class ProceduralCatAvatar {
       this.sitProgress = 0;
       this._sittingOnPerch = false;
       this.stride = 0;
+      this.dashBlend = 0;
+      this._lastStepHalfCycle = Math.floor(this.walkPhase / Math.PI);
       this.bodyGroup.scale.set(1, 1, 1);
       this.headGroup.position.set(0, 0.086, 0.186);
 
@@ -1053,6 +1075,7 @@ class ProceduralCatAvatar {
     if (
       this.stride === 0 &&
       targetStride === 0 &&
+      this.dashBlend < 0.005 &&
       landSquash < 0.005 &&
       this._idlePoseApplied &&
       (!shouldSit || this.sitProgress >= 0.999)
@@ -1063,44 +1086,59 @@ class ProceduralCatAvatar {
 
     const strideAlpha = safeDelta > 0 ? (1 - Math.exp(-18.0 * safeDelta)) : 1;
     this.stride += (targetStride - this.stride) * strideAlpha;
+    const dashAlpha = safeDelta > 0 ? (1 - Math.exp(-11.0 * safeDelta)) : 1;
+    this.dashBlend += (targetDash - this.dashBlend) * dashAlpha;
+    if (this.dashBlend < 0.005 && targetDash === 0) this.dashBlend = 0;
 
     if (this.stride > 0.008) {
-      // Peppy quadruped cat trot rhythm matching campus walk speed
-      this.walkPhase += safeDelta * (9.2 + 4.8 * this.stride);
+      // Peppy quadruped trot (walk) -> brisk athletic gallop cadence (dash)
+      const phaseRate = 9.2 + 4.8 * this.stride + 6.4 * this.dashBlend * this.stride;
+      this.walkPhase += safeDelta * phaseRate;
       this._idlePoseApplied = false;
       this.perchIdleTimer = 0;
       this.sitProgress = 0;
       this._sittingOnPerch = false;
+
+      // Sync cute "てちてち" paw footsteps precisely to alternating paw ground strikes
+      const halfCycle = Math.floor(this.walkPhase / Math.PI);
+      if (this.stride > 0.14 && halfCycle !== this._lastStepHalfCycle) {
+        this._lastStepHalfCycle = halfCycle;
+        if (typeof onFootstep === 'function') {
+          onFootstep(this.dashBlend > 0.45);
+        }
+      }
     } else {
       this.stride = 0;
       this._idlePoseApplied = true;
+      this._lastStepHalfCycle = Math.floor(this.walkPhase / Math.PI);
     }
 
     const s = this.stride;
+    const d = this.dashBlend;
     const wp = this.walkPhase;
 
     if (s === 0) {
-      // Touchdown squash cushion right after landing
+      // Touchdown squash cushion: splay legs slightly + vertical squash so paws stay 100% >= Y=0.000
       if (landSquash > 0.005) {
         this.perchIdleTimer = 0;
         this.sitProgress = 0;
         this._sittingOnPerch = false;
         this._idlePoseApplied = false;
-        this.bodyGroup.position.y = this.baseBodyY - 0.032 * landSquash;
+        this.bodyGroup.position.y = this.baseBodyY - 0.014 * landSquash;
         this.bodyGroup.scale.set(1 + 0.06 * landSquash, 1 - 0.10 * landSquash, 1 + 0.04 * landSquash);
-        this.bodyGroup.rotation.set(0.06 * landSquash, 0, 0);
+        this.bodyGroup.rotation.set(0.04 * landSquash, 0, 0);
         this.headGroup.position.y = 0.086;
         this.headGroup.rotation.set(-0.04 * landSquash, 0, 0);
-        this.legs.fl.rotation.x = 0.14 * landSquash;
-        this.legs.fr.rotation.x = 0.14 * landSquash;
-        this.legs.bl.rotation.x = -0.14 * landSquash;
-        this.legs.br.rotation.x = -0.14 * landSquash;
+        this.legs.fl.rotation.x = -0.34 * landSquash;
+        this.legs.fr.rotation.x = -0.34 * landSquash;
+        this.legs.bl.rotation.x =  0.34 * landSquash;
+        this.legs.br.rotation.x =  0.34 * landSquash;
         this.tailBase.rotation.set(0.10 * landSquash, 0, 0);
         this.tailMid.rotation.set(0, 0, 0);
         return;
       }
 
-      // High-perch cozy "Loaf Sit" (香箱座り) after 0.80s of stillness on railings / roofs / observatory
+      // High-perch cozy "Loaf Sit" (香箱座り) — y=0.132 keeps tucked paws & belly 100% above surface
       if (shouldSit) {
         this._sittingOnPerch = true;
         this.perchIdleTimer += safeDelta;
@@ -1109,23 +1147,23 @@ class ProceduralCatAvatar {
         }
         const t = this.sitProgress;
         const e = 1 - Math.pow(1 - t, 3);
-        this.bodyGroup.position.y = this.baseBodyY + (0.098 - this.baseBodyY) * e;
+        this.bodyGroup.position.y = this.baseBodyY + (0.132 - this.baseBodyY) * e;
         this.bodyGroup.scale.set(1 + 0.06 * e, 1 - 0.06 * e, 1 - 0.06 * e);
-        this.bodyGroup.rotation.set(0.03 * e, 0, 0);
-        this.headGroup.position.y = 0.086 - 0.014 * e;
+        this.bodyGroup.rotation.set(0.02 * e, 0, 0);
+        this.headGroup.position.y = 0.086 - 0.012 * e;
         this.headGroup.rotation.set(0.07 * e, 0.10 * e, 0.04 * e);
-        // Tuck front paws under chest & fold hind legs neatly alongside haunches
-        this.legs.fl.rotation.x =  1.20 * e;
-        this.legs.fr.rotation.x =  1.20 * e;
-        this.legs.bl.rotation.x = -1.14 * e;
-        this.legs.br.rotation.x = -1.14 * e;
+        // Tuck front paws cleanly under chest & fold hind legs neatly alongside haunches
+        this.legs.fl.rotation.x =  1.28 * e;
+        this.legs.fr.rotation.x =  1.28 * e;
+        this.legs.bl.rotation.x = -1.22 * e;
+        this.legs.br.rotation.x = -1.22 * e;
         // Curl tail gently around side
         this.tailBase.rotation.set(-0.54 * e, 0.72 * e, 0.16 * e);
         this.tailMid.rotation.set(-0.18 * e, 0.58 * e, 0);
         return;
       }
 
-      // Clean resting stance on regular ground/corridors: all 4 white paws planted flush at Y = 0.000
+      // Clean resting stance on regular ground/corridors: all 4 white paws planted flush >= Y=0.000
       this.perchIdleTimer = 0;
       this.sitProgress = 0;
       this._sittingOnPerch = false;
@@ -1143,38 +1181,50 @@ class ProceduralCatAvatar {
       return;
     }
 
-    // Diagonal quadruped trot: (FR + BL) alternate with (FL + BR)
+    // Diagonal quadruped trot (walk) -> energetic wider stride + forward lean + streaming tail (dash, zero particles!)
     this.bodyGroup.scale.set(1, 1, 1);
     this.headGroup.position.y = 0.086;
-    const swing = Math.sin(wp) * 0.56 * s;
+    const swingAmp = (0.54 + 0.24 * d) * s;
+    const sinW = Math.sin(wp);
+    const swing = sinW * swingAmp;
     this.legs.fr.rotation.x =  swing;
-    this.legs.bl.rotation.x =  swing * 0.92;
+    this.legs.bl.rotation.x =  swing * 0.94;
     this.legs.fl.rotation.x = -swing;
-    this.legs.br.rotation.x = -swing * 0.92;
+    this.legs.br.rotation.x = -swing * 0.94;
 
-    // Gentle cheerful vertical trot bounce, slight roll & steady head stabilization
-    const bounce = Math.abs(Math.sin(wp)) * 0.015 * s;
-    this.bodyGroup.position.y = this.baseBodyY + bounce;
+    // Slight paw lift on swing phase so swinging toes clear every floor surface cleanly
+    const liftA = Math.max(0, -sinW) * (0.012 + 0.008 * d) * s;
+    const liftB = Math.max(0,  sinW) * (0.012 + 0.008 * d) * s;
+    this.legs.fr.position.y = this._legBaseY + liftA;
+    this.legs.bl.position.y = this._legBaseY + liftA;
+    this.legs.fl.position.y = this._legBaseY + liftB;
+    this.legs.br.position.y = this._legBaseY + liftB;
+
+    // Dynamic stride clearance + cheerful bounce guarantees lowest paw vertex NEVER dips below floor Y!
+    const dashLean = 0.105 * d * s;
+    const clearanceLift = 0.008 * s + 0.016 * d * s;
+    const bounce = Math.abs(sinW) * (0.016 + 0.010 * d) * s;
+    this.bodyGroup.position.y = this.baseBodyY + clearanceLift + bounce;
     this.bodyGroup.rotation.set(
-      Math.cos(wp * 2) * 0.025 * s,
-      Math.sin(wp) * 0.032 * s,
-      Math.sin(wp) * 0.028 * s
+      dashLean + Math.cos(wp * 2) * (0.025 + 0.020 * d) * s,
+      sinW * (0.032 + 0.014 * d) * s,
+      sinW * (0.028 + 0.014 * d) * s
     );
     this.headGroup.rotation.set(
-      -Math.cos(wp * 2) * 0.022 * s,
-      -Math.sin(wp) * 0.028 * s,
-      -Math.sin(wp) * 0.020 * s
+      -dashLean * 0.85 - Math.cos(wp * 2) * 0.022 * s,
+      -sinW * 0.028 * s,
+      -sinW * 0.020 * s
     );
 
-    // Expressive sinuous side-to-side tail sway (upper half trails slightly for fluid cat motion)
+    // Upright bouncy tail while walking -> streams gracefully diagonally backward when dashing!
     this.tailBase.rotation.set(
-      Math.cos(wp) * 0.07 * s,
-      Math.sin(wp * 0.5) * 0.28 * s,
+      -0.56 * d * s + Math.cos(wp) * (0.07 + 0.05 * d) * s,
+      Math.sin(wp * 0.5) * (0.28 - 0.10 * d) * s,
       Math.sin(wp * 0.5) * 0.06 * s
     );
     this.tailMid.rotation.set(
-      0,
-      Math.sin(wp * 0.5 - 0.65) * 0.24 * s,
+      -0.28 * d * s,
+      Math.sin(wp * 0.5 - 0.65) * (0.24 - 0.08 * d) * s,
       0
     );
   }
@@ -1246,12 +1296,12 @@ function getGroundHeight(floor, x, z, activeZone) {
     return 0.04;
   }
 
-  // 1) 京教ロード（Z >= 78.5、グラウンド東側以外）：車道 top=0.07(+白線0.09 -> 0.08)、歩道 top=0.13
+  // 1) 京教ロード（Z >= 78.5、グラウンド東側以外）：車道アスファルト top=0.07（白線 top=0.09 は1Fスキャンで自動追従）、歩道 top=0.13
   if (z >= 78.5 && x >= -42.0) {
     const distFromCenter = Math.abs(x - (-30.4));
-    if (distFromCenter <= 3.50) return 0.08;
+    if (distFromCenter <= 3.50) return 0.07;
     if (distFromCenter >= 3.80) return 0.13;
-    return 0.08 + 0.05 * smoothstep(3.50, 3.80, distFromCenter);
+    return 0.07 + 0.06 * smoothstep(3.50, 3.80, distFromCenter);
   }
 
   // 2) 中庭・連絡棟（生徒昇降口）・東側広場・西側ピロティ帯（Z: -15.0 .. 14.5）
@@ -1534,13 +1584,150 @@ function getPlatformSurfaceY(pf, x, z, padExtra = 0) {
   return null;
 }
 
-function findSupportBelow(x, z, footY, prevY, grounded) {
+const _FLOOR_GEO_TYPES = new Set([
+  'BoxGeometry',
+  'ExtrudeGeometry',
+  'PlaneGeometry',
+  'CircleGeometry',
+  'ShapeGeometry'
+]);
+const _FLOOR_SKIP_NAMES = new Set([
+  'WalkStarHuntGroup',
+  'ProceduralCatAvatar',
+  'OpenWorldAnimeEnv',
+  'BousaiLayer',
+  'MeasureOverlay',
+  'GroundGrid10m'
+]);
+
+function pointIn2DTriangles(x, z, tris) {
+  const eps = 1e-4;
+  for (let i = 0; i < tris.length; i += 6) {
+    const ax = tris[i],     az = tris[i + 1];
+    const bx = tris[i + 2], bz = tris[i + 3];
+    const cx = tris[i + 4], cz = tris[i + 5];
+    const d1 = (x - bx) * (az - bz) - (ax - bx) * (z - bz);
+    const d2 = (x - cx) * (bz - cz) - (bx - cx) * (z - cz);
+    const d3 = (x - ax) * (cz - az) - (cx - ax) * (z - az);
+    const hasNeg = (d1 < -eps) || (d2 < -eps) || (d3 < -eps);
+    const hasPos = (d1 >  eps) || (d2 >  eps) || (d3 >  eps);
+    if (!(hasNeg && hasPos)) return true;
+  }
+  return false;
+}
+
+/**
+ * One-time static 1F floor/slab/lawn/curb/stone scanner (runs ONCE on Walk Mode init; zero per-frame Raycaster).
+ * Extracts exact world Box3.max.y (and top-face 2D triangles for polygons/rotated slabs) so the cat's paws
+ * and contact shadow never sink into any 1F slab, road, sidewalk, lawn, court, pond, or stepping stone.
+ */
+function scanStatic1fFloorSurfaces(scene, excludeRoot) {
+  if (!scene) return [];
+  scene.updateMatrixWorld(true);
+  const floors = [];
+  const box = new THREE.Box3();
+  const vA = new THREE.Vector3();
+  const vB = new THREE.Vector3();
+  const vC = new THREE.Vector3();
+
+  const walkNode = (node) => {
+    if (!node || !node.visible || node === excludeRoot) return;
+    if (node.name && _FLOOR_SKIP_NAMES.has(node.name)) return;
+
+    if (node.isMesh && !node.isInstancedMesh && node.geometry) {
+      const gType = node.geometry.type;
+      const mat = Array.isArray(node.material) ? node.material[0] : node.material;
+      const isCrest = node.name === 'CourtyardSchoolCrest';
+      const skipMat = !mat || mat.wireframe || (!isCrest && (mat.depthWrite === false || mat.transparent));
+
+      if (_FLOOR_GEO_TYPES.has(gType) && !skipMat) {
+        box.setFromObject(node);
+        const topY = box.max.y;
+        const sizeX = box.max.x - box.min.x;
+        const sizeY = box.max.y - box.min.y;
+        const sizeZ = box.max.z - box.min.z;
+
+        // Qualify flat 1F ground/slab/lawn/curb/step/stone meshes (0.015m .. 0.45m topY, <= 0.55m thick)
+        if (
+          topY >= 0.015 && topY <= 0.45 &&
+          sizeY <= 0.55 &&
+          sizeX >= 0.18 && sizeZ >= 0.18 &&
+          sizeX <= 360 && sizeZ <= 360
+        ) {
+          // For ExtrudeGeometry, CircleGeometry, ShapeGeometry, or rotated boxes, capture exact top-face 2D triangles
+          const isAxisBox = (gType === 'BoxGeometry' || gType === 'PlaneGeometry') &&
+            Math.abs(node.matrixWorld.elements[2]) < 1e-3 &&
+            Math.abs(node.matrixWorld.elements[8]) < 1e-3;
+
+          let tris = null;
+          if (!isAxisBox) {
+            const posAttr = node.geometry.attributes && node.geometry.attributes.position;
+            if (posAttr) {
+              const idxAttr = node.geometry.index;
+              const triList = [];
+              const triCount = idxAttr ? idxAttr.count : posAttr.count;
+              const yThresh = topY - 0.035;
+              for (let i = 0; i < triCount; i += 3) {
+                const i0 = idxAttr ? idxAttr.getX(i)     : i;
+                const i1 = idxAttr ? idxAttr.getX(i + 1) : i + 1;
+                const i2 = idxAttr ? idxAttr.getX(i + 2) : i + 2;
+                vA.fromBufferAttribute(posAttr, i0).applyMatrix4(node.matrixWorld);
+                vB.fromBufferAttribute(posAttr, i1).applyMatrix4(node.matrixWorld);
+                vC.fromBufferAttribute(posAttr, i2).applyMatrix4(node.matrixWorld);
+                if (vA.y >= yThresh && vB.y >= yThresh && vC.y >= yThresh) {
+                  const area2 = Math.abs((vB.x - vA.x) * (vC.z - vA.z) - (vC.x - vA.x) * (vB.z - vA.z));
+                  if (area2 > 0.002) {
+                    triList.push(vA.x, vA.z, vB.x, vB.z, vC.x, vC.z);
+                  }
+                }
+              }
+              if (triList.length >= 6) {
+                tris = new Float32Array(triList);
+              }
+            }
+          }
+
+          floors.push({
+            xMin: box.min.x,
+            xMax: box.max.x,
+            zMin: box.min.z,
+            zMax: box.max.z,
+            topY,
+            tris
+          });
+        }
+      }
+    }
+
+    const ch = node.children;
+    for (let i = 0; i < ch.length; i++) {
+      walkNode(ch[i]);
+    }
+  };
+
+  walkNode(scene);
+  return floors;
+}
+
+function findSupportBelow(x, z, footY, prevY, grounded, scanned1fFloors = null) {
   const baseGroundY = getGroundHeight(1, x, z, null);
   let bestY = baseGroundY;
   let bestPf = null;
   const maxStep = grounded ? 0.38 : 0.22;
   const ceilingRef = Math.max(footY, prevY) + maxStep;
 
+  // 1) Exact 1-time scanned 1F static floor meshes (lawns, rotary island, curbs, stones, porches, courts, slabs)
+  if (scanned1fFloors && scanned1fFloors.length > 0) {
+    for (let i = 0; i < scanned1fFloors.length; i++) {
+      const sf = scanned1fFloors[i];
+      if (sf.topY <= bestY || sf.topY > ceilingRef) continue;
+      if (x < sf.xMin || x > sf.xMax || z < sf.zMin || z > sf.zMax) continue;
+      if (sf.tris && !pointIn2DTriangles(x, z, sf.tris)) continue;
+      bestY = sf.topY;
+    }
+  }
+
+  // 2) Upper-floor corridors, railings, beams, canopies, benches, roofs & observatory dome
   for (let i = 0; i < PARKOUR_PLATFORMS.length; i++) {
     const pf = PARKOUR_PLATFORMS[i];
     const surfY = getPlatformSurfaceY(pf, x, z, 0);
@@ -1887,6 +2074,115 @@ class CatStarSynth {
         nGain.connect(ctx.destination);
         src.start(t0);
         src.stop(t0 + 0.13);
+      }
+    } catch (_) {}
+  }
+
+  // Short chirpy "にゃんっ♪" feline voice ONLY on real ground/platform leaps (±5% pitch variance)
+  playJumpMeow() {
+    if (!this.enabled) return;
+    try {
+      this.unlock();
+      if (!this.ctx || this.ctx.state === 'suspended') return;
+      const ctx = this.ctx;
+      const t0 = ctx.currentTime + 0.006;
+      const dur = 0.165;
+      const pitchMul = 0.95 + Math.random() * 0.10; // ±5% natural organic variance
+
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      osc1.type = 'sawtooth';
+      osc2.type = 'triangle';
+
+      const f0 = 630 * pitchMul;
+      const fPeak = 935 * pitchMul;
+      const fEnd = 745 * pitchMul;
+      osc1.frequency.setValueAtTime(f0, t0);
+      osc1.frequency.exponentialRampToValueAtTime(fPeak, t0 + 0.055);
+      osc1.frequency.exponentialRampToValueAtTime(fEnd, t0 + dur);
+
+      osc2.frequency.setValueAtTime(f0 * 1.005, t0);
+      osc2.frequency.exponentialRampToValueAtTime(fPeak * 1.005, t0 + 0.055);
+      osc2.frequency.exponentialRampToValueAtTime(fEnd * 1.005, t0 + dur);
+
+      const formant = ctx.createBiquadFilter();
+      formant.type = 'bandpass';
+      formant.Q.setValueAtTime(2.9, t0);
+      formant.frequency.setValueAtTime(1080 * pitchMul, t0);
+      formant.frequency.exponentialRampToValueAtTime(1820 * pitchMul, t0 + 0.06);
+      formant.frequency.exponentialRampToValueAtTime(1240 * pitchMul, t0 + dur);
+
+      const smooth = ctx.createBiquadFilter();
+      smooth.type = 'lowpass';
+      smooth.frequency.setValueAtTime(2600, t0);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(0.115, t0 + 0.022);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      osc1.connect(formant);
+      osc2.connect(formant);
+      formant.connect(smooth);
+      smooth.connect(env);
+      env.connect(ctx.destination);
+
+      osc1.start(t0);
+      osc2.start(t0);
+      osc1.stop(t0 + dur + 0.02);
+      osc2.stop(t0 + dur + 0.02);
+    } catch (_) {}
+  }
+
+  // Soft, cute "てち、てち…" paw-pad tap synced to quadruped footfalls (gentler when walking, perkier when dashing)
+  playPawStep(isDashing = false) {
+    if (!this.enabled) return;
+    try {
+      this.unlock();
+      if (!this.ctx || this.ctx.state === 'suspended') return;
+      const ctx = this.ctx;
+      const t0 = ctx.currentTime + 0.004;
+      this._stepParity = this._stepParity ? 0 : 1;
+      const parityMul = this._stepParity ? 1.045 : 0.985;
+      const jitter = 0.95 + Math.random() * 0.10;
+      const dashMul = isDashing ? 1.15 : 1.0;
+
+      // 1) Soft rounded paw-pad pop ("てち")
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      const fStart = 290 * dashMul * parityMul * jitter;
+      const fEnd = 128 * dashMul * jitter;
+      const dur = isDashing ? 0.036 : 0.044;
+      osc.frequency.setValueAtTime(fStart, t0);
+      osc.frequency.exponentialRampToValueAtTime(fEnd, t0 + dur);
+
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(isDashing ? 0.064 : 0.050, t0 + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.012);
+
+      // 2) Whisper-soft cushioned pad brush (lowpass cached noise)
+      const noiseBuf = this._getNoiseBuffer();
+      if (noiseBuf) {
+        const src = ctx.createBufferSource();
+        src.buffer = noiseBuf;
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(isDashing ? 1350 : 1050, t0);
+        const nGain = ctx.createGain();
+        nGain.gain.setValueAtTime(0.0001, t0);
+        nGain.gain.linearRampToValueAtTime(isDashing ? 0.024 : 0.017, t0 + 0.005);
+        nGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.028);
+        src.connect(lp);
+        lp.connect(nGain);
+        nGain.connect(ctx.destination);
+        src.start(t0);
+        src.stop(t0 + 0.036);
       }
     } catch (_) {}
   }
@@ -2239,6 +2535,9 @@ export class CampusWalkController {
     this.jumpBufferTimer = 0;
     this.landSquash = 0;
     this._runMomentum = 0;
+    this._dashMomentum = 0;
+    this._isDashing = false;
+    this._scanned1fFloors = null;
     this._currentPlatform = null;
     this.fallingDuration = 0;
     this.parachuteOpen = false;
@@ -2474,7 +2773,7 @@ export class CampusWalkController {
         this._setParachuteOpen(false, { manual: true, playSound: true });
         return;
       }
-      const sup = findSupportBelow(this.pos.x, this.pos.z, this.pos.y, this.pos.y, false);
+      const sup = findSupportBelow(this.pos.x, this.pos.z, this.pos.y, this.pos.y, false, this._scanned1fFloors);
       const heightAbove = Math.max(0, this.pos.y - sup.topY);
       if (heightAbove >= 1.2 && this.vy <= 0.5) {
         this._setParachuteOpen(true, { manual: true, playSound: true });
@@ -2503,7 +2802,7 @@ export class CampusWalkController {
     if (this.parachuteOpen || (this.avatar && this.avatar.isParachuteAnimating())) return false;
     if (this.starHunt && this.starHunt.hasActivePop()) return false;
     if (this._pendingCelebration || this._celebrateTargetYaw !== null) return false;
-    if (this.avatar && (this.avatar.stride > 0.001 || this.avatar.isBusySitting())) return false;
+    if (this.avatar && (this.avatar.stride > 0.001 || this.avatar.dashBlend > 0.005 || this.avatar.isBusySitting())) return false;
     if (this._camSettling || this._signAnimating || this._ySettling) return false;
     return true;
   }
@@ -2719,9 +3018,9 @@ export class CampusWalkController {
         this.usePortal(this._nearestPortal);
         return;
       }
-      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight'].includes(code)) {
         this.keys.add(code);
-        if (this._popoverOpen) this._setPopoverOpen(false);
+        if (code !== 'ShiftLeft' && code !== 'ShiftRight' && this._popoverOpen) this._setPopoverOpen(false);
         this.wakeWalkRender();
       }
     });
@@ -2901,6 +3200,10 @@ export class CampusWalkController {
 
     // Activate Open-World Anime Visual Atmosphere + External TPS Camera
     this.campus.setOpenWorldVisualMode(true);
+    // One-time static 1F floor/slab/lawn/curb/stone Box3 + top-triangle scan (zero per-frame Raycaster!)
+    if (!this._scanned1fFloors) {
+      this._scanned1fFloors = scanStatic1fFloorSurfaces(this.scene, this.walkGroup);
+    }
     this.setCalendarSeason(initialSeason, { silentCallback: false });
     this.jumpToLocation(initialLocation);
     this._resetStarHunt();
@@ -2938,6 +3241,8 @@ export class CampusWalkController {
     this.coyoteTimer = 0;
     this.landSquash = 0;
     this._runMomentum = 0;
+    this._dashMomentum = 0;
+    this._isDashing = false;
     this._resetParachuteState({ immediate: true });
     this.avatar.stopCelebration();
     this._pendingCelebration = false;
@@ -3011,8 +3316,10 @@ export class CampusWalkController {
     this._celebrateLockUntil = 0;
     this.floor = sp.floor;
     const clamped = clampToFloorZones(this.floor, sp.x, sp.z, sp.x, sp.z);
-    const groundY = getGroundHeight(this.floor, clamped.x, clamped.z, clamped.zone);
-    this.pos.set(clamped.x, groundY, clamped.z);
+    const baseY = getGroundHeight(this.floor, clamped.x, clamped.z, clamped.zone);
+    const sup = findSupportBelow(clamped.x, clamped.z, baseY, baseY, true, this._scanned1fFloors);
+    const spawnY = this.floor === 1 ? Math.max(baseY, sup.topY) : baseY;
+    this.pos.set(clamped.x, spawnY, clamped.z);
     this.vy = 0;
     this.velX = 0;
     this.velZ = 0;
@@ -3021,8 +3328,9 @@ export class CampusWalkController {
     this.jumpBufferTimer = 0;
     this.landSquash = 0;
     this._runMomentum = 0;
+    this._dashMomentum = 0;
+    this._isDashing = false;
     this._ySettling = false;
-    const sup = findSupportBelow(this.pos.x, this.pos.z, this.pos.y, this.pos.y, true);
     this._currentPlatform = sup.platform;
     this.avatarYaw = sp.yaw;
     this.camYaw = sp.yaw;
@@ -3056,8 +3364,10 @@ export class CampusWalkController {
     const lx = t.x - Math.sin(exitYaw) * 1.35;
     const lz = t.z - Math.cos(exitYaw) * 1.35;
     const clamped = clampToFloorZones(this.floor, t.x, t.z, lx, lz);
-    const groundY = getGroundHeight(this.floor, clamped.x, clamped.z, clamped.zone);
-    this.pos.set(clamped.x, groundY, clamped.z);
+    const baseY = getGroundHeight(this.floor, clamped.x, clamped.z, clamped.zone);
+    const sup = findSupportBelow(clamped.x, clamped.z, baseY, baseY, true, this._scanned1fFloors);
+    const spawnY = this.floor === 1 ? Math.max(baseY, sup.topY) : baseY;
+    this.pos.set(clamped.x, spawnY, clamped.z);
     this.vy = 0;
     this.velX = 0;
     this.velZ = 0;
@@ -3066,8 +3376,9 @@ export class CampusWalkController {
     this.jumpBufferTimer = 0;
     this.landSquash = 0;
     this._runMomentum = 0;
+    this._dashMomentum = 0;
+    this._isDashing = false;
     this._ySettling = false;
-    const sup = findSupportBelow(this.pos.x, this.pos.z, this.pos.y, this.pos.y, true);
     this._currentPlatform = sup.platform;
     this.avatarYaw = exitYaw;
     this.camYaw = exitYaw;
@@ -3184,7 +3495,8 @@ export class CampusWalkController {
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) inRight += 1;
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) inRight -= 1;
 
-    if (this.touchMoveId !== null) {
+    const usingTouchStick = this.touchMoveId !== null;
+    if (usingTouchStick) {
       inFwd -= this.touchMoveVec.y;
       inRight += this.touchMoveVec.x;
     }
@@ -3198,6 +3510,11 @@ export class CampusWalkController {
     // Normalize input direction vector BEFORE clamping magnitude to 1.0 (fixes √2 diagonal speed bug!)
     const rawMag = Math.hypot(inFwd, inRight);
     const inputMag = Math.min(1, rawMag);
+    const shiftHeld = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    // PC: Shift + move => Dash | Touch stick: tilt >= 78% of max radius => automatic Dash (no extra button!)
+    const isDashing = rawMag > 0.06 && (shiftHeld || (usingTouchStick && inputMag >= 0.78));
+    this._isDashing = isDashing;
+
     let moveDirX = 0;
     let moveDirZ = 0;
     if (rawMag > 0.06) {
@@ -3218,14 +3535,17 @@ export class CampusWalkController {
     // Brisk pace on Kyokyo Road, Sports Ground & open roofs; nimble pace on corridors/railings
     const isWideOpen = this.pos.y >= 10.9 || (this.pos.y < 2.6 && (this.pos.z > 65 || this.pos.x < -66.5));
     const baseSpeed = isWideOpen ? 5.4 : (this.pos.y < 2.6 ? 4.4 : 3.9);
+    const dashMult = 1.50; // 1.50x normal walk max speed (uniform in cardinal & diagonal directions)
+    const walkThrottle = (usingTouchStick && !isDashing) ? Math.min(1, inputMag / 0.78) : inputMag;
+    const desiredHorizSpeed = isDashing ? (baseSpeed * dashMult) : (baseSpeed * walkThrottle);
     const prevX = this.pos.x;
     const prevY = this.pos.y;
     const prevZ = this.pos.z;
 
     // 1) Horizontal velocity (snappy on ground, responsive glider steering while parachuting!)
     if (this.grounded) {
-      const targetVx = inputMag > 0.06 ? moveDirX * baseSpeed * inputMag : 0;
-      const targetVz = inputMag > 0.06 ? moveDirZ * baseSpeed * inputMag : 0;
+      const targetVx = inputMag > 0.06 ? moveDirX * desiredHorizSpeed : 0;
+      const targetVz = inputMag > 0.06 ? moveDirZ * desiredHorizSpeed : 0;
       this.velX = targetVx;
       this.velZ = targetVz;
     } else if (this.parachuteOpen) {
@@ -3243,8 +3563,8 @@ export class CampusWalkController {
       }
     } else {
       if (inputMag > 0.06) {
-        const airTargetVx = moveDirX * baseSpeed * inputMag;
-        const airTargetVz = moveDirZ * baseSpeed * inputMag;
+        const airTargetVx = moveDirX * desiredHorizSpeed;
+        const airTargetVz = moveDirZ * desiredHorizSpeed;
         const airAlpha = 1 - Math.exp(-7.5 * safeDelta);
         this.velX += (airTargetVx - this.velX) * airAlpha;
         this.velZ += (airTargetVz - this.velZ) * airAlpha;
@@ -3255,17 +3575,23 @@ export class CampusWalkController {
       }
     }
 
-    // 2) Trigger 2-Tier Momentum Jump (Standing ~1.30m vs Full Running ~2.64m + forward boost!)
+    // 2) Trigger 3-Tier Balanced Momentum Jump:
+    //    - Standing (~1.28m, vy=6.80)
+    //    - Walk-speed running jump (~2.53m, vy=9.54)
+    //    - Dash jump (~2.85m, vy=10.12 — gentle +12.6% height & slightly longer horizontal reach)
     this.coyoteTimer = this.grounded ? 0.12 : Math.max(0, this.coyoteTimer - safeDelta);
     this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - safeDelta);
 
     if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0) {
-      const curHorizRatio = Math.min(1, Math.hypot(this.velX, this.velZ) / Math.max(1, baseSpeed));
-      const runFactor = smoothstep(0.22, 0.85, Math.max(curHorizRatio, this._runMomentum));
-      // Gravity = 18.0 m/s² -> vy 6.85 => 1.30m (standing); vy 9.75 => 2.64m (running!)
-      this.vy = 6.85 + (9.75 - 6.85) * runFactor;
-      if (runFactor > 0.08 && inputMag > 0.06) {
-        const boost = 1.35 * runFactor;
+      const curSpeed = Math.hypot(this.velX, this.velZ);
+      const curWalkRatio = Math.min(1, curSpeed / Math.max(1, baseSpeed));
+      const walkFactor = smoothstep(0.22, 0.85, Math.max(curWalkRatio, this._runMomentum));
+      const curDashRatio = Math.min(1, Math.max(0, (curSpeed - baseSpeed * 1.05) / Math.max(0.5, baseSpeed * (dashMult - 1.05))));
+      const dashFactor = smoothstep(0.15, 0.80, Math.max(curDashRatio, this._dashMomentum));
+      // Gravity = 18.0 m/s² -> 6.80 (1.28m) -> 9.54 (2.53m) -> 10.12 (2.85m)
+      this.vy = 6.80 + (9.54 - 6.80) * walkFactor + (10.12 - 9.54) * dashFactor;
+      if ((walkFactor > 0.08 || dashFactor > 0.05) && inputMag > 0.06) {
+        const boost = 1.30 * walkFactor + 0.50 * dashFactor;
         this.velX += moveDirX * boost;
         this.velZ += moveDirZ * boost;
       }
@@ -3276,6 +3602,7 @@ export class CampusWalkController {
       this.fallingDuration = 0;
       this.parachuteManualClosed = false;
       this._currentPlatform = null;
+      this.starSynth.playJumpMeow();
       this.wakeWalkRender();
     }
 
@@ -3289,8 +3616,13 @@ export class CampusWalkController {
 
     const actualMoved = Math.hypot(this.pos.x - prevX, this.pos.z - prevZ);
     let speedRatio = 0;
+    let dashSpeedRatio = 0;
     if (actualMoved > 0.0005 && inputMag > 0.06) {
-      speedRatio = Math.min(1, actualMoved / Math.max(0.001, baseSpeed * safeDelta));
+      const actualSpeed = actualMoved / Math.max(0.001, safeDelta);
+      speedRatio = Math.min(1, actualSpeed / Math.max(0.001, baseSpeed));
+      dashSpeedRatio = isDashing
+        ? Math.min(1, Math.max(0, (actualSpeed - baseSpeed * 1.05) / Math.max(0.5, baseSpeed * (dashMult - 1.05))))
+        : 0;
       const targetYaw = Math.atan2(-moveDirX, -moveDirZ);
       let diff = targetYaw - this.avatarYaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
@@ -3299,17 +3631,22 @@ export class CampusWalkController {
       this.avatarYaw += diff * (1 - Math.exp(-yawRate * safeDelta));
     }
 
-    // Track running momentum with short 0.14s grace window so releasing W right as Space is pressed still sprint-jumps
+    // Track walk & dash momentum with short grace window so releasing W/Shift right at Space still sprint/dash-jumps
     if (this.grounded) {
       if (speedRatio > this._runMomentum) {
         this._runMomentum = speedRatio;
       } else {
         this._runMomentum = Math.max(0, this._runMomentum - safeDelta * 5.2);
       }
+      if (dashSpeedRatio > this._dashMomentum) {
+        this._dashMomentum = dashSpeedRatio;
+      } else {
+        this._dashMomentum = Math.max(0, this._dashMomentum - safeDelta * 5.2);
+      }
     }
 
     // 4) Vertical Gravity, Paw-Parachute Auto-Deploy/Glide, Landing & 0.35m Edge Mantle (Zero Raycaster!)
-    let support = findSupportBelow(this.pos.x, this.pos.z, this.pos.y, prevY, this.grounded);
+    let support = findSupportBelow(this.pos.x, this.pos.z, this.pos.y, prevY, this.grounded, this._scanned1fFloors);
 
     if (this.grounded) {
       const dySup = support.topY - this.pos.y;
@@ -3427,6 +3764,7 @@ export class CampusWalkController {
         this.velX = 0;
         this.velZ = 0;
         this._runMomentum = 0;
+        this._dashMomentum = 0;
       }
     }
 
@@ -3449,7 +3787,7 @@ export class CampusWalkController {
       }
     }
 
-    // 6) Update Cat Avatar Pose (trot, leap, paw-parachute dangle, touchdown cushion, loaf sit, 7/7 Maneki-Neko)
+    // 6) Update Cat Avatar Pose (trot, dash, leap, paw-parachute dangle, touchdown cushion, loaf sit, 7/7 Maneki-Neko)
     const onHighPerch = !!(this._currentPlatform && this._currentPlatform.isHighPerch) || this.pos.y >= 11.0;
     this.avatar.root.position.copy(this.pos);
     this.avatar.root.rotation.y = this.avatarYaw + Math.PI;
@@ -3459,7 +3797,9 @@ export class CampusWalkController {
       vy: this.vy,
       landSquash: this.landSquash,
       onHighPerch,
-      parachuting: this.parachuteOpen
+      parachuting: this.parachuteOpen,
+      dashing: isDashing && dashSpeedRatio > 0.15,
+      onFootstep: (dashStep) => this.starSynth.playPawStep(dashStep)
     });
 
     // 7) Wide-View Cat TPS Chase Camera (frames full paw-print canopy while gliding; frames close on 7/7 celebration!)
