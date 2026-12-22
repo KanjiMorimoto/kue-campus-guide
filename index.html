@@ -663,13 +663,57 @@
           <button class="walk-chip" type="button" data-walk-loc="special">特別教室棟</button>
         </div>
       </div>
+
+      <div class="walk-pop-section">
+        <span class="walk-pop-label">STAR HUNT</span>
+        <button id="walk-btn-shuffle-stars" class="walk-chip walk-chip-wide" type="button">
+          <svg class="walk-chip-svg" viewBox="0 0 24 24" aria-hidden="true">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+          </svg>
+          <span>SHUFFLE STARS（星を再配置）</span>
+        </button>
+      </div>
     </div>
   </div>
 
-  <div id="walk-loc-pill" class="walk-loc-pill" aria-live="polite" aria-hidden="true">
-    <span class="walk-loc-diamond" aria-hidden="true"></span>
-    <span id="walk-loc-name" class="walk-loc-name">京教ロード</span>
-    <span id="walk-loc-sub" class="walk-loc-sub">1F</span>
+  <div id="walk-top-left" class="walk-top-left" aria-hidden="true">
+    <div id="walk-loc-pill" class="walk-loc-pill" aria-live="polite">
+      <span class="walk-loc-diamond" aria-hidden="true"></span>
+      <span id="walk-loc-name" class="walk-loc-name">京教ロード</span>
+      <span id="walk-loc-sub" class="walk-loc-sub">1F</span>
+    </div>
+
+    <div id="walk-star-bar" class="walk-star-bar">
+      <div id="walk-star-pill" class="walk-star-pill" aria-live="polite">
+        <svg class="walk-star-svg" viewBox="0 0 24 24" aria-hidden="true">
+          <polygon points="12 2.4 14.9 8.6 21.6 9.4 16.6 14 17.9 20.6 12 17.3 6.1 20.6 7.4 14 2.4 9.4 9.1 8.6 12 2.4"></polygon>
+        </svg>
+        <span id="walk-star-count" class="walk-star-count">0 / 7</span>
+        <span id="walk-star-complete" class="walk-star-complete">COMPLETE</span>
+      </div>
+
+      <button id="walk-sound-btn" class="walk-mini-btn" type="button" aria-label="サウンド切替" aria-pressed="true" title="サウンド ON / OFF">
+        <svg class="walk-snd-on" viewBox="0 0 24 24" aria-hidden="true">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+        <svg class="walk-snd-off" viewBox="0 0 24 24" aria-hidden="true">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <line x1="22" y1="9" x2="16" y2="15"></line>
+          <line x1="16" y1="9" x2="22" y2="15"></line>
+        </svg>
+      </button>
+
+      <button id="walk-star-retry" class="walk-retry-btn" type="button" aria-label="星を再配置してリトライ">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <polyline points="23 4 23 10 17 10"></polyline>
+          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+        </svg>
+        <span>RETRY</span>
+      </button>
+    </div>
   </div>
 
   <button id="walk-jump-btn" class="walk-jump-btn" type="button" aria-label="ジャンプ" aria-hidden="true">

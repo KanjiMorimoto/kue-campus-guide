@@ -3298,13 +3298,26 @@ body.walk-active .walk-portal-pill.is-visible {
   opacity: 1;
 }
 
-/* Walk Mode Current Location Pill (Top-Left, Minimal Semi-Transparent, Zero Blur) */
-.walk-loc-pill {
+/* Walk Mode Top-Left Stack: Location Pill + Star Hunt Bar (Walk Mode Only, Zero Blur) */
+.walk-top-left {
   position: fixed;
   top: 14px;
   left: 14px;
   z-index: 41;
   display: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  pointer-events: none;
+  user-select: none;
+}
+
+body.mode-walk .walk-top-left {
+  display: flex;
+}
+
+.walk-loc-pill {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
   padding: 6px 12px 6px 10px;
@@ -3315,11 +3328,6 @@ body.walk-active .walk-portal-pill.is-visible {
   font-family: 'Inter', 'Noto Sans JP', system-ui, sans-serif;
   box-shadow: 0 8px 20px rgba(4, 10, 24, 0.30);
   pointer-events: none;
-  user-select: none;
-}
-
-body.mode-walk .walk-loc-pill {
-  display: inline-flex;
 }
 
 .walk-loc-diamond {
@@ -3347,6 +3355,184 @@ body.mode-walk .walk-loc-pill {
   padding-left: 7px;
   border-left: 1px solid rgba(255, 255, 255, 0.22);
   white-space: nowrap;
+}
+
+/* Star Hunt Counter Pill + Sound Toggle + Complete RETRY */
+.walk-star-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.walk-star-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  background: rgba(11, 18, 34, 0.74);
+  color: #f8fafc;
+  font-family: 'Inter', 'Noto Sans JP', system-ui, sans-serif;
+  box-shadow: 0 8px 20px rgba(4, 10, 24, 0.28);
+  transition: border-color 0.22s ease, background 0.22s ease, transform 0.16s ease;
+}
+
+.walk-star-pill.is-pop {
+  transform: scale(1.07);
+  border-color: rgba(253, 224, 71, 0.75);
+}
+
+.walk-star-pill.is-complete {
+  border-color: rgba(251, 191, 36, 0.78);
+  background: rgba(28, 25, 18, 0.84);
+  box-shadow: 0 8px 22px rgba(245, 158, 11, 0.24), inset 0 0 0 1px rgba(253, 224, 71, 0.22);
+}
+
+.walk-star-svg {
+  width: 14px;
+  height: 14px;
+  fill: #ffd54f;
+  stroke: #fef08a;
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+
+.walk-star-count {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  color: #fef9c3;
+  white-space: nowrap;
+}
+
+.walk-star-complete {
+  display: none;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  color: #fde047;
+  padding-left: 7px;
+  border-left: 1px solid rgba(253, 224, 71, 0.35);
+  white-space: nowrap;
+}
+
+.walk-star-pill.is-complete .walk-star-complete {
+  display: inline;
+}
+
+.walk-mini-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  background: rgba(11, 18, 34, 0.74);
+  color: #e2e8f0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(4, 10, 24, 0.26);
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.walk-mini-btn:hover {
+  background: rgba(24, 38, 68, 0.88);
+  border-color: rgba(147, 197, 253, 0.55);
+  color: #ffffff;
+}
+
+.walk-mini-btn svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  stroke-width: 2;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.walk-mini-btn .walk-snd-off {
+  display: none;
+}
+
+.walk-mini-btn.is-muted {
+  color: #94a3b8;
+  border-color: rgba(148, 163, 184, 0.28);
+}
+
+.walk-mini-btn.is-muted .walk-snd-on {
+  display: none;
+}
+
+.walk-mini-btn.is-muted .walk-snd-off {
+  display: block;
+}
+
+.walk-retry-btn {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, 0.68);
+  background: rgba(30, 27, 18, 0.86);
+  color: #fef08a;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(4, 10, 24, 0.32);
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+}
+
+.walk-retry-btn.is-visible {
+  display: inline-flex;
+}
+
+.walk-retry-btn:hover {
+  background: rgba(180, 120, 18, 0.85);
+  border-color: rgba(254, 240, 138, 0.92);
+  color: #ffffff;
+}
+
+.walk-retry-btn:active {
+  transform: scale(0.95);
+}
+
+.walk-retry-btn svg {
+  width: 12px;
+  height: 12px;
+  stroke: currentColor;
+  stroke-width: 2.3;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.walk-chip-wide {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.walk-chip-svg {
+  width: 12px;
+  height: 12px;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
 }
 
 /* Walk Mode Bottom-Right Geometric SVG JUMP Button (Multi-Touch Friendly, Walk Mode Only) */
@@ -3425,9 +3611,13 @@ body.mode-walk .walk-jump-btn {
     right: 10px;
   }
 
-  .walk-loc-pill {
+  .walk-top-left {
     top: 10px;
     left: 10px;
+    gap: 6px;
+  }
+
+  .walk-loc-pill {
     padding: 5px 10px 5px 9px;
   }
 
@@ -3437,6 +3627,20 @@ body.mode-walk .walk-jump-btn {
 
   .walk-loc-sub {
     font-size: 9.5px;
+  }
+
+  .walk-star-pill,
+  .walk-mini-btn,
+  .walk-retry-btn {
+    height: 28px;
+  }
+
+  .walk-mini-btn {
+    width: 28px;
+  }
+
+  .walk-star-count {
+    font-size: 11px;
   }
 
   .walk-jump-btn {

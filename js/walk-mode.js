@@ -420,11 +420,27 @@ class ProceduralCatAvatar {
     addPart(this.headGroup, new THREE.SphereGeometry(0.030, 8, 6), whiteMat, 0, -0.046, 0.068, 0, 0, 0, 1.1, 0.75, 0.85);
     addPart(this.headGroup, new THREE.SphereGeometry(0.013, 8, 6), noseMat, 0, -0.009, 0.098, 0, 0, 0, 1.15, 0.82, 0.78);
 
+    // Normal round eyes (default) + Happy crescent smiling eyes (^ ^ + pink blush for 7/7 COMPLETE)
+    this.normalEyesGroup = new THREE.Group();
+    this.headGroup.add(this.normalEyesGroup);
     const eyeGeo = new THREE.SphereGeometry(0.017, 8, 6);
     const shineGeo = new THREE.SphereGeometry(0.0055, 6, 4);
     [-1, 1].forEach((side) => {
-      addPart(this.headGroup, eyeGeo, eyeMat, side * 0.042, 0.012, 0.080, 0, 0, 0, 0.92, 1.12, 0.65);
-      addPart(this.headGroup, shineGeo, eyeShineMat, side * 0.037, 0.019, 0.091);
+      addPart(this.normalEyesGroup, eyeGeo, eyeMat, side * 0.042, 0.012, 0.080, 0, 0, 0, 0.92, 1.12, 0.65);
+      addPart(this.normalEyesGroup, shineGeo, eyeShineMat, side * 0.037, 0.019, 0.091);
+    });
+
+    this.happyEyesGroup = new THREE.Group();
+    this.happyEyesGroup.visible = false;
+    this.headGroup.add(this.happyEyesGroup);
+    const smileArchGeo = new THREE.TorusGeometry(0.018, 0.0046, 5, 10, Math.PI);
+    const blushMat = mkFurMat(0xf498a6, 0.22);
+    const blushGeo = new THREE.SphereGeometry(0.013, 6, 4);
+    [-1, 1].forEach((side) => {
+      // Gentle upward-curving crescent arch (^ ^)
+      addPart(this.happyEyesGroup, smileArchGeo, eyeMat, side * 0.042, 0.007, 0.084, 0, side * 0.22, -side * 0.08, 1.05, 0.92, 0.8);
+      // Soft pink happy cheek blush
+      addPart(this.happyEyesGroup, blushGeo, blushMat, side * 0.056, -0.010, 0.072, 0, 0, 0, 1.25, 0.68, 0.55);
     });
 
     // Alert pointed triangular ears (ginger outer + soft pink inner)
@@ -488,9 +504,54 @@ class ProceduralCatAvatar {
     this.perchIdleTimer = 0;
     this.sitProgress = 0;
     this._sittingOnPerch = false;
+
+    // 7/7 Star Hunt celebration (Maneki-Neko beckoning sit + smiling ^ ^ eyes)
+    this.celebrating = false;
+    this.celebrateTimer = 0;
+    this.celebrateWaveDuration = 2.85;
+    this._celebrateHoldApplied = false;
+  }
+
+  setHappyEyes(happy) {
+    const h = !!happy;
+    if (this.normalEyesGroup) this.normalEyesGroup.visible = !h;
+    if (this.happyEyesGroup) this.happyEyesGroup.visible = h;
+  }
+
+  startCelebration() {
+    this.celebrating = true;
+    this.celebrateTimer = 0;
+    this._celebrateHoldApplied = false;
+    this._idlePoseApplied = false;
+    this.perchIdleTimer = 0;
+    this.sitProgress = 0;
+    this._sittingOnPerch = false;
+    this.stride = 0;
+    this.setHappyEyes(true);
+  }
+
+  stopCelebration() {
+    if (!this.celebrating) return;
+    this.celebrating = false;
+    this.celebrateTimer = 0;
+    this._celebrateHoldApplied = false;
+    this.setHappyEyes(false);
+    this.legs.fr.rotation.set(0, 0, 0);
+    this.legs.fl.rotation.set(0, 0, 0);
+    this.legs.bl.rotation.set(0, 0, 0);
+    this.legs.br.rotation.set(0, 0, 0);
+    this.bodyGroup.scale.set(1, 1, 1);
+    this.bodyGroup.position.y = this.baseBodyY;
+    this.bodyGroup.rotation.set(0, 0, 0);
+    this.headGroup.position.set(0, 0.086, 0.186);
+    this.headGroup.rotation.set(0, 0, 0);
+    this._idlePoseApplied = false;
   }
 
   isBusySitting() {
+    if (this.celebrating) {
+      return this.celebrateTimer < this.celebrateWaveDuration + 0.35 || !this._celebrateHoldApplied;
+    }
     return this._sittingOnPerch && (this.perchIdleTimer < 0.80 || this.sitProgress < 0.999);
   }
 
@@ -507,6 +568,54 @@ class ProceduralCatAvatar {
     const targetStride = grounded ? Math.min(1, Math.max(0, speedRatio)) : 0;
     const safeDelta = Math.min(Math.max(dt, 0), 0.1);
 
+    // 0) 7/7 Star Hunt Complete Reward: Upright Sit + Smiling Eyes (^ ^) + Maneki-Neko Beckoning Paw!
+    if (this.celebrating && grounded) {
+      const waveEnd = this.celebrateWaveDuration;
+      const settleEnd = waveEnd + 0.35;
+      if (this.celebrateTimer >= settleEnd && this._celebrateHoldApplied) {
+        return; // Hold cute smiling sit pose in zero-GPU Smart Idle for screenshots!
+      }
+      this.celebrateTimer += safeDelta;
+      const t = this.celebrateTimer;
+      const sitEase = Math.min(1, t / 0.28);
+      const se = 1 - Math.pow(1 - sitEase, 3);
+
+      // Smooth fade-out of waving motion after 2.85s into poised smiling upright sit
+      const waveAmp = t <= waveEnd
+        ? Math.min(1, t / 0.22)
+        : Math.max(0, 1 - (t - waveEnd) / 0.35);
+
+      this.bodyGroup.scale.set(1 + 0.04 * se, 1 - 0.03 * se, 1 - 0.04 * se);
+      this.bodyGroup.position.y = this.baseBodyY + (0.145 - this.baseBodyY) * se;
+      this.bodyGroup.rotation.set(-0.56 * se, 0, 0.04 * Math.sin(t * 4.8) * waveAmp);
+
+      // Head stays level & cheerful with cute rhythmic tilt
+      this.headGroup.position.set(0, 0.086 + 0.012 * se, 0.186 - 0.012 * se);
+      this.headGroup.rotation.set(0.46 * se, 0.08 * se, 0.12 * Math.sin(t * 4.8) * waveAmp + 0.05 * se);
+
+      // Rear legs tucked neatly forward, left front paw planted steadily
+      this.legs.bl.rotation.set(-0.96 * se, 0, 0);
+      this.legs.br.rotation.set(-0.96 * se, 0, 0);
+      this.legs.fl.rotation.set(0.50 * se, 0, 0.06 * se);
+
+      // Right front white-socked paw raised near cheek, beckoning "ちょい、ちょい♪"!
+      const beckonOsc = Math.sin(t * 10.5) * 0.44 * waveAmp;
+      const restLift = -1.62 * se; // Even in held sit pose, keeps a cute subtle lucky-cat raised paw!
+      const waveLift = -2.02 * se;
+      const pawX = restLift + (waveLift - restLift) * waveAmp + beckonOsc;
+      this.legs.fr.rotation.set(pawX, 0, -0.24 * se);
+
+      // Happy tail pattering side-to-side during wave, then resting curled
+      const tailWag = Math.sin(t * 11.5) * 0.46 * waveAmp;
+      this.tailBase.rotation.set(-0.34 * se, tailWag + 0.32 * (1 - waveAmp) * se, 0.08 * se);
+      this.tailMid.rotation.set(-0.14 * se, Math.sin(t * 11.5 - 0.6) * 0.36 * waveAmp + 0.28 * (1 - waveAmp) * se, 0);
+
+      if (this.celebrateTimer >= settleEnd) {
+        this._celebrateHoldApplied = true;
+      }
+      return;
+    }
+
     // 1) Airborne feline leap / descent pose (nose up & front paws reaching when rising; paws down when descending)
     if (!grounded) {
       this._idlePoseApplied = false;
@@ -515,7 +624,9 @@ class ProceduralCatAvatar {
       this._sittingOnPerch = false;
       this.stride = 0;
       this.bodyGroup.scale.set(1, 1, 1);
-      this.headGroup.position.y = 0.086;
+      this.headGroup.position.set(0, 0.086, 0.186);
+      this.legs.fr.rotation.z = 0;
+      this.legs.fl.rotation.z = 0;
 
       if (vy >= 0) {
         const up = Math.min(1, vy / 8.5);
@@ -1167,6 +1278,389 @@ function resolveCurrentLocationInfo(x, y, z, currentPlatform) {
 }
 
 // ============================================================================
+// 9C. 「7つの星集め（Star Hunt）」ミニゲーム ＋ Web Audio API 合成サウンド（キラリン＋にゃー）
+//     - 3難易度バケット（初級8→2・中級8→3・上級8→2、上級のうち1個以上は本館屋上or天文台を保証）
+//     - 全星 castShadow=false / MeshBasicMaterial の超軽量立体スター（静止時はGPU描画停止に完全追従）
+// ============================================================================
+const STAR_CANDIDATES = {
+  easy: [
+    { id: 'st-e-kyokyo',  x: -30.4,  y: 0.08, z: 162.0, label: '京教ロード並木道' },
+    { id: 'st-e-rotary',  x: -29.0,  y: 0.09, z: 33.2,  label: '正面ロータリー' },
+    { id: 'st-e-jokoan',  x: 17.5,   y: 0.18, z: 35.8,  label: '常香庵 茶庭門前' },
+    { id: 'st-e-piloti',  x: 16.0,   y: 0.36, z: -3.9,  label: '生徒昇降口 ピロティ' },
+    { id: 'st-e-court',   x: -10.8,  y: 0.16, z: 0.04,  label: '校章の中庭コート' },
+    { id: 'st-e-track',   x: -95.0,  y: 0.04, z: 27.5,  label: 'グラウンド 土トラック' },
+    { id: 'st-e-turf',    x: -159.5, y: 0.04, z: 27.5,  label: 'グラウンド 人工芝' },
+    { id: 'st-e-gym',     x: 24.0,   y: 0.00, z: -72.2, label: '体育館前アプローチ' }
+  ],
+  mid: [
+    { id: 'st-m-canopy',  x: 20.8,   y: 3.53, z: -3.9,  label: '生徒昇降口 ひさし' },
+    { id: 'st-m-wter',    x: -51.4,  y: 4.04, z: 20.0,  label: '本館 2F 西テラス' },
+    { id: 'st-m-m2rail',  x: -8.0,   y: 5.16, z: 12.74, label: '本館 2F 手すり' },
+    { id: 'st-m-s2rail',  x: -10.0,  y: 5.16, z: -13.18, label: '特別教室棟 2F 手すり' },
+    { id: 'st-m-wbeam',   x: -35.4,  y: 6.18, z: -14.80, label: '西側渡り廊下 門型梁' },
+    { id: 'st-m-m3rail',  x: -22.0,  y: 8.76, z: 12.74, label: '本館 3F 手すり' },
+    { id: 'st-m-sky3',    x: 31.6,   y: 9.06, z: 12.52, label: '3F 渡り廊下 パイプ手すり' },
+    { id: 'st-m-crbeam',  x: 16.0,   y: 9.86, z: -14.78, label: '屋上渡り廊下 門型梁' }
+  ],
+  hard: [
+    { id: 'st-h-mroof-e', x: 22.0,   y: 14.84, z: 19.5,  label: '本館 屋上（東端）', priority: true },
+    { id: 'st-h-mroof-r', x: -41.5,  y: 15.98, z: 12.62, label: '本館 屋上手すり', priority: true },
+    { id: 'st-h-mpent',   x: -32.3,  y: 17.74, z: 19.8,  label: '本館 屋上塔屋', priority: true },
+    { id: 'st-h-obsbase', x: -19.6,  y: 12.42, z: -18.0, label: '天文台 ドーム基壇', priority: true },
+    { id: 'st-h-obsdeck', x: -31.0,  y: 13.68, z: -20.8, label: '天文台 展望デッキ', priority: true },
+    { id: 'st-h-obsdome', x: -22.2,  y: 16.10, z: -20.5, label: '天文台ドーム頂上', priority: true },
+    { id: 'st-h-wtank',   x: 14.2,   y: 14.62, z: -20.5, label: '特別教室棟 高架水槽上' },
+    { id: 'st-h-mcroof',  x: 40.0,   y: 11.22, z: 15.5,  label: 'メディアセンター 屋上' }
+  ]
+};
+
+function shufflePick(arr, count) {
+  const copy = arr.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy.slice(0, count);
+}
+
+function pickSevenStars() {
+  const easyPicks = shufflePick(STAR_CANDIDATES.easy, 2);
+  const midPicks = shufflePick(STAR_CANDIDATES.mid, 3);
+  const hardPriority = STAR_CANDIDATES.hard.filter((c) => c.priority);
+  const firstHard = shufflePick(hardPriority, 1)[0];
+  const restHard = STAR_CANDIDATES.hard.filter((c) => c.id !== firstHard.id);
+  const secondHard = shufflePick(restHard, 1)[0];
+  return [...easyPicks, ...midPicks, firstHard, secondHard];
+}
+
+function createStarGeometry(outerR = 0.28, innerR = 0.125, depth = 0.10) {
+  // Ultra-lightweight 20-triangle faceted 3D 5-pointed star (zero external assets)
+  const positions = [];
+  const ring = [];
+  for (let i = 0; i < 10; i++) {
+    const ang = (i * Math.PI) / 5 + Math.PI / 2;
+    const r = i % 2 === 0 ? outerR : innerR;
+    ring.push([Math.cos(ang) * r, Math.sin(ang) * r]);
+  }
+  for (let i = 0; i < 10; i++) {
+    const a = ring[i];
+    const b = ring[(i + 1) % 10];
+    // Front pyramid face
+    positions.push(0, 0, depth, a[0], a[1], 0, b[0], b[1], 0);
+    // Back pyramid face (reversed winding)
+    positions.push(0, 0, -depth, b[0], b[1], 0, a[0], a[1], 0);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+class CatStarSynth {
+  constructor() {
+    this.ctx = null;
+    this.enabled = true;
+  }
+
+  unlock() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!this.ctx) {
+        this.ctx = new AudioCtx();
+      }
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  setEnabled(on) {
+    this.enabled = !!on;
+  }
+
+  playCollect(isComplete = false) {
+    if (!this.enabled) return;
+    try {
+      this.unlock();
+      if (!this.ctx || this.ctx.state === 'suspended') return;
+      const now = this.ctx.currentTime + 0.01;
+      this._playChime(now, isComplete);
+      this._playMeow(now + 0.03, isComplete);
+    } catch (_) {}
+  }
+
+  _playChime(t0, isComplete) {
+    const ctx = this.ctx;
+    const notes = isComplete
+      ? [
+          { f: 1046.5, dt: 0.00, dur: 0.34, g: 0.14 }, // C6
+          { f: 1318.5, dt: 0.08, dur: 0.34, g: 0.14 }, // E6
+          { f: 1568.0, dt: 0.16, dur: 0.38, g: 0.15 }, // G6
+          { f: 1975.5, dt: 0.24, dur: 0.42, g: 0.13 }, // B6
+          { f: 2093.0, dt: 0.34, dur: 0.62, g: 0.16 }  // C7
+        ]
+      : [
+          { f: 1318.5, dt: 0.00, dur: 0.24, g: 0.13 }, // E6
+          { f: 1975.5, dt: 0.075, dur: 0.34, g: 0.15 } // B6 ("キラリン♪")
+        ];
+
+    notes.forEach(({ f, dt, dur, g }) => {
+      const start = t0 + dt;
+      const osc = ctx.createOscillator();
+      const overtone = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      overtone.type = 'triangle';
+      osc.frequency.setValueAtTime(f, start);
+      overtone.frequency.setValueAtTime(f * 2.0, start);
+
+      const overGain = ctx.createGain();
+      overGain.gain.setValueAtTime(0.18, start);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(g, start + 0.014);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+      osc.connect(gain);
+      overtone.connect(overGain);
+      overGain.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(start);
+      overtone.start(start);
+      osc.stop(start + dur + 0.02);
+      overtone.stop(start + dur + 0.02);
+    });
+  }
+
+  _playMeow(t0, isComplete) {
+    const ctx = this.ctx;
+    const dur = isComplete ? 0.56 : 0.30;
+    const jitter = (Math.random() - 0.5) * 48;
+
+    // Warm feline vocal source (sawtooth + triangle) -> formant bandpass + soft lowpass
+    const osc1 = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    osc1.type = 'sawtooth';
+    osc2.type = 'triangle';
+
+    const formant = ctx.createBiquadFilter();
+    formant.type = 'bandpass';
+    formant.Q.setValueAtTime(3.2, t0);
+
+    const smooth = ctx.createBiquadFilter();
+    smooth.type = 'lowpass';
+    smooth.frequency.setValueAtTime(2400, t0);
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t0);
+
+    if (isComplete) {
+      // Happy longer expressive "にゃ〜お♪"
+      const fStart = 530 + jitter;
+      osc1.frequency.setValueAtTime(fStart, t0);
+      osc1.frequency.exponentialRampToValueAtTime(870 + jitter, t0 + 0.14);
+      osc1.frequency.exponentialRampToValueAtTime(780 + jitter, t0 + 0.34);
+      osc1.frequency.exponentialRampToValueAtTime(570 + jitter, t0 + dur);
+
+      osc2.frequency.setValueAtTime(fStart * 1.005, t0);
+      osc2.frequency.exponentialRampToValueAtTime((870 + jitter) * 1.005, t0 + 0.14);
+      osc2.frequency.exponentialRampToValueAtTime((780 + jitter) * 1.005, t0 + 0.34);
+      osc2.frequency.exponentialRampToValueAtTime((570 + jitter) * 1.005, t0 + dur);
+
+      formant.frequency.setValueAtTime(920, t0);
+      formant.frequency.exponentialRampToValueAtTime(1680, t0 + 0.16);
+      formant.frequency.exponentialRampToValueAtTime(860, t0 + dur);
+
+      env.gain.linearRampToValueAtTime(0.16, t0 + 0.055);
+      env.gain.setValueAtTime(0.15, t0 + 0.30);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    } else {
+      // Chirpy cute "にゃー♪"
+      const fStart = 560 + jitter;
+      osc1.frequency.setValueAtTime(fStart, t0);
+      osc1.frequency.exponentialRampToValueAtTime(790 + jitter, t0 + 0.09);
+      osc1.frequency.exponentialRampToValueAtTime(610 + jitter, t0 + dur);
+
+      osc2.frequency.setValueAtTime(fStart * 1.006, t0);
+      osc2.frequency.exponentialRampToValueAtTime((790 + jitter) * 1.006, t0 + 0.09);
+      osc2.frequency.exponentialRampToValueAtTime((610 + jitter) * 1.006, t0 + dur);
+
+      formant.frequency.setValueAtTime(960, t0);
+      formant.frequency.exponentialRampToValueAtTime(1550, t0 + 0.10);
+      formant.frequency.exponentialRampToValueAtTime(900, t0 + dur);
+
+      env.gain.linearRampToValueAtTime(0.15, t0 + 0.04);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    }
+
+    osc1.connect(formant);
+    osc2.connect(formant);
+    formant.connect(smooth);
+    smooth.connect(env);
+    env.connect(ctx.destination);
+
+    osc1.start(t0);
+    osc2.start(t0);
+    osc1.stop(t0 + dur + 0.02);
+    osc2.stop(t0 + dur + 0.02);
+  }
+}
+
+class StarHuntManager {
+  constructor(parentGroup) {
+    this.group = new THREE.Group();
+    this.group.name = 'WalkStarHuntGroup';
+    parentGroup.add(this.group);
+
+    this.starGeo = createStarGeometry(0.28, 0.125, 0.10);
+    this.coreGeo = new THREE.OctahedronGeometry(0.11, 0);
+    this.shardGeo = new THREE.OctahedronGeometry(0.065, 0);
+
+    this.starMat = new THREE.MeshBasicMaterial({ color: 0xffd54f });
+    this.coreMat = new THREE.MeshBasicMaterial({ color: 0xfff8cc, transparent: true, opacity: 0.72 });
+
+    this.stars = [];
+    this.pops = [];
+    this.total = 7;
+    this.collected = 0;
+    this._animTime = 0;
+  }
+
+  resetAndSpawn() {
+    // Clear previous star meshes & pop particles
+    this.stars.forEach((s) => {
+      if (s.mesh && s.mesh.parent) s.mesh.parent.remove(s.mesh);
+    });
+    this.pops.forEach((p) => {
+      if (p.grp && p.grp.parent) p.grp.parent.remove(p.grp);
+      if (p.mat) p.mat.dispose();
+    });
+    this.stars = [];
+    this.pops = [];
+    this.collected = 0;
+
+    const chosen = pickSevenStars();
+    chosen.forEach((spot, idx) => {
+      const holder = new THREE.Group();
+      const baseY = spot.y + 0.48;
+      holder.position.set(spot.x, baseY, spot.z);
+
+      const starMesh = new THREE.Mesh(this.starGeo, this.starMat);
+      starMesh.castShadow = false;
+      starMesh.receiveShadow = false;
+      const coreMesh = new THREE.Mesh(this.coreGeo, this.coreMat);
+      coreMesh.castShadow = false;
+      coreMesh.receiveShadow = false;
+      holder.add(starMesh, coreMesh);
+      this.group.add(holder);
+
+      this.stars.push({
+        spot,
+        mesh: holder,
+        baseY,
+        phase: idx * 0.92,
+        collected: false
+      });
+    });
+  }
+
+  hasActivePop() {
+    return this.pops.length > 0;
+  }
+
+  _spawnPop(x, y, z, isComplete) {
+    const grp = new THREE.Group();
+    grp.position.set(x, y, z);
+    const mat = new THREE.MeshBasicMaterial({
+      color: isComplete ? 0xfff08a : 0xffd54f,
+      transparent: true,
+      opacity: 1.0,
+      depthWrite: false
+    });
+    const shards = [];
+    const count = isComplete ? 12 : 8;
+    for (let i = 0; i < count; i++) {
+      const ang = (i / count) * Math.PI * 2;
+      const speed = (isComplete ? 2.4 : 1.7) + (i % 3) * 0.35;
+      const m = new THREE.Mesh(this.shardGeo, mat);
+      m.castShadow = false;
+      m.receiveShadow = false;
+      grp.add(m);
+      shards.push({
+        mesh: m,
+        vx: Math.cos(ang) * speed,
+        vy: 1.5 + (i % 2) * 0.9,
+        vz: Math.sin(ang) * speed
+      });
+    }
+    this.group.add(grp);
+    this.pops.push({ grp, mat, shards, age: 0, dur: isComplete ? 0.65 : 0.50 });
+  }
+
+  /**
+   * Runs ONLY during Active frames (when player moves, looks, jumps, or pop particles animate).
+   * Returns { collectedNow, isComplete } if a star was collected on this frame.
+   */
+  update(dt, catPos) {
+    this._animTime += dt;
+    let collectedNow = false;
+    let isComplete = false;
+
+    for (let i = 0; i < this.stars.length; i++) {
+      const s = this.stars[i];
+      if (s.collected) continue;
+
+      // Gentle spin + subtle vertical float (pauses automatically during Smart Idle sleep!)
+      s.mesh.rotation.y += dt * 1.95;
+      s.mesh.position.y = s.baseY + Math.sin(this._animTime * 2.6 + s.phase) * 0.075;
+
+      // Collection proximity check (~0.78m horizontal, ~0.85m vertical from cat torso)
+      const dx = catPos.x - s.spot.x;
+      const dz = catPos.z - s.spot.z;
+      if (dx * dx + dz * dz <= 0.78 * 0.78 && Math.abs((catPos.y + 0.24) - s.baseY) <= 0.85) {
+        s.collected = true;
+        s.mesh.visible = false;
+        this.collected++;
+        collectedNow = true;
+        isComplete = this.collected >= this.total;
+        this._spawnPop(s.spot.x, s.mesh.position.y, s.spot.z, isComplete);
+      }
+    }
+
+    // Update short-lived star burst particles
+    for (let i = this.pops.length - 1; i >= 0; i--) {
+      const p = this.pops[i];
+      p.age += dt;
+      const t = Math.min(1, p.age / p.dur);
+      p.mat.opacity = 1 - t * t;
+      const sc = Math.max(0.01, (1 - t * 0.75));
+      for (let j = 0; j < p.shards.length; j++) {
+        const sh = p.shards[j];
+        sh.vy -= 4.2 * dt;
+        sh.mesh.position.x += sh.vx * dt;
+        sh.mesh.position.y += sh.vy * dt;
+        sh.mesh.position.z += sh.vz * dt;
+        sh.mesh.rotation.x += dt * 7.0;
+        sh.mesh.rotation.y += dt * 8.5;
+        sh.mesh.scale.setScalar(sc);
+      }
+      if (p.age >= p.dur) {
+        if (p.grp.parent) p.grp.parent.remove(p.grp);
+        p.mat.dispose();
+        this.pops.splice(i, 1);
+      }
+    }
+
+    return { collectedNow, isComplete };
+  }
+}
+
+// ============================================================================
 // 10. 独立モード「キャンパスウォーク」コントローラ（?mode=walk・TPS専用）
 // ============================================================================
 export class CampusWalkController {
@@ -1206,6 +1700,10 @@ export class CampusWalkController {
     this.avatar = new ProceduralCatAvatar();
     this.walkGroup.add(this.avatar.root);
 
+    // Randomized 7-Star Hunt mini-game + Web Audio chime/meow synth
+    this.starHunt = new StarHuntManager(this.walkGroup);
+    this.starSynth = new CatStarSynth();
+
     this.portalMeshes = [];
     this._buildPortalDiscs();
 
@@ -1229,6 +1727,10 @@ export class CampusWalkController {
     this._camSettling = false;
     this._signAnimating = false;
     this._ySettling = false;
+    this._pendingCelebration = false;
+    this._celebrateTargetYaw = null;
+    this._celebrateLockUntil = 0;
+    this._starPopTimer = null;
 
     // 3D Cat Parkour physics state (zero Raycaster)
     this.vy = 0;
@@ -1302,9 +1804,15 @@ export class CampusWalkController {
     this.elPortalBtn = document.getElementById('walk-portal-pill');
     this.elPortalIcon = document.getElementById('walk-portal-icon');
     this.elPortalLabel = document.getElementById('walk-portal-label');
+    this.elTopLeft = document.getElementById('walk-top-left');
     this.elLocPill = document.getElementById('walk-loc-pill');
     this.elLocName = document.getElementById('walk-loc-name');
     this.elLocSub = document.getElementById('walk-loc-sub');
+    this.elStarPill = document.getElementById('walk-star-pill');
+    this.elStarCount = document.getElementById('walk-star-count');
+    this.elSoundBtn = document.getElementById('walk-sound-btn');
+    this.elStarRetry = document.getElementById('walk-star-retry');
+    this.elShuffleStars = document.getElementById('walk-btn-shuffle-stars');
     this.elJumpBtn = document.getElementById('walk-jump-btn');
     this.elTouchRing = document.getElementById('walk-touch-ring');
     this.elTouchKnob = document.getElementById('walk-touch-knob');
@@ -1374,9 +1882,61 @@ export class CampusWalkController {
     }
   }
 
+  _syncStarHud(popPulse = false) {
+    if (!this.starHunt) return;
+    const complete = this.starHunt.collected >= this.starHunt.total;
+    if (this.elStarCount) {
+      this.elStarCount.textContent = `${this.starHunt.collected} / ${this.starHunt.total}`;
+    }
+    if (this.elStarPill) {
+      this.elStarPill.classList.toggle('is-complete', complete);
+      if (popPulse) {
+        clearTimeout(this._starPopTimer);
+        this.elStarPill.classList.remove('is-pop');
+        void this.elStarPill.offsetWidth;
+        this.elStarPill.classList.add('is-pop');
+        this._starPopTimer = setTimeout(() => {
+          if (this.elStarPill) this.elStarPill.classList.remove('is-pop');
+        }, 260);
+      }
+    }
+    if (this.elStarRetry) {
+      this.elStarRetry.classList.toggle('is-visible', complete);
+    }
+  }
+
+  _resetStarHunt() {
+    this.avatar.stopCelebration();
+    this._pendingCelebration = false;
+    this._celebrateTargetYaw = null;
+    this._celebrateLockUntil = 0;
+    if (this.starHunt) {
+      this.starHunt.resetAndSpawn();
+      this._syncStarHud(false);
+    }
+    if (this.active) this.wakeWalkRender();
+  }
+
+  _toggleSound() {
+    const nextOn = !this.starSynth.enabled;
+    this.starSynth.setEnabled(nextOn);
+    if (nextOn) this.starSynth.unlock();
+    if (this.elSoundBtn) {
+      this.elSoundBtn.classList.toggle('is-muted', !nextOn);
+      this.elSoundBtn.setAttribute('aria-pressed', String(nextOn));
+    }
+  }
+
   _requestJump() {
     if (!this.active) return;
+    this.starSynth.unlock();
     if (this._popoverOpen) this._setPopoverOpen(false);
+    if (this.avatar.celebrating || this._pendingCelebration) {
+      this.avatar.stopCelebration();
+      this._pendingCelebration = false;
+      this._celebrateTargetYaw = null;
+      this._celebrateLockUntil = 0;
+    }
     this.jumpBufferTimer = 0.14;
     this.wakeWalkRender();
   }
@@ -1389,6 +1949,8 @@ export class CampusWalkController {
     if (!this.grounded || Math.abs(this.vy) > 0.01 || this.landSquash > 0.005 || this.jumpBufferTimer > 0) {
       return false;
     }
+    if (this.starHunt && this.starHunt.hasActivePop()) return false;
+    if (this._pendingCelebration || this._celebrateTargetYaw !== null) return false;
     if (this.avatar && (this.avatar.stride > 0.001 || this.avatar.isBusySitting())) return false;
     if (this._camSettling || this._signAnimating || this._ySettling) return false;
     return true;
@@ -1470,6 +2032,7 @@ export class CampusWalkController {
     if (this.elBtnConfig) {
       this.elBtnConfig.addEventListener('click', (e) => {
         e.stopPropagation();
+        this.starSynth.unlock();
         this._setPopoverOpen(!this._popoverOpen);
       });
     }
@@ -1478,6 +2041,32 @@ export class CampusWalkController {
       this.elBtnExit.addEventListener('click', (e) => {
         e.stopPropagation();
         this.exit();
+      });
+    }
+
+    if (this.elSoundBtn) {
+      this.elSoundBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._toggleSound();
+        this._touchHudActivity();
+      });
+    }
+
+    if (this.elStarRetry) {
+      this.elStarRetry.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.starSynth.unlock();
+        this._resetStarHunt();
+        this._touchHudActivity();
+      });
+    }
+
+    if (this.elShuffleStars) {
+      this.elShuffleStars.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.starSynth.unlock();
+        this._resetStarHunt();
+        this._setPopoverOpen(false);
       });
     }
 
@@ -1533,6 +2122,7 @@ export class CampusWalkController {
     if (this.elPortalBtn) {
       this.elPortalBtn.addEventListener('click', (e) => {
         e.stopPropagation();
+        this.starSynth.unlock();
         if (this._nearestPortal) {
           this.usePortal(this._nearestPortal);
         }
@@ -1560,6 +2150,7 @@ export class CampusWalkController {
 
     window.addEventListener('keydown', (e) => {
       if (!this.active) return;
+      this.starSynth.unlock();
       const code = e.code;
       if (code === 'Escape') {
         e.preventDefault();
@@ -1602,6 +2193,7 @@ export class CampusWalkController {
     const canvas = this.domElement;
     canvas.addEventListener('mousedown', (e) => {
       if (!this.active || e.button !== 0) return;
+      this.starSynth.unlock();
       if (this._popoverOpen) this._setPopoverOpen(false);
       this.mouseDragging = true;
       this.mouseLastX = e.clientX;
@@ -1633,6 +2225,7 @@ export class CampusWalkController {
     // Split-Screen Disappearing Touch Controls
     canvas.addEventListener('touchstart', (e) => {
       if (!this.active) return;
+      this.starSynth.unlock();
       if (this._popoverOpen) this._setPopoverOpen(false);
       const halfW = this._viewW * 0.5;
       for (let i = 0; i < e.changedTouches.length; i++) {
@@ -1749,7 +2342,7 @@ export class CampusWalkController {
       this.elHud.setAttribute('aria-hidden', 'false');
       this.elHud.classList.remove('is-dimmed');
     }
-    if (this.elLocPill) this.elLocPill.setAttribute('aria-hidden', 'false');
+    if (this.elTopLeft) this.elTopLeft.setAttribute('aria-hidden', 'false');
     if (this.elJumpBtn) this.elJumpBtn.setAttribute('aria-hidden', 'false');
     this._setPopoverOpen(false);
     this._touchHudActivity();
@@ -1758,6 +2351,7 @@ export class CampusWalkController {
     this.campus.setOpenWorldVisualMode(true);
     this.setCalendarSeason(initialSeason, { silentCallback: false });
     this.jumpToLocation(initialLocation);
+    this._resetStarHunt();
 
     this.campus.setExternalCameraControl(true);
     this.campus.setWalkFrameCallback((dt, now) => this._tick(dt, now));
@@ -1792,15 +2386,20 @@ export class CampusWalkController {
     this.coyoteTimer = 0;
     this.landSquash = 0;
     this._runMomentum = 0;
+    this.avatar.stopCelebration();
+    this._pendingCelebration = false;
+    this._celebrateTargetYaw = null;
+    this._celebrateLockUntil = 0;
     this._hideTouchRing();
     this._setPopoverOpen(false);
     clearTimeout(this._hintTimer);
     clearTimeout(this._hudDimTimer);
+    clearTimeout(this._starPopTimer);
     if (this.elHint) this.elHint.classList.remove('is-visible');
     if (this._portalBtnVisible && this.elPortalBtn) {
       this.elPortalBtn.classList.remove('is-visible');
     }
-    if (this.elLocPill) this.elLocPill.setAttribute('aria-hidden', 'true');
+    if (this.elTopLeft) this.elTopLeft.setAttribute('aria-hidden', 'true');
     if (this.elJumpBtn) {
       this.elJumpBtn.setAttribute('aria-hidden', 'true');
       this.elJumpBtn.classList.remove('is-pressed');
@@ -1852,6 +2451,10 @@ export class CampusWalkController {
 
   jumpToLocation(locKey) {
     const sp = LOCATION_SPAWNS[locKey] || LOCATION_SPAWNS.kyokyo;
+    this.avatar.stopCelebration();
+    this._pendingCelebration = false;
+    this._celebrateTargetYaw = null;
+    this._celebrateLockUntil = 0;
     this.floor = sp.floor;
     const clamped = clampToFloorZones(this.floor, sp.x, sp.z, sp.x, sp.z);
     const groundY = getGroundHeight(this.floor, clamped.x, clamped.z, clamped.zone);
@@ -1885,6 +2488,11 @@ export class CampusWalkController {
     const now = performance.now();
     if (now < this._portalCooldownUntil) return;
     this._portalCooldownUntil = now + 900;
+
+    this.avatar.stopCelebration();
+    this._pendingCelebration = false;
+    this._celebrateTargetYaw = null;
+    this._celebrateLockUntil = 0;
 
     const t = portal.to;
     this.floor = t.floor;
@@ -2026,15 +2634,30 @@ export class CampusWalkController {
       inRight += this.touchMoveVec.x;
     }
 
-    const inputMag = Math.min(1, Math.hypot(inFwd, inRight));
+    // Brief grace lock right after collecting the 7th star so held W/A/S/D doesn't instantly cancel Maneki-Neko pose
+    if (now < this._celebrateLockUntil) {
+      inFwd = 0;
+      inRight = 0;
+    }
+
+    // Normalize input direction vector BEFORE clamping magnitude to 1.0 (fixes √2 diagonal speed bug!)
+    const rawMag = Math.hypot(inFwd, inRight);
+    const inputMag = Math.min(1, rawMag);
     let moveDirX = 0;
     let moveDirZ = 0;
-    if (inputMag > 0.06) {
+    if (rawMag > 0.06) {
+      const normFwd = inFwd / rawMag;
+      const normRight = inRight / rawMag;
       if (this._popoverOpen) this._setPopoverOpen(false);
+      if (this.avatar.celebrating || this._pendingCelebration) {
+        this.avatar.stopCelebration();
+        this._pendingCelebration = false;
+        this._celebrateTargetYaw = null;
+      }
       this._fwdVec.set(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw));
       this._rightVec.set(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw));
-      moveDirX = (this._fwdVec.x * inFwd + this._rightVec.x * inRight) / Math.max(inputMag, 0.001);
-      moveDirZ = (this._fwdVec.z * inFwd + this._rightVec.z * inRight) / Math.max(inputMag, 0.001);
+      moveDirX = this._fwdVec.x * normFwd + this._rightVec.x * normRight;
+      moveDirZ = this._fwdVec.z * normFwd + this._rightVec.z * normRight;
     }
 
     // Brisk pace on Kyokyo Road, Sports Ground & open roofs; nimble pace on corridors/railings
@@ -2183,7 +2806,42 @@ export class CampusWalkController {
     }
     this._updateLocationDisplay();
 
-    // 6) Update Cat Avatar Pose (trot, leap, touchdown cushion, high-perch 香箱座り loaf sit) & Projected Contact Shadow
+    // 5B) Randomized 7-Star Hunt update (runs ONLY during Active frames; zero GPU draw when Smart Idle sleeps!)
+    const starRes = this.starHunt.update(safeDelta, this.pos);
+    if (starRes.collectedNow) {
+      this.starSynth.playCollect(starRes.isComplete);
+      this._syncStarHud(true);
+      this._touchHudActivity();
+      this.wakeWalkRender();
+      if (starRes.isComplete) {
+        this._pendingCelebration = true;
+        this._celebrateLockUntil = now + 650;
+        this.velX = 0;
+        this.velZ = 0;
+        this._runMomentum = 0;
+      }
+    }
+
+    // Trigger Maneki-Neko pose once grounded, turning cat to 3/4 face camera so smiling (^ ^) eyes & waving paw shine
+    if (this._pendingCelebration && this.grounded) {
+      this._pendingCelebration = false;
+      this.avatar.startCelebration();
+      this._celebrateTargetYaw = this.camYaw + Math.PI - 0.32;
+      this.wakeWalkRender();
+    }
+    if (this._celebrateTargetYaw !== null && this.avatar.celebrating) {
+      let diff = this._celebrateTargetYaw - this.avatarYaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      if (Math.abs(diff) < 0.015) {
+        this.avatarYaw = this._celebrateTargetYaw;
+        this._celebrateTargetYaw = null;
+      } else {
+        this.avatarYaw += diff * (1 - Math.exp(-12.0 * safeDelta));
+      }
+    }
+
+    // 6) Update Cat Avatar Pose (trot, leap, touchdown cushion, high-perch 香箱座り loaf sit, 7/7 Maneki-Neko)
     const onHighPerch = !!(this._currentPlatform && this._currentPlatform.isHighPerch) || this.pos.y >= 11.0;
     this.avatar.root.position.copy(this.pos);
     this.avatar.root.rotation.y = this.avatarYaw + Math.PI;
@@ -2195,14 +2853,17 @@ export class CampusWalkController {
       onHighPerch
     });
 
-    // 7) Wide-View Cat TPS Chase Camera (scenic wider framing on roofs/observatory, zero dome/wall occlusion)
+    // 7) Wide-View Cat TPS Chase Camera (gently frames cat closer during 7/7 Maneki-Neko celebration!)
     const activeZone = findZone(this.floor, this.pos.x, this.pos.z);
     const isHighRoof = this.pos.y >= 10.9 && (!this._currentPlatform || this._currentPlatform.openSky);
-    this._targetPos.set(this.pos.x, this.pos.y + 0.90, this.pos.z);
+    const isCeleb = this.avatar.celebrating;
+    this._targetPos.set(this.pos.x, this.pos.y + (isCeleb ? 0.56 : 0.90), this.pos.z);
     const tpsPitch = Math.max(-0.58, Math.min(0.44, this.camPitch));
     const cP = Math.cos(tpsPitch);
     const sP = Math.sin(tpsPitch);
-    const nominalDist = isHighRoof ? 2.88 : ((activeZone && activeZone.openSky && this.floor === 1) ? 2.60 : 2.35);
+    const nominalDist = isCeleb
+      ? 1.78
+      : (isHighRoof ? 2.88 : ((activeZone && activeZone.openSky && this.floor === 1) ? 2.60 : 2.35));
 
     this._desiredCamPos.set(
       this._targetPos.x + Math.sin(this.camYaw) * cP * nominalDist,
