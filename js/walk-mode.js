@@ -1,20 +1,16 @@
 /**
  * Kyoto Univ. of Education Senior High School — Independent "Campus Walk" Mode (?mode=walk)
- * - Open-world anime atmosphere (Nishiyama magic-hour sunset, clouds, breeze motes — strictly Walk Mode only)
- * - Single dedicated VRM 0.0 avatar (./assets/student_legacy_slacks.vrm) with SpringBone disabled & shadow-free blob contact shadow for 60fps
- * - Dedicated 360° TPS chase camera with corridor wall/ceiling collision pullback
- * - Full walkable campus network: Kyokyo Road ⇄ Front Garden / Joko-an ⇄ 1F Piloti ⇄ Courtyard ⇄ Gym Walkway, plus 2F-4F corridors & skybridges
- * - Open-world RPG diamond discovery plates (◆ 化学室, ◆ 常香庵, ◆ 校章の中庭コート, ◆ 体育館, etc.)
+ * - Open-world anime atmosphere (Nishiyama magic-hour sunset, breeze motes — strictly Walk Mode only)
+ * - Ultra-lightweight procedural low-poly Ginger & White Cat avatar (zero external VRM download/skinning, shadow-free contact shadow)
+ * - Wide-view cat TPS chase camera framing the cat in the lower ~20-25% while opening up full school & sky vistas
+ * - Full walkable campus network: Kyokyo Road ⇄ Front Garden / Joko-an ⇄ 1F Piloti ⇄ Courtyard ⇄ Sports Ground (Artificial Turf) ⇄ Gym Walkway, plus 2F-4F corridors & skybridges
+ * - Open-world RPG diamond discovery plates (◆ 化学室, ◆ 常香庵, ◆ 校章の中庭コート, ◆ グラウンド（人工芝）, etc.)
  */
 import * as THREE from 'three';
 
 // ============================================================================
-// 1. VRM 固定モデル ＆ 四季コンフィグ
+// 1. 四季コンフィグ（SunCalc 太陽軌道・季節の植生・空気感連動）
 // ============================================================================
-export const VRM_MODEL_PATH = './assets/student_legacy_slacks.vrm';
-const VRM_TARGET_HEIGHT = 1.70; // 廊下・手すり・ドアに対する自然な高校生身長（1.68〜1.72m）
-
-// 四季システム（SunCalc 太陽軌道・季節の植生・空気感のみ連動。衣装は通年固定）
 export const WALK_SEASONS = {
   spring: { key: 'spring', label: '春', month: 4,  day: 10, meta: '4/10' },
   summer: { key: 'summer', label: '夏', month: 7,  day: 20, meta: '7/20' },
@@ -303,21 +299,21 @@ const CAT_ACCENTS = {
 };
 
 // ============================================================================
-// 5. 単一 VRM 生徒アバター（./assets/student_legacy_slacks.vrm 固定・60fps 最適化）
-//    - SpringBone（髪・服の物理揺れ）無効化
-//    - VRM全メッシュ castShadow/receiveShadow=false ＋ 足元の軽量丸影メッシュ1枚のみ
-//    - ロード時1回だけ VRMUtils 最適化・ボーン参照キャッシュを実施
-//    - 毎フレーム safeDelta クランプ → 正規化ボーン回転設定 → humanoid.update() を1回のみ実行
+// 5. 超軽量プロシージャル3D「茶トラ白」猫アバター（VRM不使用・起動ゼロ遅延・省電力アイドル対応）
+//    - 体高 約0.36m（耳先約0.38m）・体長 約0.50m のローポリ・スタイライズド設計
+//    - 全メッシュ MeshLambertMaterial / castShadow=false / receiveShadow=false ＋ 足元の楕円丸影1枚のみ
+//    - 移動時：対角4足歩行（トコトコ歩き）＋胴体バウンス＋しっぽのしなやかな左右揺れ
+//    - 静止時：4本足が地面にピタッと揃った立ち姿で完全停止（1秒無操作でGPU描画停止）
 // ============================================================================
 function createContactShadowTexture() {
-  const c = document.createElement("canvas");
+  const c = document.createElement('canvas');
   c.width = 64;
   c.height = 64;
-  const g = c.getContext("2d");
+  const g = c.getContext('2d');
   const grad = g.createRadialGradient(32, 32, 4, 32, 32, 30);
-  grad.addColorStop(0.0, "rgba(12, 18, 34, 0.56)");
-  grad.addColorStop(0.55, "rgba(16, 24, 44, 0.28)");
-  grad.addColorStop(1.0, "rgba(16, 24, 44, 0.0)");
+  grad.addColorStop(0.0, 'rgba(12, 18, 34, 0.52)');
+  grad.addColorStop(0.55, 'rgba(16, 24, 44, 0.25)');
+  grad.addColorStop(1.0, 'rgba(16, 24, 44, 0.0)');
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 64);
   const tex = new THREE.CanvasTexture(c);
@@ -325,331 +321,234 @@ function createContactShadowTexture() {
   return tex;
 }
 
-class SingleVrmStudentAvatar {
+class ProceduralCatAvatar {
   constructor() {
     this.root = new THREE.Group();
-    this.root.name = "SingleVrmStudentAvatar";
+    this.root.name = 'ProceduralCatAvatar';
 
-    // Lightweight single circular contact shadow disc anchored directly under feet (zero dynamic shadow-map cost)
-    const shadowGeo = new THREE.CircleGeometry(0.38, 20);
+    // 1) Elliptical ground contact shadow anchored directly under all 4 paws (zero dynamic shadow-map cost)
+    const shadowGeo = new THREE.CircleGeometry(0.24, 20);
     shadowGeo.rotateX(-Math.PI / 2);
     const shadowMat = new THREE.MeshBasicMaterial({
       map: createContactShadowTexture(),
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.86,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1
     });
     this.contactShadow = new THREE.Mesh(shadowGeo, shadowMat);
-    this.contactShadow.position.set(0, 0.018, 0);
+    this.contactShadow.scale.set(0.84, 1.0, 1.38); // Soft oval hugging paws (~0.40m W x 0.66m L)
+    this.contactShadow.position.set(0, 0.015, 0.0);
     this.contactShadow.castShadow = false;
     this.contactShadow.receiveShadow = false;
     this.contactShadow.renderOrder = 1;
     this.root.add(this.contactShadow);
 
-    this.vrm = null;
-    this.wrapper = null;
-    this.vrmDir = 1; // +1 for VRM 0.0 (-Z forward, -X left), -1 for VRM 1.0 (+Z forward, +X left)
-    this.bones = null;
-    this.loadPromise = null;
-    this.walkPhase = 0;
-    this.idlePhase = 0;
-    this.stride = 0;
-  }
+    // 2) Lightweight Lambert materials with subtle warmth so ginger/white fur stays crisp at dusk & on green turf
+    const mkFurMat = (hex, emissiveScale = 0.16) => new THREE.MeshLambertMaterial({
+      color: hex,
+      emissive: hex,
+      emissiveIntensity: emissiveScale,
+      fog: true
+    });
+    const gingerMat   = mkFurMat(0xd98236, 0.17); // 温かみのある茶トラベース
+    const stripeMat   = mkFurMat(0xb0581b, 0.14); // 背中・額・しっぽの茶トラ縞アクセント
+    const whiteMat    = mkFurMat(0xf5f2eb, 0.18); // 足先（白靴下）・胸元・口元・しっぽ先の白
+    const earInnerMat = mkFurMat(0xf0a6ae, 0.16); // 耳の内側の淡いピンク
+    const noseMat     = mkFurMat(0xe07a82, 0.16); // 小さなピンクの鼻
+    const eyeMat      = new THREE.MeshLambertMaterial({ color: 0x1b1e26, fog: true });
+    const eyeShineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: true });
 
-  _cacheHumanoidBones(humanoid) {
-    const get = (name) => (typeof humanoid.getNormalizedBoneNode === "function" ? humanoid.getNormalizedBoneNode(name) : null);
-    return {
-      hips: get("hips"),
-      spine: get("spine"),
-      chest: get("chest"),
-      upperChest: get("upperChest"),
-      neck: get("neck"),
-      head: get("head"),
-      lShoulder: get("leftShoulder"),
-      rShoulder: get("rightShoulder"),
-      lUpArm: get("leftUpperArm"),
-      rUpArm: get("rightUpperArm"),
-      lLoArm: get("leftLowerArm"),
-      rLoArm: get("rightLowerArm"),
-      lHand: get("leftHand"),
-      rHand: get("rightHand"),
-      lUpLeg: get("leftUpperLeg"),
-      rUpLeg: get("rightUpperLeg"),
-      lLoLeg: get("leftLowerLeg"),
-      rLoLeg: get("rightLowerLeg"),
-      lFoot: get("leftFoot"),
-      rFoot: get("rightFoot"),
-      // Relaxed natural finger joints (applied once on load so palms/fingers never splay stiffly)
-      lFingers: [
-        get("leftIndexProximal"), get("leftIndexIntermediate"),
-        get("leftMiddleProximal"), get("leftMiddleIntermediate"),
-        get("leftRingProximal"), get("leftRingIntermediate"),
-        get("leftLittleProximal"), get("leftLittleIntermediate")
-      ].filter(Boolean),
-      rFingers: [
-        get("rightIndexProximal"), get("rightIndexIntermediate"),
-        get("rightMiddleProximal"), get("rightMiddleIntermediate"),
-        get("rightRingProximal"), get("rightRingIntermediate"),
-        get("rightLittleProximal"), get("rightLittleIntermediate")
-      ].filter(Boolean),
-      lThumb: [get("leftThumbProximal"), get("leftThumbIntermediate")].filter(Boolean),
-      rThumb: [get("rightThumbProximal"), get("rightThumbIntermediate")].filter(Boolean)
+    const addPart = (parent, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.rotation.set(rx, ry, rz);
+      m.scale.set(sx, sy, sz);
+      m.castShadow = false;
+      m.receiveShadow = false;
+      parent.add(m);
+      return m;
     };
-  }
 
-  _applyRelaxedFingers() {
-    if (!this.bones) return;
-    const d = this.vrmDir;
-    // Gentle natural resting finger curve inward toward palm (zero stiff mannequin splay)
-    for (let i = 0; i < this.bones.lFingers.length; i++) {
-      this.bones.lFingers[i].rotation.set(0, 0, d * 0.28);
-    }
-    for (let i = 0; i < this.bones.rFingers.length; i++) {
-      this.bones.rFingers[i].rotation.set(0, 0, -d * 0.28);
-    }
-    if (this.bones.lThumb[0]) this.bones.lThumb[0].rotation.set(0, -0.20, d * 0.16);
-    if (this.bones.lThumb[1]) this.bones.lThumb[1].rotation.set(0, -0.14, d * 0.12);
-    if (this.bones.rThumb[0]) this.bones.rThumb[0].rotation.set(0, 0.20, -d * 0.16);
-    if (this.bones.rThumb[1]) this.bones.rThumb[1].rotation.set(0, 0.14, -d * 0.12);
-  }
+    // 3) Body root (+Z forward, -Z backward toward chase camera, paws flush at Y = 0.000)
+    this.baseBodyY = 0.175;
+    this.bodyGroup = new THREE.Group();
+    this.bodyGroup.position.set(0, this.baseBodyY, 0);
+    this.root.add(this.bodyGroup);
 
-  async load() {
-    if (this.vrm) return this.vrm;
-    if (this.loadPromise) return this.loadPromise;
+    // Plump stylized torso (~0.39m length, rounded oval cross-section)
+    const torsoGeo = new THREE.CapsuleGeometry(0.088, 0.21, 6, 12);
+    addPart(this.bodyGroup, torsoGeo, gingerMat, 0, 0.0, 0.0, Math.PI / 2, 0, 0, 1.02, 1.06, 0.94);
 
-    this.loadPromise = (async () => {
-      try {
-        const [gltfMod, vrmMod] = await Promise.all([
-          import("three/addons/loaders/GLTFLoader.js"),
-          import("@pixiv/three-vrm")
-        ]);
-        const { GLTFLoader } = gltfMod;
-        const { VRMLoaderPlugin, VRMUtils } = vrmMod;
+    // Subtle dark-ginger tabby dorsal stripes visible from behind & above
+    const stripeGeo = new THREE.TorusGeometry(0.084, 0.011, 5, 12, Math.PI);
+    addPart(this.bodyGroup, stripeGeo, stripeMat, 0, 0.004, -0.078, 0, 0, 0, 1.04, 0.96, 1.15);
+    addPart(this.bodyGroup, stripeGeo, stripeMat, 0, 0.006,  0.002, 0, 0, 0, 1.05, 0.96, 1.25);
+    addPart(this.bodyGroup, stripeGeo, stripeMat, 0, 0.004,  0.080, 0, 0, 0, 1.02, 0.95, 1.15);
 
-        const loader = new GLTFLoader();
-        loader.register((parser) => new VRMLoaderPlugin(parser));
-        const gltf = await loader.loadAsync(VRM_MODEL_PATH);
-        const vrm = gltf.userData.vrm;
-        if (!vrm) return null;
+    // Soft white chest bib & underbelly
+    addPart(this.bodyGroup, new THREE.SphereGeometry(0.072, 10, 8), whiteMat, 0, -0.012, 0.155, 0, 0, 0, 0.94, 1.02, 0.84);
+    addPart(this.bodyGroup, new THREE.CapsuleGeometry(0.062, 0.17, 4, 8), whiteMat, 0, -0.036, 0.0, Math.PI / 2, 0, 0, 0.96, 1.0, 0.72);
 
-        // One-time load optimizations + VRM 0.0 forward orientation
-        if (VRMUtils) {
-          if (typeof VRMUtils.removeUnnecessaryVertices === "function") {
-            VRMUtils.removeUnnecessaryVertices(gltf.scene);
-          }
-          if (typeof VRMUtils.combineSkeletons === "function") {
-            VRMUtils.combineSkeletons(gltf.scene);
-          }
-          if (typeof VRMUtils.rotateVRM0 === "function") {
-            VRMUtils.rotateVRM0(vrm);
-          }
-        }
+    // 4) Cute oversized stylized head (~0.35m crown, ~0.38m ear tips)
+    this.headGroup = new THREE.Group();
+    this.headGroup.position.set(0, 0.086, 0.186);
+    this.bodyGroup.add(this.headGroup);
 
-        // Completely disable SpringBone (hair/cloth physics) to eliminate per-frame simulation stutter
-        if (vrm.springBoneManager) {
-          if (vrm.springBoneManager.joints && typeof vrm.springBoneManager.joints.clear === "function") {
-            vrm.springBoneManager.joints.clear();
-          }
-          if (vrm.springBoneManager.colliderGroups && typeof vrm.springBoneManager.colliderGroups.clear === "function") {
-            vrm.springBoneManager.colliderGroups.clear();
-          }
-          vrm.springBoneManager = null;
-        }
+    // Rounded cat cranium
+    addPart(this.headGroup, new THREE.SphereGeometry(0.098, 14, 10), gingerMat, 0, 0, 0, 0, 0, 0, 1.07, 0.94, 0.96);
+    // Tabby forehead marks
+    const browGeo = new THREE.BoxGeometry(0.013, 0.008, 0.036);
+    addPart(this.headGroup, browGeo, stripeMat,  0.000, 0.082, 0.044,  0.34, 0, 0);
+    addPart(this.headGroup, browGeo, stripeMat,  0.024, 0.076, 0.042,  0.34, -0.14, -0.22);
+    addPart(this.headGroup, browGeo, stripeMat, -0.024, 0.076, 0.042,  0.34,  0.14,  0.22);
 
-        // One-time traversal:
-        // 1) Strip MToon 2-pass outline meshes/materials (cuts ~30k duplicate skinned vertex draws!)
-        // 2) Convert heavy custom MToonMaterial -> lightweight THREE.MeshLambertMaterial (preserving map/alphaTest/transparent/side)
-        // 3) Disable dynamic shadow casting/receiving on all VRM meshes (uses 1 lightweight contact shadow disc)
-        const isOutlineMat = (m) => !!(m && (m.isOutline || m.isMToonOutline || /outline/i.test(m.name || "")));
-        const convertedMats = new Map();
-        const oldMatsToDispose = new Set();
-        const outlineMeshesToRemove = [];
+    // White cheek puffs (ω muzzle), chin, pink nose, and expressive eyes
+    const cheekGeo = new THREE.SphereGeometry(0.036, 8, 6);
+    addPart(this.headGroup, cheekGeo, whiteMat,  0.029, -0.024, 0.078, 0, 0, 0, 1.08, 0.88, 0.92);
+    addPart(this.headGroup, cheekGeo, whiteMat, -0.029, -0.024, 0.078, 0, 0, 0, 1.08, 0.88, 0.92);
+    addPart(this.headGroup, new THREE.SphereGeometry(0.030, 8, 6), whiteMat, 0, -0.046, 0.068, 0, 0, 0, 1.1, 0.75, 0.85);
+    addPart(this.headGroup, new THREE.SphereGeometry(0.013, 8, 6), noseMat, 0, -0.009, 0.098, 0, 0, 0, 1.15, 0.82, 0.78);
 
-        const convertToLiteMat = (orig) => {
-          if (!orig) return orig;
-          if (convertedMats.has(orig)) return convertedMats.get(orig);
-          const isTransparent = !!orig.transparent;
-          const alphaTestVal = isTransparent ? 0.0 : (orig.alphaTest > 0 ? orig.alphaTest : 0.0);
-          const baseColor = orig.color ? orig.color.clone() : new THREE.Color(0xffffff);
-          const mapTex = orig.map || null;
-          if (mapTex) {
-            mapTex.anisotropy = 1;
-            mapTex.needsUpdate = true;
-          }
-          const lite = new THREE.MeshLambertMaterial({
-            name: orig.name || "VrmLiteLambert",
-            color: baseColor,
-            map: mapTex,
-            emissive: mapTex ? new THREE.Color(0xffffff) : baseColor,
-            emissiveMap: mapTex,
-            emissiveIntensity: 0.22, // Keeps anime skin/hair/gakuran luminous without heavy MToon shader
-            transparent: isTransparent,
-            opacity: typeof orig.opacity === "number" ? orig.opacity : 1.0,
-            alphaTest: alphaTestVal,
-            depthWrite: isTransparent ? false : true,
-            side: orig.side !== undefined ? orig.side : THREE.FrontSide,
-            fog: true
-          });
-          convertedMats.set(orig, lite);
-          oldMatsToDispose.add(orig);
-          return lite;
-        };
+    const eyeGeo = new THREE.SphereGeometry(0.017, 8, 6);
+    const shineGeo = new THREE.SphereGeometry(0.0055, 6, 4);
+    [-1, 1].forEach((side) => {
+      addPart(this.headGroup, eyeGeo, eyeMat, side * 0.042, 0.012, 0.080, 0, 0, 0, 0.92, 1.12, 0.65);
+      addPart(this.headGroup, shineGeo, eyeShineMat, side * 0.037, 0.019, 0.091);
+    });
 
-        vrm.scene.traverse((obj) => {
-          if (!(obj.isMesh || obj.isSkinnedMesh)) return;
-          if (/outline/i.test(obj.name || "")) {
-            outlineMeshesToRemove.push(obj);
-            return;
-          }
-          if (Array.isArray(obj.material)) {
-            if (obj.material.length > 0 && obj.material.every(isOutlineMat)) {
-              outlineMeshesToRemove.push(obj);
-              return;
-            }
-            obj.material = obj.material.map((m) => {
-              if (isOutlineMat(m)) {
-                oldMatsToDispose.add(m);
-                // Hide any outline material slot inside a multi-material mesh cleanly
-                const hidden = new THREE.MeshBasicMaterial({ visible: false });
-                return hidden;
-              }
-              return convertToLiteMat(m);
-            });
-          } else if (obj.material) {
-            if (isOutlineMat(obj.material)) {
-              outlineMeshesToRemove.push(obj);
-              return;
-            }
-            obj.material = convertToLiteMat(obj.material);
-          }
-          obj.castShadow = false;
-          obj.receiveShadow = false;
-          obj.frustumCulled = false;
-        });
+    // Alert pointed triangular ears (ginger outer + soft pink inner)
+    const earOuterGeo = new THREE.ConeGeometry(0.040, 0.086, 4);
+    const earInnerGeo = new THREE.ConeGeometry(0.025, 0.056, 4);
+    [-1, 1].forEach((side) => {
+      const earPivot = new THREE.Group();
+      earPivot.position.set(side * 0.056, 0.076, 0.006);
+      earPivot.rotation.set(0.10, 0, -side * 0.28);
+      this.headGroup.add(earPivot);
+      addPart(earPivot, earOuterGeo, gingerMat, 0, 0.030, 0, 0, Math.PI / 4, 0, 0.95, 1.0, 0.56);
+      addPart(earPivot, earInnerGeo, earInnerMat, 0, 0.024, 0.011, 0, Math.PI / 4, 0, 0.92, 0.96, 0.45);
+    });
 
-        for (let i = 0; i < outlineMeshesToRemove.length; i++) {
-          const om = outlineMeshesToRemove[i];
-          if (om.material) {
-            const mats = Array.isArray(om.material) ? om.material : [om.material];
-            mats.forEach((m) => oldMatsToDispose.add(m));
-          }
-          if (om.parent) om.parent.remove(om);
-        }
-        oldMatsToDispose.forEach((m) => {
-          if (m && typeof m.dispose === "function") m.dispose();
-        });
+    // 5) 4 Articulated Legs with Crisp White Socks (bottom of paws at exact local -0.142 -> world Y = 0.000)
+    const upperLegGeo = new THREE.CylinderGeometry(0.024, 0.020, 0.092, 8);
+    const sockGeo = new THREE.CylinderGeometry(0.020, 0.019, 0.040, 8);
+    const pawGeo = new THREE.SphereGeometry(0.023, 8, 6);
+    const haunchGeo = new THREE.SphereGeometry(0.046, 10, 8);
 
-        const isVrm1 = !!(vrm.meta && vrm.meta.metaVersion === "1");
-        this.vrmDir = isVrm1 ? -1 : 1;
-
-        const wrapper = new THREE.Group();
-        wrapper.visible = false;
-        wrapper.add(vrm.scene);
-
-        // Normalize height to 1.70m and seat original VRM soles flush on ground (Y = 0)
-        vrm.scene.updateMatrixWorld(true);
-        const box = new THREE.Box3().setFromObject(vrm.scene);
-        const rawH = Math.max(0.5, box.max.y - box.min.y);
-        const normScale = VRM_TARGET_HEIGHT / rawH;
-        vrm.scene.scale.setScalar(normScale);
-        vrm.scene.position.y = -box.min.y * normScale;
-
-        this.vrm = vrm;
-        this.wrapper = wrapper;
-        this.bones = vrm.humanoid ? this._cacheHumanoidBones(vrm.humanoid) : null;
-        this._idlePoseApplied = false;
-        this._applyRelaxedFingers();
-
-        // Apply relaxed static Idle pose + single humanoid.update() BEFORE making visible (zero T-pose flash!)
-        this.updatePose(0, 0);
-        wrapper.visible = true;
-        this.root.add(wrapper);
-        return vrm;
-      } catch (err) {
-        console.error("Failed to load VRM avatar:", VRM_MODEL_PATH, err);
-        return null;
+    const buildLeg = (x, z, isRear) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(x, -0.033, z); // World Y = 0.175 - 0.033 = 0.142
+      this.bodyGroup.add(pivot);
+      if (isRear) {
+        addPart(pivot, haunchGeo, gingerMat, 0, -0.016, -0.010, 0, 0, 0, 0.78, 1.05, 1.12);
       }
-    })();
+      addPart(pivot, upperLegGeo, gingerMat, 0, -0.046, 0);
+      addPart(pivot, sockGeo, whiteMat, 0, -0.110, 0);
+      addPart(pivot, pawGeo, whiteMat, 0, -0.127, 0.010, 0, 0, 0, 1.02, 0.65, 1.32);
+      return pivot;
+    };
 
-    return this.loadPromise;
+    this.legs = {
+      fl: buildLeg( 0.056,  0.124, false),
+      fr: buildLeg(-0.056,  0.124, false),
+      bl: buildLeg( 0.060, -0.124, true),
+      br: buildLeg(-0.060, -0.124, true)
+    };
+
+    // 6) Gracefully Curved Upright Tail with Crisp White Tip (signature silhouette from rear chase view!)
+    this.tailBase = new THREE.Group();
+    this.tailBase.position.set(0, 0.034, -0.184);
+    this.bodyGroup.add(this.tailBase);
+
+    // Lower tail curve (angles smoothly back & up)
+    addPart(this.tailBase, new THREE.CylinderGeometry(0.020, 0.024, 0.088, 8), gingerMat, 0, 0.024, -0.034, -0.96, 0, 0);
+    addPart(this.tailBase, new THREE.CylinderGeometry(0.018, 0.020, 0.084, 8), stripeMat, 0, 0.078, -0.072, -0.44, 0, 0);
+
+    // Upper tail segment (nested pivot for soft fluid secondary swish)
+    this.tailMid = new THREE.Group();
+    this.tailMid.position.set(0, 0.114, -0.088);
+    this.tailBase.add(this.tailMid);
+    addPart(this.tailMid, new THREE.CylinderGeometry(0.016, 0.018, 0.084, 8), gingerMat, 0, 0.040, -0.008, -0.16, 0, 0);
+    addPart(this.tailMid, new THREE.CylinderGeometry(0.014, 0.016, 0.064, 8), whiteMat, 0, 0.104,  0.008,  0.42, 0, 0);
+    addPart(this.tailMid, new THREE.SphereGeometry(0.0155, 8, 6), whiteMat, 0, 0.132, 0.022);
+
+    this.walkPhase = 0;
+    this.stride = 0;
+    this._idlePoseApplied = true;
   }
 
   updatePose(dt, speedRatio) {
-    if (!this.vrm || !this.vrm.humanoid || !this.bones) return;
     const targetStride = Math.min(1, Math.max(0, speedRatio));
 
-    // Skip ALL bone math & vrm.humanoid.update() when standing still (zero idle breathing overhead)
+    // Zero per-frame idle work when standing still so Smart Idle completely suspends GPU rendering
     if (this.stride === 0 && targetStride === 0 && this._idlePoseApplied) {
       return;
     }
 
     const safeDelta = Math.min(Math.max(dt, 0), 0.1);
-    const d = this.vrmDir;
-    const b = this.bones;
-
-    // Frame-rate-independent crisp exponential smoothing for walk/idle transition
     const strideAlpha = safeDelta > 0 ? (1 - Math.exp(-18.0 * safeDelta)) : 1;
     this.stride += (targetStride - this.stride) * strideAlpha;
+
     if (this.stride > 0.008) {
-      this.walkPhase += safeDelta * (5.4 + 3.5 * this.stride);
+      // Peppy quadruped cat trot rhythm matching campus walk speed
+      this.walkPhase += safeDelta * (9.2 + 4.8 * this.stride);
       this._idlePoseApplied = false;
     } else {
       this.stride = 0;
       this._idlePoseApplied = true;
     }
 
-    const stride = this.stride;
+    const s = this.stride;
     const wp = this.walkPhase;
 
-    // Step 1: Set all normalized bone rotations strictly on cached normalized bone nodes
-    // 1) Legs: Smooth sine-wave stride + natural backward knee flexion + subtle ankle roll
-    const legSwing = Math.sin(wp) * 0.42 * stride;
-    const lKneeBend = (Math.max(0, -Math.cos(wp)) * 0.56 + Math.max(0, -Math.sin(wp)) * 0.18) * stride;
-    const rKneeBend = (Math.max(0, Math.cos(wp)) * 0.56 + Math.max(0, Math.sin(wp)) * 0.18) * stride;
-    const lAnkle = Math.cos(wp) * 0.14 * stride;
-    const rAnkle = -Math.cos(wp) * 0.14 * stride;
-
-    if (b.lUpLeg) b.lUpLeg.rotation.set(d * legSwing, 0, d * 0.018);
-    if (b.rUpLeg) b.rUpLeg.rotation.set(-d * legSwing, 0, -d * 0.018);
-    if (b.lLoLeg) b.lLoLeg.rotation.set(-d * lKneeBend, 0, 0);
-    if (b.rLoLeg) b.rLoLeg.rotation.set(-d * rKneeBend, 0, 0);
-    if (b.lFoot) b.lFoot.rotation.set(d * lAnkle, 0, 0);
-    if (b.rFoot) b.rFoot.rotation.set(d * rAnkle, 0, 0);
-
-    // 2) Arms & Hands: Relaxed close-to-body drop (no T-pose, no idle breathing jitter) + opposite walk swing
-    const armSwing = Math.sin(wp) * 0.34 * stride;
-    const idleArmDrop = 1.40;
-    if (b.lShoulder) b.lShoulder.rotation.set(0, 0, d * 0.055);
-    if (b.rShoulder) b.rShoulder.rotation.set(0, 0, -d * 0.055);
-    if (b.lUpArm) b.lUpArm.rotation.set(d * (0.04 - armSwing), 0, d * idleArmDrop);
-    if (b.rUpArm) b.rUpArm.rotation.set(d * (0.04 + armSwing), 0, -d * idleArmDrop);
-
-    const lElbowBend = 0.22 + Math.max(0, -armSwing) * 0.42 + 0.04 * stride;
-    const rElbowBend = 0.22 + Math.max(0, armSwing) * 0.42 + 0.04 * stride;
-    if (b.lLoArm) b.lLoArm.rotation.set(0, -lElbowBend, 0);
-    if (b.rLoArm) b.rLoArm.rotation.set(0, rElbowBend, 0);
-    // Tuck wrists gently inward toward thighs so palms never flare outward
-    if (b.lHand) b.lHand.rotation.set(0, 0, d * 0.06);
-    if (b.rHand) b.rHand.rotation.set(0, 0, -d * 0.06);
-
-    // 3) Torso: Clean neutral stance when still, subtle forward lean & natural counter-twist while walking
-    if (b.hips) b.hips.rotation.set(0, -Math.sin(wp) * 0.042 * stride, Math.sin(wp) * 0.014 * stride);
-    if (b.spine) b.spine.rotation.set(-d * 0.040 * stride, Math.sin(wp) * 0.042 * stride, 0);
-    if (b.chest) b.chest.rotation.set(0, Math.sin(wp) * 0.032 * stride, 0);
-    if (b.upperChest) b.upperChest.rotation.set(0, 0, 0);
-    if (b.neck) b.neck.rotation.set(d * 0.014 * stride, 0, 0);
-    if (b.head) b.head.rotation.set(0, -Math.sin(wp) * 0.022 * stride, 0);
-
-    // Subtle vertical stride bounce (ground contact shadow stays anchored flat on floor)
-    if (this.wrapper) {
-      this.wrapper.position.y = Math.abs(Math.sin(wp)) * 0.022 * stride;
+    if (s === 0) {
+      // Clean resting stance: all 4 white paws planted flush at Y = 0.000
+      this.legs.fl.rotation.x = 0;
+      this.legs.fr.rotation.x = 0;
+      this.legs.bl.rotation.x = 0;
+      this.legs.br.rotation.x = 0;
+      this.bodyGroup.position.y = this.baseBodyY;
+      this.bodyGroup.rotation.set(0, 0, 0);
+      this.headGroup.rotation.set(0, 0, 0);
+      this.tailBase.rotation.set(0, 0, 0);
+      this.tailMid.rotation.set(0, 0, 0);
+      return;
     }
 
-    // Step 2: Update humanoid skeleton ONCE per active frame (skips SpringBone & Expression overhead)
-    this.vrm.humanoid.update();
+    // Diagonal quadruped trot: (FR + BL) alternate with (FL + BR)
+    const swing = Math.sin(wp) * 0.56 * s;
+    this.legs.fr.rotation.x =  swing;
+    this.legs.bl.rotation.x =  swing * 0.92;
+    this.legs.fl.rotation.x = -swing;
+    this.legs.br.rotation.x = -swing * 0.92;
+
+    // Gentle cheerful vertical trot bounce, slight roll & steady head stabilization
+    const bounce = Math.abs(Math.sin(wp)) * 0.015 * s;
+    this.bodyGroup.position.y = this.baseBodyY + bounce;
+    this.bodyGroup.rotation.set(
+      Math.cos(wp * 2) * 0.025 * s,
+      Math.sin(wp) * 0.032 * s,
+      Math.sin(wp) * 0.028 * s
+    );
+    this.headGroup.rotation.set(
+      -Math.cos(wp * 2) * 0.022 * s,
+      -Math.sin(wp) * 0.028 * s,
+      -Math.sin(wp) * 0.020 * s
+    );
+
+    // Expressive sinuous side-to-side tail sway (upper half trails slightly for fluid cat motion)
+    this.tailBase.rotation.set(
+      Math.cos(wp) * 0.07 * s,
+      Math.sin(wp * 0.5) * 0.28 * s,
+      Math.sin(wp * 0.5) * 0.06 * s
+    );
+    this.tailMid.rotation.set(
+      0,
+      Math.sin(wp * 0.5 - 0.65) * 0.24 * s,
+      0
+    );
   }
 }
 
@@ -875,8 +774,8 @@ export class CampusWalkController {
     this.pos = new THREE.Vector3(-30.4, 0.08, 222.0);
     this.avatarYaw = 0.0;
     this.camYaw = 0.0;
-    this.camPitch = 0.03;
-    this.currentCamDist = 2.75;
+    this.camPitch = 0.02;
+    this.currentCamDist = 2.60;
     this.savedBirdCam = new THREE.Vector3();
     this.savedBirdTarget = new THREE.Vector3();
     this.savedFloor = 'all';
@@ -886,7 +785,7 @@ export class CampusWalkController {
     this.walkGroup.visible = false;
     this.scene.add(this.walkGroup);
 
-    this.avatar = new SingleVrmStudentAvatar();
+    this.avatar = new ProceduralCatAvatar();
     this.walkGroup.add(this.avatar.root);
 
     this.portalMeshes = [];
@@ -1339,7 +1238,7 @@ export class CampusWalkController {
 
   _applyLookDelta(dx, dy, sensitivity) {
     this.camYaw -= dx * sensitivity;
-    this.camPitch = Math.max(-0.56, Math.min(0.68, this.camPitch - dy * sensitivity));
+    this.camPitch = Math.max(-0.58, Math.min(0.44, this.camPitch - dy * sensitivity));
   }
 
   enter({ initialLocation = 'kyokyo', initialSeason = 'spring' } = {}) {
@@ -1382,11 +1281,6 @@ export class CampusWalkController {
       this.campus.setWalkIdleCheck(() => this.isIdleReady());
     }
     this.wakeWalkRender();
-
-    // Load single dedicated VRM 0.0 student model asynchronously and trigger immediate wake render on arrival
-    this.avatar.load().then(() => {
-      if (this.active) this.wakeWalkRender();
-    });
 
     if (this.elHint) {
       clearTimeout(this._hintTimer);
@@ -1469,7 +1363,7 @@ export class CampusWalkController {
     this.avatarYaw = sp.yaw;
     this.camYaw = sp.yaw;
     this.camPitch = sp.pitch;
-    this.currentCamDist = this.floor === 1 ? 2.72 : 2.45;
+    this.currentCamDist = this.floor === 1 ? 2.60 : 2.35;
     this._portalCooldownUntil = performance.now() + 500;
     this.avatar.root.position.copy(this.pos);
     this.avatar.root.rotation.y = this.avatarYaw + Math.PI;
@@ -1508,7 +1402,7 @@ export class CampusWalkController {
   }
 
   _resolveTpsCamera(targetPos, desiredPos, activeZone, safeDelta) {
-    const maxDist = (activeZone && activeZone.openSky && this.floor === 1) ? 2.78 : 2.50;
+    const maxDist = (activeZone && activeZone.openSky && this.floor === 1) ? 2.65 : 2.38;
     const minDist = 0.62;
     this._rayDir.subVectors(desiredPos, targetPos);
     const fullDist = this._rayDir.length();
@@ -1534,8 +1428,8 @@ export class CampusWalkController {
       if (typeof activeZone.wallEast === 'number' && dx > 0.01) clipPlane(targetPos.x, activeZone.wallEast, dx, 0.24);
       if (typeof activeZone.ceilingY === 'number' && dy > 0.01) clipPlane(targetPos.y, activeZone.ceilingY, dy, 0.22);
       if (dy < -0.01) {
-        const floorMinY = Math.max(activeZone.y, this.pos.y) + 0.30;
-        clipPlane(targetPos.y, floorMinY, dy, 0.08);
+        const floorMinY = Math.max(activeZone.y, this.pos.y) + 0.22;
+        clipPlane(targetPos.y, floorMinY, dy, 0.06);
       }
     }
 
@@ -1604,8 +1498,8 @@ export class CampusWalkController {
       const moveDirX = (this._fwdVec.x * inFwd + this._rightVec.x * inRight) / Math.max(inputMag, 0.001);
       const moveDirZ = (this._fwdVec.z * inFwd + this._rightVec.z * inRight) / Math.max(inputMag, 0.001);
 
-      // Brisker commute pace on Kyokyo Road avenue, comfortable pace on campus & corridors
-      const baseSpeed = this.floor === 1 ? (this.pos.z > 65 ? 5.6 : 4.3) : 3.5;
+      // Brisk exploration pace on Kyokyo Road & wide Sports Ground, comfortable pace on campus & corridors
+      const baseSpeed = this.floor === 1 ? ((this.pos.z > 65 || this.pos.x < -66.5) ? 5.6 : 4.3) : 3.5;
       const walkSpeed = baseSpeed * inputMag;
       const nextX = this.pos.x + moveDirX * walkSpeed * safeDelta;
       const nextZ = this.pos.z + moveDirZ * walkSpeed * safeDelta;
@@ -1626,14 +1520,14 @@ export class CampusWalkController {
       }
     }
 
-    // Exact analytical floor/step height (prevents shoe sinking on Student Entrance steps & piloti)
+    // Exact analytical floor/step height (keeps cat paws & contact shadow flush on steps, piloti & artificial turf)
     const targetY = getGroundHeight(this.floor, this.pos.x, this.pos.z, activeZone);
     const dyFloor = targetY - this.pos.y;
     if (Math.abs(dyFloor) < 0.0015) {
       this.pos.y = targetY;
       this._ySettling = false;
     } else {
-      // Slightly faster step-up than step-down so soles never clip into rising stairs
+      // Slightly faster step-up than step-down so paws never clip into rising stairs
       const yRate = dyFloor > 0 ? 34.0 : 24.0;
       this.pos.y += dyFloor * (1 - Math.exp(-yRate * safeDelta));
       this._ySettling = true;
@@ -1643,16 +1537,18 @@ export class CampusWalkController {
     this.avatar.root.rotation.y = this.avatarYaw + Math.PI;
     this.avatar.updatePose(safeDelta, speedRatio);
 
-    // Dedicated 360° TPS Chase Camera (immediate 1:1 yaw/pitch, zero rotational damping lag)
-    this._targetPos.set(this.pos.x, this.pos.y + 1.44, this.pos.z);
-    const tpsPitch = Math.max(-0.56, Math.min(0.68, this.camPitch));
+    // Wide-View Cat TPS Chase Camera:
+    // Target sits at Y+0.90m (above the cat's ~0.36m back) so the cat rests cleanly in the lower ~20-26%
+    // of the frame while opening up the upper ~75% to school facades, Kyokyo Road trees, and sunset sky.
+    this._targetPos.set(this.pos.x, this.pos.y + 0.90, this.pos.z);
+    const tpsPitch = Math.max(-0.58, Math.min(0.44, this.camPitch));
     const cP = Math.cos(tpsPitch);
     const sP = Math.sin(tpsPitch);
-    const nominalDist = (activeZone && activeZone.openSky && this.floor === 1) ? 2.78 : 2.48;
+    const nominalDist = (activeZone && activeZone.openSky && this.floor === 1) ? 2.60 : 2.35;
 
     this._desiredCamPos.set(
       this._targetPos.x + Math.sin(this.camYaw) * cP * nominalDist,
-      this._targetPos.y + (-sP + 0.14) * nominalDist,
+      this._targetPos.y + (-sP + 0.16) * nominalDist,
       this._targetPos.z + Math.cos(this.camYaw) * cP * nominalDist
     );
     const safePos = this._resolveTpsCamera(this._targetPos, this._desiredCamPos, activeZone, safeDelta);
