@@ -329,6 +329,142 @@ function createContactShadowTexture() {
   return tex;
 }
 
+let _catTorsoTexCache = null;
+let _catHeadTexCache = null;
+
+function getCatTorsoTexture() {
+  if (_catTorsoTexCache) return _catTorsoTexCache;
+  const w = 128;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  // Warm ginger tabby base coat (#d98236) matching legs/ears/tail identically
+  ctx.fillStyle = '#d98236';
+  ctx.fillRect(0, 0, w, h);
+
+  // Soft longitudinal dorsal spine shading along u=0.5 (x=64, top of back when capsule is rotated +90deg on X)
+  const spineGrad = ctx.createLinearGradient(44, 0, 84, 0);
+  spineGrad.addColorStop(0.0, 'rgba(158, 79, 22, 0)');
+  spineGrad.addColorStop(0.5, 'rgba(158, 79, 22, 0.34)');
+  spineGrad.addColorStop(1.0, 'rgba(158, 79, 22, 0)');
+  ctx.fillStyle = spineGrad;
+  ctx.fillRect(44, 18, 40, 92);
+
+  // 4 flush, softly tapered mackerel-tabby dorsal stripes evenly distributed along the smooth back
+  // (after linear UV.y remap: y=0 is chest/+Z, y=128 is rump/-Z; x=64 is spine/+Y; x=0 & 128 wrap to underbelly/-Y)
+  const drawBackStripe = (cy, halfSpan, thickness, archDrop) => {
+    ctx.save();
+    // Soft outer fur blend halo so stripes read plush & painterly
+    ctx.strokeStyle = 'rgba(176, 88, 27, 0.42)';
+    ctx.lineWidth = thickness + 3.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(64 - halfSpan * 0.96, cy + archDrop * 0.96);
+    ctx.quadraticCurveTo(64, cy - 2.2, 64 + halfSpan * 0.96, cy + archDrop * 0.96);
+    ctx.stroke();
+
+    // Rich dark-ginger core stripe (#944712)
+    ctx.strokeStyle = 'rgba(148, 71, 18, 0.92)';
+    ctx.lineWidth = thickness;
+    ctx.beginPath();
+    ctx.moveTo(64 - halfSpan, cy + archDrop);
+    ctx.quadraticCurveTo(64, cy - 2.2, 64 + halfSpan, cy + archDrop);
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  drawBackStripe(38, 34, 7.2, 4.5);
+  drawBackStripe(56, 38, 8.0, 5.2);
+  drawBackStripe(74, 37, 7.8, 5.0);
+  drawBackStripe(92, 30, 6.8, 4.0);
+
+  // Creamy white underbelly (#f5f2eb) wrapping cleanly around u=0 & u=1 (x=0 and x=128)
+  const drawBellyEdge = (edgeX, dir) => {
+    const grad = ctx.createLinearGradient(edgeX, 0, edgeX + dir * 24, 0);
+    grad.addColorStop(0.0, '#f5f2eb');
+    grad.addColorStop(0.72, '#f5f2eb');
+    grad.addColorStop(1.0, 'rgba(245, 242, 235, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(edgeX, 64, 24, 46, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  drawBellyEdge(0, 1);
+  drawBellyEdge(w, -1);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  _catTorsoTexCache = tex;
+  return tex;
+}
+
+function getCatHeadTexture() {
+  if (_catHeadTexCache) return _catHeadTexCache;
+  const w = 128;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  // Warm ginger base coat (#d98236)
+  ctx.fillStyle = '#d98236';
+  ctx.fillRect(0, 0, w, h);
+
+  // Forehead tabby marks (SphereGeometry u=0.25 -> x=32 is exact front +Z; y=16..42 is forehead above eyes)
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(148, 71, 18, 0.92)';
+
+  // Center forehead stripe
+  ctx.lineWidth = 4.2;
+  ctx.beginPath();
+  ctx.moveTo(32, 16);
+  ctx.lineTo(32, 42);
+  ctx.stroke();
+
+  // Left & right curved tabby brow stripes (classic gentle "M" tabby look)
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.moveTo(25.5, 19);
+  ctx.quadraticCurveTo(24.0, 30, 22.0, 40);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(38.5, 19);
+  ctx.quadraticCurveTo(40.0, 30, 42.0, 40);
+  ctx.stroke();
+
+  // Subtle nape/occiput tabby accents on back of head (u=0.75 -> x=96, visible from chase view)
+  ctx.strokeStyle = 'rgba(148, 71, 18, 0.78)';
+  ctx.lineWidth = 4.6;
+  ctx.beginPath();
+  ctx.moveTo(82, 26);
+  ctx.quadraticCurveTo(96, 22, 110, 26);
+  ctx.stroke();
+
+  ctx.lineWidth = 4.0;
+  ctx.beginPath();
+  ctx.moveTo(85, 39);
+  ctx.quadraticCurveTo(96, 36, 107, 39);
+  ctx.stroke();
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  _catHeadTexCache = tex;
+  return tex;
+}
+
 class ProceduralCatAvatar {
   constructor() {
     this.root = new THREE.Group();
@@ -361,8 +497,18 @@ class ProceduralCatAvatar {
       emissiveIntensity: emissiveScale,
       fog: true
     });
+    const mkTexturedFurMat = (tex, emissiveScale = 0.17) => new THREE.MeshLambertMaterial({
+      color: 0xffffff,
+      map: tex,
+      emissive: 0xffffff,
+      emissiveMap: tex,
+      emissiveIntensity: emissiveScale,
+      fog: true
+    });
     const gingerMat   = mkFurMat(0xd98236, 0.17); // 温かみのある茶トラベース
-    const stripeMat   = mkFurMat(0xb0581b, 0.14); // 背中・額・しっぽの茶トラ縞アクセント
+    const stripeMat   = mkFurMat(0xb0581b, 0.14); // しっぽの茶トラ縞アクセント（段差なし円柱）
+    const torsoFurMat = mkTexturedFurMat(getCatTorsoTexture(), 0.17); // 段差ゼロの滑らかな背中トラ縞＋白いお腹
+    const headFurMat  = mkTexturedFurMat(getCatHeadTexture(), 0.17);  // 段差ゼロのおでこ・後頭部トラ縞
     const whiteMat    = mkFurMat(0xf5f2eb, 0.18); // 足先（白靴下）・胸元・口元・しっぽ先の白
     const earInnerMat = mkFurMat(0xf0a6ae, 0.16); // 耳の内側の淡いピンク
     const noseMat     = mkFurMat(0xe07a82, 0.16); // 小さなピンクの鼻
@@ -386,32 +532,28 @@ class ProceduralCatAvatar {
     this.bodyGroup.position.set(0, this.baseBodyY, 0);
     this.root.add(this.bodyGroup);
 
-    // Plump stylized torso (~0.39m length, rounded oval cross-section)
-    const torsoGeo = new THREE.CapsuleGeometry(0.088, 0.21, 6, 12);
-    addPart(this.bodyGroup, torsoGeo, gingerMat, 0, 0.0, 0.0, Math.PI / 2, 0, 0, 1.02, 1.06, 0.94);
+    // Smooth plump stylized torso (~0.39m length, flush CanvasTexture tabby stripes — zero protruding rings!)
+    // Remap CapsuleGeometry UV.y linearly by true vertex Y so dorsal stripes span the entire back evenly
+    const torsoGeo = new THREE.CapsuleGeometry(0.088, 0.21, 6, 16);
+    const tPos = torsoGeo.attributes.position;
+    const tUv = torsoGeo.attributes.uv;
+    const halfTorsoLen = 0.21 * 0.5 + 0.088;
+    for (let i = 0; i < tPos.count; i++) {
+      tUv.setY(i, (tPos.getY(i) + halfTorsoLen) / (halfTorsoLen * 2));
+    }
+    tUv.needsUpdate = true;
+    addPart(this.bodyGroup, torsoGeo, torsoFurMat, 0, 0.0, 0.0, Math.PI / 2, 0, 0, 1.02, 1.06, 0.94);
 
-    // Subtle dark-ginger tabby dorsal stripes visible from behind & above
-    const stripeGeo = new THREE.TorusGeometry(0.084, 0.011, 5, 12, Math.PI);
-    addPart(this.bodyGroup, stripeGeo, stripeMat, 0, 0.004, -0.078, 0, 0, 0, 1.04, 0.96, 1.15);
-    addPart(this.bodyGroup, stripeGeo, stripeMat, 0, 0.006,  0.002, 0, 0, 0, 1.05, 0.96, 1.25);
-    addPart(this.bodyGroup, stripeGeo, stripeMat, 0, 0.004,  0.080, 0, 0, 0, 1.02, 0.95, 1.15);
-
-    // Soft white chest bib & underbelly
+    // Soft white chest bib (plush front volume for upright Maneki-Neko pose)
     addPart(this.bodyGroup, new THREE.SphereGeometry(0.072, 10, 8), whiteMat, 0, -0.012, 0.155, 0, 0, 0, 0.94, 1.02, 0.84);
-    addPart(this.bodyGroup, new THREE.CapsuleGeometry(0.062, 0.17, 4, 8), whiteMat, 0, -0.036, 0.0, Math.PI / 2, 0, 0, 0.96, 1.0, 0.72);
 
     // 4) Cute oversized stylized head (~0.35m crown, ~0.38m ear tips)
     this.headGroup = new THREE.Group();
     this.headGroup.position.set(0, 0.086, 0.186);
     this.bodyGroup.add(this.headGroup);
 
-    // Rounded cat cranium
-    addPart(this.headGroup, new THREE.SphereGeometry(0.098, 14, 10), gingerMat, 0, 0, 0, 0, 0, 0, 1.07, 0.94, 0.96);
-    // Tabby forehead marks
-    const browGeo = new THREE.BoxGeometry(0.013, 0.008, 0.036);
-    addPart(this.headGroup, browGeo, stripeMat,  0.000, 0.082, 0.044,  0.34, 0, 0);
-    addPart(this.headGroup, browGeo, stripeMat,  0.024, 0.076, 0.042,  0.34, -0.14, -0.22);
-    addPart(this.headGroup, browGeo, stripeMat, -0.024, 0.076, 0.042,  0.34,  0.14,  0.22);
+    // Rounded cat cranium with flush CanvasTexture tabby forehead & nape marks (zero protruding bars!)
+    addPart(this.headGroup, new THREE.SphereGeometry(0.098, 16, 12), headFurMat, 0, 0, 0, 0, 0, 0, 1.07, 0.94, 0.96);
 
     // White cheek puffs (ω muzzle), chin, pink nose, and expressive eyes
     const cheekGeo = new THREE.SphereGeometry(0.036, 8, 6);
