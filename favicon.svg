@@ -1,9 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- Solid flat slate-navy background (maskable-safe, zero gradients/effects) -->
-  <rect width="512" height="512" fill="#2b4260"/>
-
-  <!-- Cat Head Group (centered with ~16-18% safe margin) -->
-  <g id="tabby-cat">
+  <!-- Transparent background; cat face scaled to ~90% of canvas (~5% margin on all sides) -->
+  <g id="tabby-cat" transform="translate(256 256) scale(1.39) translate(-256 -262.5)">
     <!-- Pointed Ears (outer ginger + inner pastel pink) -->
     <path d="M 118 238 L 116 106 Q 116 94 127 101 L 214 166 Z" fill="#df8638"/>
     <path d="M 134 218 L 133 132 L 190 175 Z" fill="#f2b0be"/>
