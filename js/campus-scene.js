@@ -3811,8 +3811,126 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     }
 
     // 4) メディアセンター (1F-3F 平面図準拠・1:1 true meters: 27.5m x 26.5m, X:36.0..63.5, Z:-4.5..22.0)
-    // 1F
-    addShellM(1, MCX, MCZ, 30.5, 44.0, -4.0, 4.5, COLORS.mediaWall, mediaWinTex, 'z');
+    // ---- 北面（実写準拠）共通：茶褐色タイル（1UV=1m で世界スケール貼り）＋軽量 MeshLambertMaterial ----
+    function createMcTileTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#6f594d';
+      ctx.fillRect(0, 0, 128, 128);
+      const rows = 10, cols = 4; // 1m 四方に 0.25m x 0.10m の横長タイル
+      const rh = 128 / rows, cw = 128 / cols;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const shade = ((r * 7 + c * 3) % 5) - 2;
+          ctx.fillStyle = `rgb(${156 + shade * 4}, ${127 + shade * 3}, ${110 + shade * 3})`;
+          ctx.fillRect(c * cw + 0.8, r * rh + 0.8, cw - 1.6, rh - 1.6);
+        }
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+    const mcTileMat = new THREE.MeshLambertMaterial({ map: createMcTileTexture() });
+    const mcConcMat = new THREE.MeshLambertMaterial({ color: 0xa3a6a8 });   // 打放し／テラス内側壁
+    const mcCopingMat = new THREE.MeshLambertMaterial({ color: 0x74777a });  // 笠木（ダークグレー）
+    const mcStairMat = new THREE.MeshLambertMaterial({ color: 0xaeb1b3 });   // 階段・踊り場
+    const mcSashMat = new THREE.MeshLambertMaterial({ color: 0x1b1e22 });    // 黒サッシ
+    const mcGlassMat = new THREE.MeshLambertMaterial({ color: 0x3b4955 });   // ガラス
+    const mcPipeMat = new THREE.MeshLambertMaterial({ color: 0xefebe3 });    // 白い縦樋
+    const mcRailMat = new THREE.MeshLambertMaterial({ color: 0xc5cbd1 });    // シルバー手すり
+    const mcTurfMat = new THREE.MeshLambertMaterial({ color: 0x1f3324 });    // 2Fテラス 深緑マット
+    const mcPaveMat = new THREE.MeshLambertMaterial({ color: 0x9b9d9f });    // グレータイル舗装
+
+    // BoxGeometry UV を実寸(m)倍してタイル目地を全面同スケールに（面順 +X,-X,+Y,-Y,+Z,-Z）
+    function scaleMcBoxUVs(geo, w, h, d) {
+      const uv = geo.attributes.uv;
+      const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+      for (let f = 0; f < 6; f++) {
+        for (let k = 0; k < 4; k++) {
+          const i = f * 4 + k;
+          uv.setXY(i, uv.getX(i) * dims[f][0], uv.getY(i) * dims[f][1]);
+        }
+      }
+      uv.needsUpdate = true;
+    }
+    // World-coordinate box (castShadow=false). opts.walkable tags it for the Walk Mode one-time floor scanner.
+    function mcBox(parent, x1, x2, y1, y2, z1, z2, mat, opts = {}) {
+      const w = x2 - x1, h = y2 - y1, d = z2 - z1;
+      const geo = new THREE.BoxGeometry(w, h, d);
+      scaleMcBoxUVs(geo, w, h, d);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set((x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2);
+      mesh.castShadow = false;
+      mesh.receiveShadow = opts.receive !== false;
+      if (opts.walkable) mesh.userData.walkableSurface = true;
+      if (opts.name) mesh.name = opts.name;
+      parent.add(mesh);
+      return mesh;
+    }
+    // Shape (world X,Y) extruded along +Z from z1..z2 — caps use world-meter UVs so tiles line up
+    function mcExtrude(parent, pts, z1, z2, mat) {
+      const shape = new THREE.Shape();
+      shape.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) shape.lineTo(pts[i][0], pts[i][1]);
+      shape.closePath();
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: z2 - z1, bevelEnabled: false });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.z = z1;
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+      return mesh;
+    }
+
+    // World anchors of the north facade (MCX/MCZ mapped)
+    const MC_W0 = MCX(25.0);   // 36.00 west face
+    const MC_TWR = 38.90;      // 北西タワー東端 = 外階段西端
+    const MC_SE = MCX(30.5);   // 43.96 外階段東端 = 1F張り出しブロック西端
+    const MC_E0 = MCX(44.0);   // 63.50 east face
+    const MC_ZN = MCZ(-4.0);   // -4.50 north face
+    const MC_ZB = MCZ(-1.0);   // -1.49 本体北壁（外階段の背面）
+    const MC_ZS1 = MCZ(4.5);   // 4.03 1F張り出しブロック南端（吹き抜け中庭側）
+
+    // 1F 北東張り出しブロック（茶系タイル壁・北面は黒サッシ横長2連窓1か所のみ・東側面に明かり取り窓）
+    {
+      const g1 = floorLayers[1].shell;
+      const courtWinTex = mediaWinTex.clone();
+      courtWinTex.needsUpdate = true;
+      courtWinTex.repeat.set(Math.max(1, Math.round((MC_E0 - MC_SE) / 14)), 1);
+      const courtWinMat = new THREE.MeshLambertMaterial({ map: courtWinTex });
+      mcBox(g1, MC_SE, MC_E0, 0, FLOOR_H, MC_ZN, MC_ZS1,
+        [mcTileMat, mcTileMat, mcTileMat, mcTileMat, courtWinMat, mcTileMat]);
+      // 北面：中央やや右（西）寄りの黒サッシ横長2連窓
+      mcBox(g1, 49.2, 52.4, 1.15, 2.30, MC_ZN - 0.07, MC_ZN, mcSashMat);
+      mcBox(g1, 49.3, 52.3, 1.23, 2.22, MC_ZN - 0.09, MC_ZN - 0.05, mcGlassMat);
+      mcBox(g1, 50.77, 50.83, 1.23, 2.22, MC_ZN - 0.10, MC_ZN - 0.05, mcSashMat);
+      // 東側面：縦長の明かり取り窓 2 か所
+      mcBox(g1, MC_E0, MC_E0 + 0.07, 0.55, 2.85, -3.75, -3.05, mcSashMat);
+      mcBox(g1, MC_E0, MC_E0 + 0.07, 0.55, 2.85, -2.25, -1.55, mcSashMat);
+      mcBox(g1, MC_E0 + 0.03, MC_E0 + 0.09, 0.63, 2.77, -3.67, -3.13, mcGlassMat);
+      mcBox(g1, MC_E0 + 0.03, MC_E0 + 0.09, 0.63, 2.77, -2.17, -1.63, mcGlassMat);
+      // 北西角の白い縦樋
+      const pipe1 = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 4.8, 8), mcPipeMat);
+      pipe1.position.set(MC_SE + 0.22, 2.4, MC_ZN - 0.10);
+      pipe1.castShadow = false;
+      g1.add(pipe1);
+      // 手前のグレータイル舗装 ＋ 低い円柱の車止めポール（InstancedMesh 1 draw call）
+      mcBox(g1, MC_SE + 0.05, MC_E0, 0.0, 0.03, MC_ZN - 2.7, MC_ZN, mcPaveMat);
+      const bollardPts = [47.2, 50.4, 53.6, 56.8];
+      const bollards = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.075, 0.075, 0.72, 8), mcConcMat, bollardPts.length);
+      bollardPts.forEach((bx, i) => {
+        instMat4.makeTranslation(bx, 0.39, MC_ZN - 2.2);
+        bollards.setMatrixAt(i, instMat4);
+      });
+      bollards.instanceMatrix.needsUpdate = true;
+      bollards.castShadow = false;
+      bollards.receiveShadow = false;
+      g1.add(bollards);
+    }
     addSlabM(1, MCX, MCZ, 30.5, 44.0, -4.0, 4.5, COLORS.mediaWall);
     addShellM(1, MCX, MCZ, 25.0, 30.5, 1.5, 13.5, COLORS.mediaWall, mediaWinTex, 'x');
     addSlabM(1, MCX, MCZ, 25.0, 30.5, 1.5, 13.5, COLORS.mediaWall);
@@ -3885,23 +4003,109 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     addShellM(1, MCX, MCZ, 38.2, 43.2, 18.5, 22.0, COLORS.mediaAccent, null);
     addSlabM(1, MCX, MCZ, 38.2, 43.2, 18.5, 22.0, COLORS.mediaAccent);
     addMappedBox(floorLayers[1].interior, MCX, MCZ, 30.5, 35.5, 0, 0.18, 4.5, 13.5, new THREE.MeshLambertMaterial({ color: 0xcbe0be }), false, true);
-    const mcColMat = new THREE.MeshStandardMaterial({ color: COLORS.mediaWall, roughness: 0.75 });
-    addBox(floorLayers[1].shell, 0.6, FLOOR_H, 0.6, MCX(25.35), FLOOR_H / 2, MCZ(-0.65), mcColMat);
-    addBox(floorLayers[1].shell, 0.6, FLOOR_H, 0.6, MCX(30.05), FLOOR_H / 2, MCZ(-0.65), mcColMat);
+    // 旧：右端の柱で2Fが浮いていた北西ピロティ → 1Fから立ち上がるタイル壁ボリュームで充填（柱は撤去）
+    mcBox(floorLayers[1].shell, MC_W0, MC_SE, 0, FLOOR_H, MC_ZB, MCZ(1.5), mcTileMat);
 
-    // 1F Roofs (北西倉庫) + 2F開放テラス (南西側のはみ出し小屋根ボックスは実写準拠で撤去)
+    // 1F Roofs (北西倉庫)
     addMappedBox(roofLayers[1], MCX, MCZ, 23.0, 25.1, FLOOR_H, FLOOR_H + 0.26, 1.5, 4.7, roofMat);
     const terraceMat = new THREE.MeshStandardMaterial({ color: 0xdbe2e8, roughness: 0.85 });
-    const terraceRailMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.7 });
-    addMappedBox(roofLayers[1], MCX, MCZ, 30.5, 44.0, FLOOR_H + 0.02, FLOOR_H + 0.18, -4.0, -1.0, terraceMat);
-    addMappedBox(roofLayers[1], MCX, MCZ, 30.5, 44.0, FLOOR_H + 0.18, FLOOR_H + 1.05, -4.0, -3.85, terraceRailMat);
-    addMappedBox(roofLayers[1], MCX, MCZ, 43.85, 44.0, FLOOR_H + 0.18, FLOOR_H + 1.05, -4.0, -1.0, terraceRailMat);
-    addMappedBox(roofLayers[1], MCX, MCZ, 30.5, 30.65, FLOOR_H + 0.18, FLOOR_H + 1.05, -4.0, -1.0, terraceRailMat);
+
+    // 2F 屋上テラス（1F張り出し部の屋上）：深緑マット床 ＋ 外側茶タイル／内側グレーコンクリートの腰高パラペット
+    const MC_T2 = FLOOR_H + 0.18;      // 3.78 テラス床上面（Walk Mode が Box3.max.y を自動スキャン）
+    const MC_PAR_TOP = MC_T2 + 1.0;     // 4.78 パラペット天端（ジャンプで乗れる）
+    {
+      const r1 = roofLayers[1];
+      mcBox(r1, MC_SE, MC_E0 - 0.04, FLOOR_H, MC_T2, MC_ZN + 0.04, MC_ZB, mcTurfMat, { name: 'MediaCenter2FTerraceSlab' });
+      // BoxGeometry 面順 [+X, -X, +Y(笠木), -Y, +Z(南), -Z(北)]
+      mcBox(r1, MC_SE, MC_E0, FLOOR_H, MC_PAR_TOP, MC_ZN, MC_ZN + 0.25,
+        [mcTileMat, mcTileMat, mcCopingMat, mcTileMat, mcConcMat, mcTileMat]);
+      mcBox(r1, MC_E0 - 0.25, MC_E0, FLOOR_H, MC_PAR_TOP, MC_ZN + 0.25, MC_ZB,
+        [mcTileMat, mcConcMat, mcCopingMat, mcTileMat, mcTileMat, mcTileMat]);
+      // 西パラペット：南側 1.5m は外階段 2F 踊り場への出入口として開放
+      mcBox(r1, MC_SE, MC_SE + 0.25, FLOOR_H, MC_PAR_TOP, MC_ZN + 0.25, -3.0,
+        [mcConcMat, mcTileMat, mcCopingMat, mcTileMat, mcTileMat, mcTileMat]);
+    }
+
+    // 北西端：1F〜屋上まで窓なしソリッドの茶タイル妻壁タワー ＋ 白い縦樋
+    [1, 2, 3].forEach((f) => {
+      mcBox(floorLayers[f].shell, MC_W0, MC_TWR, (f - 1) * FLOOR_H, f * FLOOR_H, MC_ZN, MC_ZB, mcTileMat);
+    });
+    {
+      const pipe2 = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 3 * FLOOR_H + 0.6, 8), mcPipeMat);
+      pipe2.position.set(MC_TWR - 0.28, (3 * FLOOR_H + 0.6) / 2, MC_ZN - 0.10);
+      pipe2.castShadow = false;
+      floorLayers[1].shell.add(pipe2);
+    }
+
+    // 北面の凹み：屋外折り返し階段（1F → 2F → 3F）
+    //  北レーン Z:-4.30..-3.00（西へ上る）／南レーン Z:-3.00..-1.55（東へ上る）、各フライト 9 段
+    {
+      const STEPS = 9;
+      const LANE_N1 = -4.30, LANE_MID = -3.00, LANE_S2 = MC_ZB - 0.06;
+      const FX_E = 43.0, FX_W = 40.0;            // フライト東端／西端
+      const Y_M1 = MC_T2 / 2, Y_U2 = MC_T2;      // 1.89 / 3.78
+      const Y_M2 = MC_T2 + 1.8, Y_U3 = 2 * FLOOR_H + 0.18; // 5.58 / 7.38
+      const flightPts = (xLow, xHigh, yLow, yHigh, toGround) => {
+        const run = (xHigh - xLow) / STEPS;
+        const rise = (yHigh - yLow) / STEPS;
+        const pts = [[xLow, toGround ? 0 : yLow + rise - 0.45]];
+        for (let i = 1; i <= STEPS; i++) {
+          pts.push([xLow + (i - 1) * run, yLow + i * rise]);
+          pts.push([xLow + i * run, yLow + i * rise]);
+        }
+        pts.push([xHigh, toGround ? 0 : yHigh - 0.45]);
+        return pts;
+      };
+      const g1 = floorLayers[1].shell, g2 = floorLayers[2].shell, g3 = floorLayers[3].shell;
+
+      // 背面：グレーの打ちっぱなしコンクリート壁
+      mcBox(g1, MC_TWR, MC_SE, 0, FLOOR_H, LANE_S2, MC_ZB, mcConcMat);
+      mcBox(g2, MC_TWR, MC_SE, FLOOR_H, 2 * FLOOR_H, LANE_S2, MC_ZB, mcConcMat);
+
+      // フライト A（1F→中間踊り場, 北レーン, 地面から立ち上がる）／B（→2F 踊り場, 南レーン）
+      mcExtrude(g1, flightPts(FX_E, FX_W, 0, Y_M1, true), LANE_N1, LANE_MID, mcStairMat);
+      mcExtrude(g1, flightPts(FX_W, FX_E, Y_M1, Y_U2, false), LANE_MID, LANE_S2, mcStairMat);
+      // フライト C（2F→中間踊り場, 北レーン）／D（→3F 踊り場, 南レーン）
+      mcExtrude(g2, flightPts(FX_E, FX_W, Y_U2, Y_M2, false), LANE_N1, LANE_MID, mcStairMat);
+      mcExtrude(g2, flightPts(FX_W, FX_E, Y_M2, Y_U3, false), LANE_MID, LANE_S2, mcStairMat);
+
+      // 踊り場：M1（1F〜2F中間・下部は塊）／U2（2F・テラス出入口）／M2（2F〜3F中間）／U3（3F・テラス上に張り出すバルコニー）
+      mcBox(g1, MC_TWR, FX_W, 0, Y_M1, MC_ZN, LANE_S2, mcStairMat);
+      mcBox(g2, FX_E, MC_SE, Y_U2 - 0.40, Y_U2, MC_ZN, LANE_S2, mcStairMat);
+      mcBox(g2, MC_TWR, FX_W, Y_M2 - 0.40, Y_M2, MC_ZN, LANE_S2, mcStairMat);
+      mcBox(g3, FX_E, 45.2, Y_U3 - 0.40, Y_U3, LANE_MID, MC_ZB, mcStairMat);
+
+      // 北側面：勾配に合わせて斜めに立ち上がる茶系タイル手すり壁（フライト A・C）
+      mcExtrude(g1, [[FX_E, 0], [FX_E, 1.05], [FX_W, Y_M1 + 1.05], [FX_W, 0]], MC_ZN, LANE_N1, mcTileMat);
+      mcExtrude(g2, [[FX_E, Y_U2 - 0.60], [FX_E, Y_U2 + 1.05], [FX_W, Y_M2 + 1.05], [FX_W, Y_M2 - 0.60]], MC_ZN, LANE_N1, mcTileMat);
+      // U2 北側のタイル腰壁（テラスパラペットと連続）
+      mcBox(g2, FX_E, MC_SE, Y_U2, MC_PAR_TOP, MC_ZN, LANE_N1,
+        [mcTileMat, mcTileMat, mcCopingMat, mcTileMat, mcConcMat, mcTileMat]);
+      // U3 バルコニーのタイル腰壁（北・東）＋ シルバーのパイプ手すり
+      mcBox(g3, FX_E, 45.2, Y_U3, Y_U3 + 1.0, LANE_MID - 0.15, LANE_MID,
+        [mcTileMat, mcTileMat, mcCopingMat, mcTileMat, mcConcMat, mcTileMat]);
+      mcBox(g3, 45.05, 45.2, Y_U3, Y_U3 + 1.0, LANE_MID, MC_ZB,
+        [mcTileMat, mcConcMat, mcCopingMat, mcTileMat, mcTileMat, mcTileMat]);
+      mcBox(g3, 45.08, 45.17, Y_U3 + 1.0, Y_U3 + 1.22, LANE_MID, MC_ZB, mcRailMat);
+
+      // 踊り場端（M1・M2 北側）のシンプルなシルバー手すり（パイプ笠木 ＋ メッシュ調パネル）
+      [[g1, Y_M1], [g2, Y_M2]].forEach(([grp, ly]) => {
+        mcBox(grp, MC_TWR, FX_W, ly + 0.08, ly + 1.0, MC_ZN, MC_ZN + 0.04, mcRailMat);
+        mcBox(grp, MC_TWR, FX_W, ly + 1.0, ly + 1.08, MC_ZN - 0.02, MC_ZN + 0.06, mcRailMat);
+      });
+
+      // 1F 地上部手前の茶系タイル低い目隠し腰壁（東端は階段入口として開放）
+      mcBox(g1, MC_TWR, 42.4, 0, 1.10, MC_ZN - 0.45, MC_ZN - 0.20,
+        [mcTileMat, mcTileMat, mcCopingMat, mcTileMat, mcTileMat, mcTileMat]);
+    }
 
     // 2F
-    addShellM(2, MCX, MCZ, 25.0, 44.0, -1.0, 4.5, COLORS.mediaWall, mediaWinTex, 'z');
+    addShellM(2, MCX, MCZ, 25.0, 44.0, -1.0, 4.5, COLORS.mediaWall, mediaWinTex, 'z', { skipLedge: true });
     addSlabM(2, MCX, MCZ, 25.0, 44.0, -1.0, 4.5, COLORS.mediaWall);
-    addMappedBox(floorLayers[2].interior, MCX, MCZ, 30.5, 44.0, FLOOR_H, FLOOR_H + SLAB_H, -4.0, -1.0, terraceMat, false, true);
+    // テラスへの出入口（2F 北面の黒サッシ扉）
+    mcBox(floorLayers[2].shell, 55.0, 56.7, MC_T2, MC_T2 + 2.25, MC_ZB - 0.06, MC_ZB, mcSashMat);
+    mcBox(floorLayers[2].shell, 55.1, 56.6, MC_T2, MC_T2 + 2.15, MC_ZB - 0.08, MC_ZB - 0.06, mcGlassMat);
+    addMappedBox(floorLayers[2].interior, MCX, MCZ, 30.5, 44.0, FLOOR_H, FLOOR_H + SLAB_H, -4.0, -1.0, mcTurfMat, false, true);
     addShellM(2, MCX, MCZ, 25.0, 30.5, 4.5, 13.5, COLORS.mediaWall, mediaWinTex, 'x');
     addSlabM(2, MCX, MCZ, 25.0, 30.5, 4.5, 13.5, COLORS.mediaWall);
     addShellM(2, MCX, MCZ, 35.5, 44.0, 4.5, 13.5, COLORS.mediaWall, mediaWinTex, 'x');
@@ -3914,9 +4118,9 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     addSlabM(2, MCX, MCZ, 38.2, 43.2, 18.5, 22.0, COLORS.mediaAccent);
 
     // 3F
-    addShellM(3, MCX, MCZ, 25.0, 30.5, -1.0, 13.5, COLORS.mediaWall, mediaWinTex, 'x');
+    addShellM(3, MCX, MCZ, 25.0, 30.5, -1.0, 13.5, COLORS.mediaWall, mediaWinTex, 'x', { skipLedge: true });
     addSlabM(3, MCX, MCZ, 25.0, 30.5, -1.0, 13.5, COLORS.mediaWall);
-    addShellM(3, MCX, MCZ, 37.2, 44.0, -1.0, 13.5, COLORS.mediaWall, mediaWinTex, 'x');
+    addShellM(3, MCX, MCZ, 37.2, 44.0, -1.0, 13.5, COLORS.mediaWall, mediaWinTex, 'x', { skipLedge: true });
     addSlabM(3, MCX, MCZ, 37.2, 44.0, -1.0, 13.5, COLORS.mediaWall);
     addShellM(3, MCX, MCZ, 25.0, 44.0, 13.5, 18.5, COLORS.mediaWall, mediaWinTex, 'z');
     addSlabM(3, MCX, MCZ, 25.0, 44.0, 13.5, 18.5, COLORS.mediaWall);
@@ -4074,11 +4278,32 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     // 3F 開放屋上テラス床面（L字型・重なりゼロ）
     addMappedBox(roofLayers[2], MCX, MCZ, 30.5, 37.2, 2 * FLOOR_H + 0.02, 2 * FLOOR_H + 0.18, -1.0, 4.5, terraceMat);
     addMappedBox(roofLayers[2], MCX, MCZ, 35.5, 37.2, 2 * FLOOR_H + 0.02, 2 * FLOOR_H + 0.18, 4.5, 13.5, terraceMat);
-    addMappedBox(roofLayers[2], MCX, MCZ, 30.5, 37.2, 2 * FLOOR_H + 0.18, 2 * FLOOR_H + 1.05, -1.0, -0.85, terraceRailMat);
+    // 3F 北面を左右分裂させず一体の茶タイル壁に：テラス北縁のスクリーン壁（3F高窓）＋外階段3F踊り場への出入口
+    {
+      const r2 = roofLayers[2];
+      const y3 = 2 * FLOOR_H + 0.18;          // 7.38
+      const yTop = 3 * FLOOR_H + 0.42;        // 11.22（屋上スラブ天端と同一）
+      const sx1 = MC_SE, sDoor = 45.2, sx2 = MCX(37.2);
+      const sz1 = MC_ZB, sz2 = MC_ZB + 0.25;
+      mcBox(r2, sDoor, sx2, y3, yTop, sz1, sz2, [mcTileMat, mcTileMat, mcTileMat, mcTileMat, mcConcMat, mcTileMat]);
+      mcBox(r2, sx1, sDoor, y3 + 2.24, yTop, sz1, sz2, [mcTileMat, mcTileMat, mcTileMat, mcTileMat, mcConcMat, mcTileMat]);
+      mcBox(floorLayers[3].shell, 46.4, 52.6, y3 + 2.35, y3 + 2.95, sz1 - 0.05, sz1, mcGlassMat);
+      // 外階段上部の 3F 北壁も茶タイル（本体〜西側を 1F〜屋上まで一体の重厚なタイル壁に）
+      mcBox(floorLayers[3].shell, MC_TWR, MC_SE, 2 * FLOOR_H, 3 * FLOOR_H, sz1 - 0.04, sz1, mcTileMat);
+      // 屋上北縁のダークグレー笠木（北西タワー東端〜東端まで連続）
+      const mcRoofTop = 3 * FLOOR_H + 0.42;
+      mcBox(roofLayers[3], MC_TWR, MC_E0, mcRoofTop, mcRoofTop + 0.46, MCZ(-1.2), sz2, mcCopingMat);
+      // 北西タワー屋上（スラブ＋笠木パラペット）
+      mcBox(roofLayers[3], MC_W0, MC_TWR, 3 * FLOOR_H, mcRoofTop, MC_ZN, MCZ(-1.2), roofMat);
+      mcBox(roofLayers[3], MC_W0, MC_TWR, mcRoofTop, mcRoofTop + 0.46, MC_ZN, MC_ZN + 0.25, mcCopingMat);
+      mcBox(roofLayers[3], MC_W0, MC_W0 + 0.25, mcRoofTop, mcRoofTop + 0.46, MC_ZN + 0.25, MCZ(-1.2), mcCopingMat);
+      mcBox(roofLayers[3], MC_TWR - 0.25, MC_TWR, mcRoofTop, mcRoofTop + 0.46, MC_ZN + 0.25, MCZ(-1.2), mcCopingMat);
+    }
 
     // Media Center 3F Roof (strictly non-overlapping segments matching 3F blueprint + atrium trim & HVAC rows)
     const mcRoofY = 3 * FLOOR_H;
-    const mcParapetMat = new THREE.MeshStandardMaterial({ color: COLORS.mediaAtrium, roughness: 0.78 });
+    // 笠木は控えめなダークグレー／コンクリート色（実写準拠）
+    const mcParapetMat = new THREE.MeshLambertMaterial({ color: 0x86898c });
     addMappedBox(roofLayers[3], MCX, MCZ, 24.7, 30.7, mcRoofY, mcRoofY + 0.42, -1.2, 18.5, roofMat);
     addMappedBox(roofLayers[3], MCX, MCZ, 37.0, 44.3, mcRoofY, mcRoofY + 0.42, -1.2, 18.5, roofMat);
     addMappedBox(roofLayers[3], MCX, MCZ, 30.7, 37.0, mcRoofY, mcRoofY + 0.42, 13.3, 18.5, roofMat);

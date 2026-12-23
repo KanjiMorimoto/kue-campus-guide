@@ -1477,7 +1477,7 @@ const PARKOUR_PLATFORMS = [
   { id: 'pf-3f-skybridge',    xMin: 27.40,  xMax: 36.00, zMin: 12.60, zMax: 14.55,  topY: 7.67, openSky: true, wallEast: 35.75, loc: '3F 露天渡り廊下', sub: '3F' },
   { id: 'pf-3f-conn-roof',    xMin: 11.95,  xMax: 20.05, zMin: -15.05, zMax: 14.55, topY: 7.71, openSky: true, loc: '屋上の渡り廊下', sub: '3F' },
   { id: 'pf-3f-spec-all',     xMin: -37.95, xMax: 34.45, zMin: -15.05, zMax: -13.10, topY: 7.64, ceilingY: 10.72, wallNorth: -14.88, loc: '特別教室棟 3F 外廊下', sub: '3F' },
-  { id: 'pf-3f-mc-terrace-a', xMin: 43.9,   xMax: 53.7,  zMin: -1.65, zMax: 4.30,   topY: 7.38, isHighPerch: true, openSky: true, loc: 'メディアC 3F 開放テラス', sub: '3F' },
+  { id: 'pf-3f-mc-terrace-a', xMin: 43.9,   xMax: 53.7,  zMin: -1.24, zMax: 4.30,   topY: 7.38, isHighPerch: true, openSky: true, loc: 'メディアC 3F 開放テラス', sub: '3F' },
   { id: 'pf-3f-mc-terrace-b', xMin: 51.1,   xMax: 53.7,  zMin: 4.20,  zMax: 13.30,  topY: 7.38, isHighPerch: true, openSky: true, loc: 'メディアC 3F 開放テラス', sub: '3F' },
 
   // --- 3F 手すり・パイプ・門型フレーム梁（3F → 屋上・4F へのステップ） ---
@@ -1519,6 +1519,42 @@ const PARKOUR_PLATFORMS = [
   { id: 'pf-rf-main-pent',    xMin: -36.15, xMax: -28.45, zMin: 16.95,  zMax: 22.65,  topY: 17.87, isHighPerch: true, openSky: true, loc: '本館 屋上塔屋', sub: '最上階' }
 ];
 
+// メディアセンター北側 屋外折り返し階段（campus-scene.js の形状定数と 1:1 一致：各フライト 9 段の数値AABB）
+//  北レーン Z:-4.30..-3.00 は西へ上る（A: 1F→中間, C: 2F→中間）、南レーン Z:-3.00..-1.55 は東へ上る（B: →2F, D: →3F）
+(function addMediaCenterNorthStairPlatforms() {
+  const STEPS = 9;
+  const LOC = 'メディアC 北側外階段';
+  const flights = [
+    { xLow: 43.0, xHigh: 40.0, yLow: 0.00, yHigh: 1.89, z1: -4.30, z2: -3.00, sub: '1F→2F' },
+    { xLow: 40.0, xHigh: 43.0, yLow: 1.89, yHigh: 3.78, z1: -3.00, z2: -1.55, sub: '1F→2F' },
+    { xLow: 43.0, xHigh: 40.0, yLow: 3.78, yHigh: 5.58, z1: -4.30, z2: -3.00, sub: '2F→3F' },
+    { xLow: 40.0, xHigh: 43.0, yLow: 5.58, yHigh: 7.38, z1: -3.00, z2: -1.55, sub: '2F→3F' }
+  ];
+  flights.forEach((f, fi) => {
+    const run = (f.xHigh - f.xLow) / STEPS;
+    const rise = (f.yHigh - f.yLow) / STEPS;
+    for (let i = 1; i <= STEPS; i++) {
+      const xa = f.xLow + (i - 1) * run;
+      const xb = f.xLow + i * run;
+      PARKOUR_PLATFORMS.push({
+        id: `pf-mc-nstair-${fi}-${i}`,
+        xMin: Math.min(xa, xb), xMax: Math.max(xa, xb),
+        zMin: f.z1, zMax: f.z2,
+        topY: +(f.yLow + i * rise).toFixed(3),
+        openSky: true, loc: LOC, sub: f.sub
+      });
+    }
+  });
+  PARKOUR_PLATFORMS.push(
+    { id: 'pf-mc-nstair-m1', xMin: 38.90, xMax: 40.00, zMin: -4.50, zMax: -1.55, topY: 1.89, openSky: true, loc: LOC, sub: '1F〜2F 踊り場' },
+    { id: 'pf-mc-nstair-u2', xMin: 43.00, xMax: 43.96, zMin: -4.30, zMax: -1.55, topY: 3.78, openSky: true, loc: LOC, sub: '2F 踊り場' },
+    { id: 'pf-mc-nstair-m2', xMin: 38.90, xMax: 40.00, zMin: -4.50, zMax: -1.55, topY: 5.58, openSky: true, loc: LOC, sub: '2F〜3F 踊り場' },
+    { id: 'pf-mc-nstair-u3', xMin: 43.00, xMax: 45.05, zMin: -3.00, zMax: -1.20, topY: 7.38, isHighPerch: true, openSky: true, loc: LOC, sub: '3F 踊り場' },
+    { id: 'pf-mc-nstair-lowwall', xMin: 38.90, xMax: 42.40, zMin: -4.95, zMax: -4.70, topY: 1.10, isHighPerch: true, isThinRail: true, openSky: true, loc: 'メディアC 北側 目隠し腰壁', sub: '1F' },
+    { id: 'pf-rf-mc-nw-tower', xMin: 36.00, xMax: 38.90, zMin: -4.50, zMax: -1.49, topY: 11.22, isHighPerch: true, openSky: true, loc: 'メディアセンター 屋上', sub: '屋上' }
+  );
+})();
+
 // 建物外壁・屋上塔屋壁・腰高フェンスの立体ソリッドAABB（yMax - 0.35 以上では上を歩ける！）
 const BUILDING_SOLIDS = [
   // 本館 1F-4F コア本体（屋上 Y=14.82 上は歩行可能）
@@ -1536,6 +1572,27 @@ const BUILDING_SOLIDS = [
   { xMin: 36.05, xMax: 43.95, zMin: -1.40, zMax: 18.25, yMin: 0.0, yMax: 11.20 },
   { xMin: 53.50, xMax: 63.45, zMin: -1.40, zMax: 18.25, yMin: 0.0, yMax: 11.20 },
   { xMin: 43.95, xMax: 53.50, zMin: 13.10, zMax: 18.25, yMin: 0.0, yMax: 11.20 },
+  // メディアセンター 北面（実写準拠）：北西タワー妻壁・1F北東張り出しブロック（2Fテラス Y=3.78 上は歩行可）
+  { xMin: 36.00, xMax: 38.90, zMin: -4.50, zMax: -1.49, yMin: 0.0, yMax: 11.20 },
+  { xMin: 43.96, xMax: 63.50, zMin: -4.50, zMax: -1.40, yMin: 0.0, yMax: 3.76 },
+  { xMin: 43.95, xMax: 53.50, zMin: -1.49, zMax: 4.03, yMin: 3.60, yMax: 7.36 },
+  // 北側外階段：中間踊り場 M1 下部の塊・フライト B 下部・1F 目隠し腰壁・3F スクリーン壁（出入口 X:43.96..45.2 は開放）
+  { xMin: 38.90, xMax: 40.00, zMin: -4.50, zMax: -1.55, yMin: 0.0, yMax: 1.87 },
+  { xMin: 40.00, xMax: 43.00, zMin: -3.00, zMax: -1.55, yMin: 0.0, yMax: 1.87 },
+  { xMin: 38.90, xMax: 42.40, zMin: -4.95, zMax: -4.70, yMin: 0.0, yMax: 1.10 },
+  { xMin: 45.20, xMax: 53.66, zMin: -1.49, zMax: -1.24, yMin: 7.38, yMax: 11.20 },
+  { xMin: 43.96, xMax: 45.20, zMin: -1.49, zMax: -1.24, yMin: 9.62, yMax: 11.20 },
+  // 2Fテラス 腰高パラペット・外階段の斜め手すり壁／踊り場手すり（通常歩行で転落せず、ジャンプでは飛び乗り可）
+  { xMin: 43.96, xMax: 63.50, zMin: -4.50, zMax: -4.25, yMin: 3.78, yMax: 4.78, groundOnly: true },
+  { xMin: 63.25, xMax: 63.50, zMin: -4.25, zMax: -1.49, yMin: 3.78, yMax: 4.78, groundOnly: true },
+  { xMin: 43.96, xMax: 44.21, zMin: -4.25, zMax: -3.00, yMin: 3.78, yMax: 4.78, groundOnly: true },
+  { xMin: 40.00, xMax: 43.00, zMin: -4.50, zMax: -4.30, yMin: 0.00, yMax: 2.94, groundOnly: true },
+  { xMin: 38.90, xMax: 40.00, zMin: -4.50, zMax: -4.42, yMin: 1.89, yMax: 2.97, groundOnly: true },
+  { xMin: 43.00, xMax: 43.96, zMin: -4.50, zMax: -4.30, yMin: 3.78, yMax: 4.78, groundOnly: true },
+  { xMin: 40.00, xMax: 43.00, zMin: -4.50, zMax: -4.30, yMin: 3.78, yMax: 6.63, groundOnly: true },
+  { xMin: 38.90, xMax: 40.00, zMin: -4.50, zMax: -4.42, yMin: 5.58, yMax: 6.66, groundOnly: true },
+  { xMin: 43.00, xMax: 45.20, zMin: -3.15, zMax: -3.00, yMin: 7.38, yMax: 8.38, groundOnly: true },
+  { xMin: 45.05, xMax: 45.20, zMin: -3.00, zMax: -1.49, yMin: 7.38, yMax: 8.60, groundOnly: true },
   // 体育館・格技室
   { xMin: -12.0, xMax: 30.0, zMin: -108.0, zMax: -74.0, yMin: 0.0, yMax: 10.6 },
   { xMin: 37.0,  xMax: 50.0, zMin: -71.0,  zMax: -36.0, yMin: 0.0, yMax: 7.4 },
@@ -2073,6 +2130,9 @@ function resolveCurrentLocationInfo(x, y, z, currentPlatform) {
   if (y >= 10.8 && z < -12.0) return { name: '特別教室棟 屋上', sub: '屋上' };
   if (y >= 10.8 && x > 35.0) return { name: 'メディアセンター 屋上', sub: '屋上' };
   if (y >= 10.6) return { name: '本館 4F 外廊下', sub: '4F' };
+  if (y >= 0.5 && x >= 38.8 && x <= 63.6 && z >= -5.0 && z <= -1.2) {
+    return { name: 'メディアC 北側外階段・テラス', sub: y >= 7.0 ? '3F' : (y >= 3.2 ? '2F' : '1F') };
+  }
   if (y >= 7.0) {
     if (x > 27.5 && z > 11.0) return { name: '3F 露天渡り廊下', sub: '3F' };
     if (x >= 11.5 && x <= 20.5 && z > -14.5 && z < 13.5) return { name: '屋上の渡り廊下', sub: '3F' };
