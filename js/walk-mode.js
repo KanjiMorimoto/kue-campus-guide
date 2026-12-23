@@ -3654,7 +3654,7 @@ export class CampusWalkController {
   _resolveTpsCamera(targetPos, desiredPos, activeZone, currentPlatform, safeDelta) {
     const isHighRoof = this.pos.y >= 10.9 && (!currentPlatform || currentPlatform.openSky);
     const isOpenSky = this.parachuteOpen || isHighRoof || !!(currentPlatform && currentPlatform.openSky) || !!(activeZone && activeZone.openSky && this.floor === 1);
-    const maxDist = this.parachuteOpen ? 3.05 : (isHighRoof ? 2.90 : (isOpenSky ? 2.65 : 2.38));
+    const maxDist = this.parachuteOpen ? 2.90 : (isHighRoof ? 2.90 : (isOpenSky ? 2.65 : 2.38));
     const minDist = 0.62;
     this._rayDir.subVectors(desiredPos, targetPos);
     const fullDist = this._rayDir.length();
@@ -4062,13 +4062,23 @@ export class CampusWalkController {
     const isHighRoof = this.pos.y >= 10.9 && (!this._currentPlatform || this._currentPlatform.openSky);
     const isCeleb = this.avatar.celebrating;
     const isGliding = this.parachuteOpen;
-    this._targetPos.set(this.pos.x, this.pos.y + (isCeleb ? 0.56 : (isGliding ? 1.04 : 0.90)), this.pos.z);
+    // Keep the cat's apparent on-screen size continuous while gliding: no big pull-back,
+    // only a tiny framing lift so the canopy fits, eased smoothly (no sudden zoom jump).
+    const baseDist = isHighRoof ? 2.88 : ((activeZone && activeZone.openSky && this.floor === 1) ? 2.60 : 2.35);
+    const goalDist = isCeleb ? 1.78 : (isGliding ? Math.max(baseDist, 2.45) : baseDist);
+    const goalLift = isCeleb ? 0.56 : (isGliding ? 0.97 : 0.90);
+    if (this._camDistSmooth === undefined) { this._camDistSmooth = goalDist; this._camLiftSmooth = goalLift; }
+    const camEase = 1 - Math.exp(-6.0 * safeDelta);
+    this._camDistSmooth += (goalDist - this._camDistSmooth) * camEase;
+    this._camLiftSmooth += (goalLift - this._camLiftSmooth) * camEase;
+    if (Math.abs(goalDist - this._camDistSmooth) < 0.002) this._camDistSmooth = goalDist;
+    if (Math.abs(goalLift - this._camLiftSmooth) < 0.002) this._camLiftSmooth = goalLift;
+    this._camZoomEasing = this._camDistSmooth !== goalDist || this._camLiftSmooth !== goalLift;
+    this._targetPos.set(this.pos.x, this.pos.y + this._camLiftSmooth, this.pos.z);
     const tpsPitch = Math.max(-0.58, Math.min(0.44, this.camPitch));
     const cP = Math.cos(tpsPitch);
     const sP = Math.sin(tpsPitch);
-    const nominalDist = isCeleb
-      ? 1.78
-      : (isGliding ? 2.98 : (isHighRoof ? 2.88 : ((activeZone && activeZone.openSky && this.floor === 1) ? 2.60 : 2.35)));
+    const nominalDist = this._camDistSmooth;
 
     this._desiredCamPos.set(
       this._targetPos.x + Math.sin(this.camYaw) * cP * nominalDist,
