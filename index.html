@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>京都教育大学附属高等学校 3Dキャンパスガイド</title>
-  <meta name="description" content="京都教育大学附属高等学校のパンフレット連携型3Dキャンパスガイド。朝・放課後・夕方の時間帯切替やパンフレットPDF閲覧、教室検索・経路案内・防災マップに対応。" />
+  <meta name="description" content="京都教育大学附属高等学校のパンフレット連携型3Dキャンパスガイド。朝・放課後・夕方の時間帯切替やパンフレットPDF閲覧、教室検索・経路案内・AEDマップに対応。" />
   <link rel="icon" type="image/png" href="./assets/favicon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -247,7 +247,7 @@
     </div>
   </section>
 
-  <!-- Bousai Mode Only (?mode=bousai): Compact AED Info Card -->
+  <!-- AED MAP Mode Only (?mode=aed / legacy ?mode=bousai): Compact AED Info Card -->
   <aside id="aed-card" class="aed-card glass" aria-hidden="true" aria-live="polite" aria-label="AED設置場所詳細">
     <div class="aed-card-top">
       <div class="aed-badges">
@@ -260,7 +260,7 @@
     <h2 id="aed-card-name" class="aed-card-name">AED設置場所名</h2>
     <p id="aed-card-desc" class="aed-card-desc"></p>
     <div class="aed-card-foot">
-      <span id="aed-card-coords" class="aed-card-coords">高さ --m</span>
+      <span id="aed-card-coords" class="aed-card-coords">設置場所</span>
       <button id="aed-card-focus" class="tool-btn active" type="button">再フォーカス</button>
     </div>
   </aside>
@@ -359,18 +359,15 @@
       </div>
     </div>
 
-    <!-- Bousai Mode (?mode=bousai): AED Vertical Floor & Building Ghost Bar -->
-    <div id="bousai-bar" class="bousai-bar glass" aria-label="AED設置フロア・建物透過切替">
+    <!-- AED MAP Mode (?mode=aed / legacy ?mode=bousai): AED locations & Building Ghost Bar -->
+    <div id="bousai-bar" class="bousai-bar glass" aria-label="AEDマップ（AED設置場所）">
       <div class="bousai-bar-head">
-        <span>❤️ AED 立体配置マップ（階数・高さ表示）</span>
-        <span class="bousai-bar-hint">AEDピンをタップで場所・目印を表示</span>
+        <span class="aed-bar-title"><svg class="aed-bar-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z"></path><path d="M13 8l-3 5h4l-2 4"></path></svg>AED MAP（AED設置場所 2箇所）</span>
+        <span class="bousai-bar-hint">ピンをタップで場所を表示</span>
       </div>
       <div id="bousai-filters" class="bousai-filters">
         <button class="bousai-chip active" type="button" data-bousai-floor="all" style="--chip-color:#dc2626;">すべて</button>
         <button class="bousai-chip" type="button" data-bousai-floor="1" style="--chip-color:#dc2626;">1F</button>
-        <button class="bousai-chip" type="button" data-bousai-floor="2" style="--chip-color:#dc2626;">2F</button>
-        <button class="bousai-chip" type="button" data-bousai-floor="3" style="--chip-color:#dc2626;">3F</button>
-        <button class="bousai-chip" type="button" data-bousai-floor="4" style="--chip-color:#dc2626;">4F</button>
         <span class="bousai-chip-sep" aria-hidden="true"></span>
         <button id="btn-bousai-ghost" class="bousai-chip bousai-ghost-chip active" type="button" aria-pressed="true" style="--chip-color:#0284c7;">建物透過: ON</button>
       </div>
@@ -452,19 +449,6 @@
         </div>
       </section>
 
-      <!-- Bousai Detail Info (Bousai Mode) -->
-      <section id="bousai-detail-box" class="bousai-detail-box" aria-label="防災設備詳細">
-        <div class="bousai-meta-grid">
-          <span class="bousai-meta-key">設置場所</span>
-          <span id="bousai-meta-loc"></span>
-          <span class="bousai-meta-key">対象階層</span>
-          <span id="bousai-meta-floor"></span>
-        </div>
-        <div class="bousai-actions">
-          <button id="btn-bousai-floor" class="tool-btn active" type="button">この階を表示</button>
-          <button id="btn-bousai-shelter" class="tool-btn" type="button">一次避難場所を見る</button>
-        </div>
-      </section>
     </div>
   </aside>
 
@@ -585,7 +569,7 @@
         <a class="mode-switch-link" data-mode-link="normal" href="./">広報</a>
         <a class="mode-switch-link" data-mode-link="walk" href="?mode=walk">ウォーク</a>
         <a class="mode-switch-link" data-mode-link="staff" href="?mode=staff">実務・測定</a>
-        <a class="mode-switch-link" data-mode-link="bousai" href="?mode=bousai">防災</a>
+        <a class="mode-switch-link" data-mode-link="bousai" href="?mode=aed">AED</a>
       </div>
     </div>
   </aside>

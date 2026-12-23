@@ -1,7 +1,7 @@
 /**
  * Kyoto Univ. of Education Senior High School — 3D Campus Guide App Controller
  * - URL ?mode=bousai mode branching (Pamphlet PR Mode vs Disaster Preparedness Mode)
- * - Relative-path JSON data loading (./data/spots.json & ./data/bousai.json)
+ * - Relative-path JSON data loading (./data/spots.json) + AED MAP data module (./js/aed-data.js)
  * - 3-phase time-of-day slider & smooth sky/lighting/pin transitions
  * - Spot & Bousai detail frosted-glass slide-in / mobile bottom sheet + PDF.js viewer
  * - Right-side Tools Drawer (Floor cutaway, Room search, 3D Route Navigation, Views, Measurement)
@@ -32,7 +32,8 @@ import { CampusWalkController } from './walk-mode.js';
 const urlParams = new URLSearchParams(window.location.search);
 const modeParam = urlParams.get('mode');
 const planParam = urlParams.get('plan');
-const isBousaiMode = modeParam === 'bousai';
+// AED MAP mode: ?mode=aed (new) + legacy ?mode=bousai / ?mode=disaster (backward compatible)
+const isBousaiMode = modeParam === 'aed' || modeParam === 'bousai' || modeParam === 'disaster';
 const isWalkMode = modeParam === 'walk';
 const isStaffMode = modeParam === 'staff' || (!isBousaiMode && !isWalkMode && !!planParam);
 
@@ -46,7 +47,6 @@ const PIN_ICONS = {
   camera: '<svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>',
   observatory: '<svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.8h6.1l-4.9 3.6 1.9 5.8L12 14.6l-5 3.6 1.9-5.8L4 8.8h6.1z"></path></svg>',
   aed: '<svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z"></path><path d="M13 8l-3 5h4l-2 4"></path></svg>',
-  extinguisher: '<svg viewBox="0 0 24 24"><path d="M12 2c2.5 3 4 5.5 4 8a4 4 0 0 1-8 0c0-2.5 1.5-5 4-8z"></path><path d="M9 19h6M10 15h4"></path></svg>',
   storage: '<svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>',
   shelter: '<svg viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg>'
 };
@@ -91,10 +91,7 @@ const pdfViewer = new PamphletPdfViewer({
 // UI State & Element References
 // ============================================================================
 let spotsData = null;
-let bousaiData = null;
 let activePhase = 'morning';
-let activeBousaiFilter = 'all';
-let activeBousaiItem = null;
 let walkController = null;
 
 const spotSheet = document.getElementById('spot-sheet');
@@ -106,11 +103,6 @@ const spotPhotoWrap = document.getElementById('spot-photo-wrap');
 const spotPhotoSlot = document.getElementById('spot-photo-slot');
 const spotPhotoCaption = document.getElementById('spot-photo-caption');
 const pdfSection = document.getElementById('pdf-section');
-const bousaiDetailBox = document.getElementById('bousai-detail-box');
-const bousaiMetaLoc = document.getElementById('bousai-meta-loc');
-const bousaiMetaFloor = document.getElementById('bousai-meta-floor');
-const btnBousaiFloor = document.getElementById('btn-bousai-floor');
-const btnBousaiShelter = document.getElementById('btn-bousai-shelter');
 
 const toolsDrawer = document.getElementById('tools-drawer');
 const btnOpenTools = document.getElementById('btn-open-tools');
@@ -143,12 +135,11 @@ document.querySelectorAll('.drawer-tab').forEach((btn) => {
   btn.addEventListener('click', () => switchDrawerTab(btn.dataset.dtab));
 });
 
-// Close Spot / Bousai Overlay Sheet
+// Close Spot Overlay Sheet
 function closeSpotSheet() {
   spotSheet.classList.remove('is-open');
   spotSheet.setAttribute('aria-hidden', 'true');
   campus.setActivePinId(null);
-  activeBousaiItem = null;
 }
 document.getElementById('btn-close-spot').addEventListener('click', closeSpotSheet);
 
@@ -203,7 +194,6 @@ function openSpotDetail(spot) {
   spotSummary.textContent = spot.summary || '';
 
   renderSpotPhoto(spot);
-  bousaiDetailBox.classList.remove('visible');
   pdfSection.classList.remove('hidden');
 
   spotSheet.classList.add('is-open');
@@ -211,44 +201,6 @@ function openSpotDetail(spot) {
 
   pdfViewer.openPage(spot.pdfPage || 1, spot);
 }
-
-// Open Bousai Item Detail Panel + Zoom Camera
-function openBousaiDetail(item) {
-  if (!item) return;
-  if (window.innerWidth <= 768) setToolsDrawerOpen(false);
-  activeBousaiItem = item;
-  campus.setActivePinId(item.id);
-  if (item.camTarget && item.camPos) {
-    campus.animateCameraTo(item.camTarget, item.camPos, 760);
-  }
-
-  const catInfo = bousaiData?.categories?.[item.type] || { label: '防災設備', color: '#ef4444' };
-  spotCatTag.textContent = catInfo.label;
-  spotPhaseTag.textContent = '防災・避難モード';
-  spotTitle.textContent = item.name;
-  spotSummary.textContent = item.description || '';
-
-  spotPhotoWrap.classList.add('hidden');
-  pdfSection.classList.add('hidden');
-  bousaiDetailBox.classList.add('visible');
-
-  bousaiMetaLoc.textContent = item.location || '校内';
-  bousaiMetaFloor.textContent = item.floor === 'all' ? '屋外・全体' : `${item.floor}F`;
-  btnBousaiFloor.textContent = item.floor === 'all' ? '全体表示で確認' : `${item.floor}F を切り出し表示`;
-
-  spotSheet.classList.add('is-open');
-  spotSheet.setAttribute('aria-hidden', 'false');
-}
-
-btnBousaiFloor.addEventListener('click', () => {
-  if (!activeBousaiItem) return;
-  campus.setFloor(activeBousaiItem.floor === 'all' ? 'all' : activeBousaiItem.floor);
-});
-
-btnBousaiShelter.addEventListener('click', () => {
-  const shelter = bousaiData?.items?.find((i) => i.type === 'shelter');
-  if (shelter) openBousaiDetail(shelter);
-});
 
 // ============================================================================
 // SunCalc True Solar Date & Time Controller (Normal & Staff Modes)
@@ -923,7 +875,7 @@ function scheduleStaffWeatherUpdate(dateParts) {
 }
 
 // ============================================================================
-// Bousai Mode (?mode=bousai): AED Vertical Placement & Building Ghost Controller
+// AED MAP Mode (?mode=aed, legacy ?mode=bousai): 2 AED locations & Building Ghost Controller
 // ============================================================================
 const aedCardEl = document.getElementById('aed-card');
 const aedCardFloorEl = document.getElementById('aed-card-floor');
@@ -957,8 +909,7 @@ function openAedCard(aed) {
   if (aedCardNameEl) aedCardNameEl.textContent = aed.name;
   if (aedCardDescEl) aedCardDescEl.textContent = aed.description || '';
   if (aedCardCoordsEl) {
-    const p = aed.position;
-    aedCardCoordsEl.textContent = `設置高さ ${p.y.toFixed(1)}m（X:${p.x}, Z:${p.z}）`;
+    aedCardCoordsEl.textContent = aed.place || `${aed.building} ${aed.floor}F`;
   }
 
   aedCardEl?.classList.add('is-open');
@@ -977,8 +928,8 @@ function renderBousaiAedPins(floorKey = 'all') {
     const match = isAll || Number(aed.floor) === targetFloor;
     return {
       id: aed.id,
-      title: `${aed.floor}F ${aed.building} ${aed.name}`,
-      shortTitle: `${aed.floor}F ${aed.building}`,
+      title: aed.name,
+      shortTitle: aed.name,
       pos: [aed.position.x, aed.position.y + 1.85, aed.position.z],
       accentColor: '#ef4444',
       variant: 'bousai',
@@ -1339,7 +1290,7 @@ renderRoomList();
 
 // ============================================================================
 // Bootstrap: Load Separated JSON Data & Activate Selected URL Mode
-//   4 Modes: PR (./) | Campus Walk (?mode=walk) | Staff (?mode=staff) | Bousai (?mode=bousai)
+//   4 Modes: PR (./) | Campus Walk (?mode=walk) | Staff (?mode=staff) | AED MAP (?mode=aed, legacy ?mode=bousai)
 // ============================================================================
 async function bootstrap() {
   const brandSubEl = document.getElementById('brand-sub');
@@ -1397,9 +1348,9 @@ async function bootstrap() {
     }
   } else if (isBousaiMode) {
     document.body.classList.add('mode-bousai');
-    document.title = '京都教育大学附属高等学校 防災・AED立体マップ';
-    brandSubEl.textContent = '防災・AED立体配置モード';
-    drawerModeLabel.textContent = '防災モード';
+    document.title = '京都教育大学附属高等学校 AEDマップ';
+    brandSubEl.textContent = 'AED MAP（AED設置場所）';
+    drawerModeLabel.textContent = 'AEDマップ';
     syncLabelsUI(false);
     setSolarPopoverOpen(false);
     campus.setOpenWorldVisualMode(false);
@@ -1410,6 +1361,8 @@ async function bootstrap() {
     campus.setBousaiVisible(true);
     campus.setBousaiFloor('all');
     renderBousaiAedPins('all');
+    // Overhead framing of both AEDs (本館1F 事務室 ⇄ 体育館入口) so new staff instantly grasp their relationship
+    campus.animateCameraTo([0, 0, -24], [-54, 160, 73], 900);
   } else {
     // PR Mode (./) & Independent Campus Walk Mode (?mode=walk)
     campus.setBousaiGhostMode(false);
@@ -1486,7 +1439,7 @@ async function bootstrap() {
       enterCampusWalk(true);
     });
 
-    // Smooth in-page transition for Walk <-> PR menu links, clean exit on Staff/Bousai navigation
+    // Smooth in-page transition for Walk <-> PR menu links, clean exit on Staff/AED MAP navigation
     document.querySelectorAll('.mode-switch-link').forEach((link) => {
       link.addEventListener('click', (e) => {
         const target = link.dataset.modeLink;

@@ -6,7 +6,7 @@
  * - Procedural Sky Dome & 3-phase time-of-day lighting/shadows (Morning / Afterschool / Evening)
  * - Evening Observatory Dome golden glow & pulsing starlight halo
  * - Architectural-viz leader-line building labels & interactive overlay pins
- * - 3D Bousai (Disaster Preparedness) equipment markers & shelter zones
+ * - AED MAP mode (?mode=aed): 3D AED location beacons (本館1F 事務室 / 体育館入口左外壁)
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -1468,7 +1468,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       // Vertical pilasters along East & West walls
       for (let z = -106; z <= -75; z += 5.1) {
         addBox(gymBody, 0.6, h + 0.1, 0.7, cx - w / 2 - 0.1, h / 2, z, wallMat);
-        addBox(gymBody, 0.6, h + 0.1, 0.7, cx + w / 2 + 0.1, h / 2, z, wallMat);
+        // 東面南端（体育館入口ポーチ・引き戸・AEDボックス位置）は付柱を省略して入口をすっきり見せる
+        if (z < -77.5) addBox(gymBody, 0.6, h + 0.1, 0.7, cx + w / 2 + 0.1, h / 2, z, wallMat);
       }
 
       // Iconic arched barrel-vault blue roof (かまぼこ型)
@@ -1516,6 +1517,230 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       athleticRoofGroup.add(gymRoof);
     }
     buildGymnasium();
+
+    // -------------------------------------------------------------------------
+    // 6B. 体育館入口（実写準拠）：かまぼこ型アーチ屋根付きスロープ＋一段高い入口ポーチ
+    //     ＋外置き下駄箱・引き戸サッシ＋入口左外壁の白い壁掛け AED ボックス
+    //     すべて軽量基本ジオメトリ＋MeshLambertMaterial、castShadow=false（Walk Mode 側は解析高さで接地）
+    //     ※ AED ボックス中心座標は js/aed-data.js の 'aed-gym-entrance' と完全一致（GYM_AED_BOX_POS）
+    // -------------------------------------------------------------------------
+    const GYM_AED_BOX_POS = { x: 26.96, y: 1.8, z: -74.0 };
+    function buildGymEntrance() {
+      const grp = new THREE.Group();
+      grp.name = 'GymEntranceApproach';
+      const GX = 26.8;                       // 体育館東面
+      const PORCH_Y = 0.5;                   // 入口ポーチ上面（地上 +0.5m）
+      const PX2 = 29.0, PZ1 = -77.85, PZ2 = -73.0;
+      const RX1 = 29.0, RX2 = 34.6, RZ1 = -74.9, RZ2 = -73.1; // スロープ（西＝高 / 東＝低）
+      const rampY = (x) => PORCH_Y * Math.max(0, Math.min(1, (RX2 - x) / (RX2 - RX1)));
+
+      const concMat = new THREE.MeshLambertMaterial({ color: 0xc4c6c2 });
+      const curbMat = new THREE.MeshLambertMaterial({ color: 0xaeb1ad });
+      const silverMat = new THREE.MeshLambertMaterial({ color: 0xd6dbe0, emissive: 0x2a2d30 });
+      const steelMat = new THREE.MeshLambertMaterial({ color: 0x8b9298 });
+      const archRoofMat = new THREE.MeshLambertMaterial({ color: 0x747c83, side: THREE.DoubleSide });
+      const beigeMat = new THREE.MeshLambertMaterial({ color: 0xc6b08a });
+      const sashMat = new THREE.MeshLambertMaterial({ color: 0xa9afb5 });
+      const glassMat = new THREE.MeshLambertMaterial({ color: 0x5a6c7c });
+      const whiteMat = new THREE.MeshLambertMaterial({ color: 0xf2f3f1 });
+      const blackMat = new THREE.MeshLambertMaterial({ color: 0x1b1d20 });
+
+      const box = (x1, x2, y1, y2, z1, z2, mat) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(x2 - x1, y2 - y1, z2 - z1), mat);
+        m.position.set((x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2);
+        m.castShadow = false;
+        m.receiveShadow = true;
+        grp.add(m);
+        return m;
+      };
+      // 側面プロファイル（XY）を Z 方向へ押し出す傾斜ソリッド
+      const sideExtrude = (pts, z1, z2, mat) => {
+        const shape = new THREE.Shape();
+        shape.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) shape.lineTo(pts[i][0], pts[i][1]);
+        shape.lineTo(pts[0][0], pts[0][1]);
+        const m = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: z2 - z1, bevelEnabled: false }), mat);
+        m.position.z = z1;
+        m.castShadow = false;
+        m.receiveShadow = true;
+        grp.add(m);
+        return m;
+      };
+      const pipeGeo = new THREE.CylinderGeometry(0.022, 0.022, 1, 6);
+      const upV = new THREE.Vector3(0, 1, 0);
+      const pipe = (x1, y1, z1, x2, y2, z2, mat = silverMat) => {
+        const a = new THREE.Vector3(x1, y1, z1);
+        const d = new THREE.Vector3(x2 - x1, y2 - y1, z2 - z1);
+        const len = d.length();
+        const m = new THREE.Mesh(pipeGeo, mat);
+        m.scale.set(1, len, 1);
+        m.quaternion.setFromUnitVectors(upV, d.normalize());
+        m.position.copy(a).addScaledVector(d, len * 0.5);
+        m.castShadow = false;
+        grp.add(m);
+        return m;
+      };
+
+      // 1) 一段高い入口ポーチ（踊り場スラブ）＋緩やかに登るコンクリートスロープ
+      box(GX, PX2, 0, PORCH_Y, PZ1, PZ2, concMat);
+      sideExtrude([[RX1, 0], [RX2, 0], [RX2, 0.012], [RX1, PORCH_Y]], RZ1, RZ2, concMat);
+      // 両側のコンクリート縁石（立ち上がり 0.15m、スロープ勾配に追従）
+      [[RZ1 - 0.15, RZ1], [RZ2, RZ2 + 0.15]].forEach(([z1, z2]) => {
+        sideExtrude([[RX1, 0], [RX2, 0], [RX2, 0.15], [RX1, PORCH_Y + 0.15]], z1, z2, curbMat);
+      });
+
+      // 2) シルバー金属パイプ手すり（スロープ両側＋ポーチ南縁）
+      const RAIL_H = 0.9;
+      [RZ1 - 0.075, RZ2 + 0.075].forEach((rz) => {
+        pipe(RX1, PORCH_Y + RAIL_H, rz, RX2, RAIL_H, rz);
+        pipe(RX1, PORCH_Y + RAIL_H - 0.45, rz, RX2, RAIL_H - 0.45, rz);
+        for (let x = RX1 + 0.25; x <= RX2 - 0.1; x += 1.35) {
+          pipe(x, rampY(x) + 0.15, rz, x, rampY(x) + RAIL_H, rz);
+        }
+      });
+      const porchRailZ = PZ2 - 0.05;
+      pipe(GX + 0.3, PORCH_Y + RAIL_H, porchRailZ, RX1, PORCH_Y + RAIL_H, porchRailZ);
+      [GX + 0.3, 27.95].forEach((x) => pipe(x, PORCH_Y, porchRailZ, x, PORCH_Y + RAIL_H, porchRailZ));
+
+      // 3) 支柱で支えた緩やかなかまぼこ型（アーチ）通路屋根（東端は既存の屋根付き通路 X=34.5〜 の平屋根へ突き合わせ）
+      const AX1 = 27.0, AX2 = 34.45, AZC = -74.0, A_HALF_W = 1.25, A_RISE = 0.4, A_CROWN = 3.35;
+      const AR = (A_HALF_W * A_HALF_W + A_RISE * A_RISE) / (2 * A_RISE);
+      const AHA = Math.asin(A_HALF_W / AR);
+      const A_SPRING = A_CROWN - A_RISE;
+      const archRoof = new THREE.Mesh(
+        new THREE.CylinderGeometry(AR, AR, AX2 - AX1, 14, 1, true, Math.PI / 2 - AHA, AHA * 2),
+        archRoofMat
+      );
+      archRoof.rotation.z = Math.PI / 2;
+      archRoof.position.set((AX1 + AX2) / 2, A_CROWN - AR, AZC);
+      archRoof.castShadow = false;
+      archRoof.name = 'GymApproachArchRoof';
+      grp.add(archRoof);
+      const ribGeo = new THREE.TorusGeometry(AR, 0.035, 4, 12, AHA * 2);
+      ribGeo.rotateZ(Math.PI / 2 - AHA);
+      ribGeo.rotateY(Math.PI / 2);
+      for (let x = AX1 + 0.4; x <= AX2 - 0.2; x += 1.6) {
+        const rib = new THREE.Mesh(ribGeo, steelMat);
+        rib.position.set(x, A_CROWN - AR - 0.03, AZC);
+        rib.castShadow = false;
+        grp.add(rib);
+      }
+      [AZC - A_HALF_W, AZC + A_HALF_W].forEach((ez) => {
+        box(AX1, AX2, A_SPRING - 0.14, A_SPRING + 0.02, ez - 0.06, ez + 0.06, steelMat);
+      });
+      [28.9, 31.5, 34.1].forEach((x) => {
+        box(x - 0.05, x + 0.05, 0, A_SPRING - 0.1, AZC - A_HALF_W - 0.05, AZC - A_HALF_W + 0.05, steelMat);
+        box(x - 0.05, x + 0.05, 0, A_SPRING - 0.1, AZC + A_HALF_W - 0.05, AZC + A_HALF_W + 0.05, steelMat);
+      });
+      // ポーチ北側（下駄箱上）の小さな軒
+      box(GX, PX2, 2.98, 3.12, PZ1, AZC - A_HALF_W + 0.05, concMat);
+
+      // 4) 入口まわりのベージュ外壁・引き戸サッシ
+      box(GX, GX + 0.06, PORCH_Y, 2.98, PZ1, -73.45, beigeMat);
+      box(GX + 0.06, GX + 0.12, PORCH_Y, PORCH_Y + 2.25, -76.7, -74.6, sashMat);
+      box(GX + 0.12, GX + 0.14, PORCH_Y + 0.08, PORCH_Y + 2.17, -76.62, -75.68, glassMat);
+      box(GX + 0.12, GX + 0.14, PORCH_Y + 0.08, PORCH_Y + 2.17, -75.62, -74.68, glassMat);
+
+      // 5) 外置き下駄箱（木目〜ベージュ、正面＝南向きにローポリ区画テクスチャ）
+      const rackCanvas = document.createElement('canvas');
+      rackCanvas.width = 128;
+      rackCanvas.height = 96;
+      const rc = rackCanvas.getContext('2d');
+      rc.fillStyle = '#b58a57';
+      rc.fillRect(0, 0, 128, 96);
+      const shoeCols = ['#f1f1ef', '#2b2f36', '#d64545', '#3f6fb5', '#e8e3d6'];
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 6; c++) {
+          const x = 4 + c * 20.5, y = 4 + r * 23;
+          rc.fillStyle = '#4a3624';
+          rc.fillRect(x, y, 17.5, 19);
+          if ((r * 7 + c * 3) % 4 !== 0) {
+            rc.fillStyle = shoeCols[(r * 5 + c) % shoeCols.length];
+            rc.fillRect(x + 2, y + 12, 13.5, 6);
+          }
+        }
+      }
+      const rackTex = new THREE.CanvasTexture(rackCanvas);
+      rackTex.colorSpace = THREE.SRGBColorSpace;
+      const woodMat = new THREE.MeshLambertMaterial({ color: 0xb58a57 });
+      const rackFrontMat = new THREE.MeshLambertMaterial({ map: rackTex });
+      const rack = box(27.2, 28.85, PORCH_Y, PORCH_Y + 1.25, PZ1, PZ1 + 0.4, woodMat);
+      rack.material = [woodMat, woodMat, woodMat, woodMat, rackFrontMat, woodMat];
+
+      // 6) 入口ドアすぐ左の白い壁掛け AED 収納ボックス（初回1回生成の CanvasTexture）
+      const aedCanvas = document.createElement('canvas');
+      aedCanvas.width = 200;
+      aedCanvas.height = 240;
+      const ac = aedCanvas.getContext('2d');
+      ac.fillStyle = '#f3f4f2';
+      ac.fillRect(0, 0, 200, 240);
+      ac.fillStyle = '#ffffff';
+      ac.fillRect(28, 26, 150, 54);
+      ac.strokeStyle = '#d7d9dc';
+      ac.lineWidth = 2;
+      ac.strokeRect(28, 26, 150, 54);
+      // 赤いハート＋黄色の稲妻矢印
+      ac.fillStyle = '#e0262f';
+      ac.beginPath();
+      ac.moveTo(56, 70);
+      ac.bezierCurveTo(30, 54, 34, 32, 47, 33);
+      ac.bezierCurveTo(52, 33, 55, 37, 56, 41);
+      ac.bezierCurveTo(57, 37, 60, 33, 65, 33);
+      ac.bezierCurveTo(78, 32, 82, 54, 56, 70);
+      ac.fill();
+      ac.strokeStyle = '#f5b700';
+      ac.lineWidth = 3;
+      ac.beginPath();
+      ac.moveTo(42, 56);
+      ac.lineTo(56, 50);
+      ac.lineTo(54, 57);
+      ac.lineTo(70, 49);
+      ac.stroke();
+      ac.fillStyle = '#e0262f';
+      ac.font = 'bold 34px sans-serif';
+      ac.textBaseline = 'middle';
+      ac.fillText('AED', 84, 52);
+      ac.fillStyle = '#222';
+      ac.font = 'bold 9px sans-serif';
+      ac.fillText('扉を開けると警報が鳴ります', 46, 74);
+      // 中央の小窓
+      ac.fillStyle = '#2e3a44';
+      ac.fillRect(70, 104, 80, 38);
+      ac.fillStyle = '#c9a85a';
+      ac.beginPath();
+      ac.arc(100, 128, 13, 0, Math.PI * 2);
+      ac.fill();
+      ac.strokeStyle = '#9aa0a6';
+      ac.lineWidth = 3;
+      ac.strokeRect(70, 104, 80, 38);
+      const aedTex = new THREE.CanvasTexture(aedCanvas);
+      aedTex.colorSpace = THREE.SRGBColorSpace;
+      const aedFrontMat = new THREE.MeshLambertMaterial({ map: aedTex });
+      const AB = GYM_AED_BOX_POS;
+      const aedGroup = new THREE.Group();
+      aedGroup.name = 'GymEntranceAEDBox';
+      const aedBody = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.6, 0.5),
+        [aedFrontMat, whiteMat, whiteMat, whiteMat, whiteMat, whiteMat]);
+      aedBody.position.set(AB.x, AB.y, AB.z);
+      aedGroup.add(aedBody);
+      const aedLid = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.025, 0.58), whiteMat);
+      aedLid.position.set(AB.x + 0.03, AB.y + 0.33, AB.z);
+      aedGroup.add(aedLid);
+      const aedLidGap = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.035, 0.48), blackMat);
+      aedLidGap.position.set(AB.x + 0.005, AB.y + 0.305, AB.z);
+      aedGroup.add(aedLidGap);
+      const aedHandle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.26, 0.035), blackMat);
+      aedHandle.position.set(AB.x + 0.115, AB.y - 0.04, AB.z + 0.2);
+      aedGroup.add(aedHandle);
+      aedGroup.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+      grp.add(aedGroup);
+
+      // 影は常に OFF（建物透過モードの solid 復帰時にも castShadow を再有効化させない）
+      grp.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.userData.origCastShadow = false; } });
+      athletic1FGroup.add(grp);
+    }
+    buildGymEntrance();
+
 
     // Training Room (トレーニングルーム), Martial Arts Hall (格技室) & North Covered Walkway
     function buildSubAthleticBuildings() {
@@ -3865,6 +4090,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       const mesh = new THREE.Mesh(geo, mat);
       mesh.position.set((x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2);
       mesh.castShadow = false;
+      mesh.userData.origCastShadow = false;
       mesh.receiveShadow = opts.receive !== false;
       if (opts.walkable) mesh.userData.walkableSurface = true;
       if (opts.name) mesh.name = opts.name;
@@ -5879,7 +6105,7 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     }
 
     // =========================================================================
-    // 11C. 3D BOUSAI (DISASTER PREPAREDNESS — VERTICAL AED VISUALIZATION)
+    // 11C. AED MAP MODE (?mode=aed — 2 AED locations: 本館1F 事務室 & 体育館入口左外壁)
     // =========================================================================
     const bousaiGroup = new THREE.Group();
     bousaiGroup.name = 'BousaiLayer';
@@ -6051,58 +6277,8 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     function focusAedItem(aed) {
       if (!aed || !aed.position) return;
       const { x, y, z } = aed.position;
-      animateCameraTo([x, y, z], [x - 16, y + 18, z + 26], 640);
-    }
-
-    function buildBousai3D(bousaiData) {
-      clearBousaiItems();
-      if (!bousaiData) return;
-
-      const catColors = bousaiData.categories || {};
-      (bousaiData.items || []).forEach((item) => {
-        const hex = (catColors[item.type]?.color) || '#ef4444';
-        const col = new THREE.Color(hex);
-        const grp = new THREE.Group();
-        grp.userData = { bousaiType: item.type, bousaiId: item.id };
-
-        if (item.type === 'shelter' && item.radius) {
-          const fill = new THREE.Mesh(
-            new THREE.CircleGeometry(item.radius, 36),
-            new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.20, side: THREE.DoubleSide, depthWrite: false })
-          );
-          fill.rotation.x = -Math.PI / 2;
-          fill.position.set(item.pos[0], 0.22, item.pos[2]);
-          grp.add(fill);
-
-          const ring = new THREE.Mesh(
-            new THREE.RingGeometry(item.radius - 0.8, item.radius + 0.5, 40),
-            new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false })
-          );
-          ring.rotation.x = -Math.PI / 2;
-          ring.position.set(item.pos[0], 0.26, item.pos[2]);
-          ring.userData.pulseRing = true;
-          grp.add(ring);
-        } else {
-          // Vertical glowing equipment beacon
-          const stem = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.18, 0.18, 6.2, 8),
-            new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.72 })
-          );
-          stem.position.set(item.pos[0], item.pos[1] + 3.1, item.pos[2]);
-          grp.add(stem);
-
-          const orb = new THREE.Mesh(
-            new THREE.SphereGeometry(0.95, 16, 12),
-            new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.55, roughness: 0.25 })
-          );
-          orb.position.set(item.pos[0], item.pos[1] + 6.4, item.pos[2]);
-          orb.userData.pulseOrb = true;
-          grp.add(orb);
-        }
-
-        bousaiGroup.add(grp);
-        bousaiItemObjects.push(grp);
-      });
+      const off = Array.isArray(aed.camOffset) ? aed.camOffset : [-16, 18, 26];
+      animateCameraTo([x, y, z], [x + off[0], y + off[1], z + off[2]], 640);
     }
 
     function setBousaiVisible(on) {
@@ -7167,7 +7343,6 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       setHighResShadows,
       setOverlayPins,
       setActivePinId,
-      buildBousai3D,
       buildBousaiAed3D,
       setBousaiVisible,
       setBousaiFilter,

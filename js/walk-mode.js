@@ -138,7 +138,10 @@ const WALK_ZONES = {
     { id: 'g1-gym-walk',        xMin: 35.10,  xMax: 36.50, zMin: -73.8,  zMax: -26.2, y: 0.00, ceilingY: 3.04 },
     // 1F 体育館入口前アプローチ（南側正面〜東側テニスコート脇）
     { id: 'g1-gym-front',       xMin: 11.5,   xMax: 36.65, zMin: -73.4,  zMax: -71.3, y: 0.00, openSky: true },
-    { id: 'g1-gym-east',        xMin: 30.7,   xMax: 36.65, zMin: -87.5,  zMax: -71.3, y: 0.00, openSky: true }
+    { id: 'g1-gym-east',        xMin: 30.7,   xMax: 36.65, zMin: -87.5,  zMax: -71.3, y: 0.00, openSky: true },
+    // 1F 体育館入口：かまぼこ屋根付きスロープ（東端 Y=0 → 西端 Y=0.5）＋一段高い入口ポーチ（Y=0.5、AEDボックス前）
+    { id: 'g1-gym-ramp',        xMin: 28.90,  xMax: 34.75, zMin: -74.85, zMax: -73.15, y: 0.00, openSky: true },
+    { id: 'g1-gym-porch',       xMin: 26.95,  xMax: 29.05, zMin: -77.70, zMax: -73.15, y: 0.50, openSky: true }
   ],
   2: [
     // 本館 2F 北側外廊下（西端手すり -46.35 の0.37m内側〜中央）
@@ -1414,6 +1417,13 @@ function getGroundHeight(floor, x, z, activeZone) {
   }
 
   // 4) 北側プロムナード・バレーコート・体育館への道（Z < -15.0）
+  // 体育館入口ポーチ（X: 26.8..29.0, Z: -77.85..-73.0, 上面 Y=0.5）＋屋根付きスロープ（X: 29.0..34.6 で Y=0.5→0 の一定勾配）
+  if (x >= 26.8 && x <= 29.0 && z >= -77.85 && z <= -73.0) {
+    return 0.50;
+  }
+  if (x > 29.0 && x < 34.6 && z >= -75.05 && z <= -72.95) {
+    return 0.50 * (34.6 - x) / 5.6;
+  }
   if (x >= -3.0 && x <= 34.0 && z >= -71.0 && z <= -36.0) {
     return 0.08; // バレーコート上面
   }
@@ -1556,6 +1566,13 @@ const PARKOUR_PLATFORMS = [
 })();
 
 // 建物外壁・屋上塔屋壁・腰高フェンスの立体ソリッドAABB（yMax - 0.35 以上では上を歩ける！）
+// 体育館入口：かまぼこ型アーチ屋根（頂部 Y≈3.3）・下駄箱上の軒（Y=3.12）・外置き下駄箱（Y=1.75）にもパルクールで乗れる
+PARKOUR_PLATFORMS.push(
+  { id: 'pf-gym-shoe-rack',  xMin: 27.20, xMax: 28.85, zMin: -77.85, zMax: -77.45, topY: 1.75, isHighPerch: true, openSky: true, loc: '体育館入口 下駄箱', sub: '1F' },
+  { id: 'pf-gym-porch-eave', xMin: 26.80, xMax: 29.00, zMin: -77.85, zMax: -75.20, topY: 3.12, isHighPerch: true, openSky: true, loc: '体育館入口 軒', sub: '屋根上' },
+  { id: 'pf-gym-arch-roof',  xMin: 27.00, xMax: 34.45, zMin: -74.75, zMax: -73.25, topY: 3.30, isHighPerch: true, openSky: true, loc: '体育館前 アーチ屋根', sub: '屋根上' }
+);
+
 const BUILDING_SOLIDS = [
   // 本館 1F-4F コア本体（屋上 Y=14.82 上は歩行可能）
   { xMin: -46.45, xMax: 27.45, zMin: 14.55, zMax: 25.45, yMin: 0.0, yMax: 14.78 },
@@ -1594,7 +1611,14 @@ const BUILDING_SOLIDS = [
   { xMin: 43.00, xMax: 45.20, zMin: -3.15, zMax: -3.00, yMin: 7.38, yMax: 8.38, groundOnly: true },
   { xMin: 45.05, xMax: 45.20, zMin: -3.00, zMax: -1.49, yMin: 7.38, yMax: 8.60, groundOnly: true },
   // 体育館・格技室
-  { xMin: -12.0, xMax: 30.0, zMin: -108.0, zMax: -74.0, yMin: 0.0, yMax: 10.6 },
+  { xMin: -12.0, xMax: 26.85, zMin: -108.0, zMax: -74.0, yMin: 0.0, yMax: 10.6 },
+  // 体育館 東付属棟（入口ポーチ北側、屋根 Y≈4.7）
+  { xMin: 26.85, xMax: 30.0, zMin: -108.0, zMax: -77.88, yMin: 0.0, yMax: 4.68 },
+  // 体育館入口スロープ両側・ポーチ南縁のパイプ手すり（接地時のみ・上端付近まで跳べば越えられる）
+  { xMin: 29.0,  xMax: 34.6,  zMin: -75.05, zMax: -74.90, yMin: 0.0, yMax: 1.40, groundOnly: true },
+  { xMin: 26.95, xMax: 34.6,  zMin: -73.10, zMax: -72.95, yMin: 0.0, yMax: 1.40, groundOnly: true },
+  // 外置き下駄箱（上面 Y=1.75 はジャンプで乗れる）
+  { xMin: 27.20, xMax: 28.85, zMin: -77.85, zMax: -77.45, yMin: 0.5, yMax: 1.73 },
   { xMin: 37.0,  xMax: 50.0, zMin: -71.0,  zMax: -36.0, yMin: 0.0, yMax: 7.4 },
   // 西側倉庫列・東側ロッカー列・北側フェンス（ジャンプで上に乗れる）
   { xMin: -63.45, xMax: -60.15, zMin: -24.95, zMax: -3.90, yMin: 0.0, yMax: 2.58 },

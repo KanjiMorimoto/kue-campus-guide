@@ -917,6 +917,16 @@ body.mode-staff .solar-pop-time-row {
 body.mode-bousai .time-bar { display: none; }
 body.mode-bousai .bousai-bar { display: flex; }
 
+.aed-bar-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.aed-bar-icon { flex: 0 0 auto; }
+
 .bousai-bar-head {
   display: flex;
   align-items: center;
@@ -1375,37 +1385,6 @@ body.mode-staff .staff-bar { display: flex; }
   border-radius: 6px;
   box-shadow: 0 6px 20px rgba(15, 23, 42, 0.16);
   background: #ffffff;
-}
-
-/* Bousai Details inside Spot Sheet */
-.bousai-detail-box {
-  display: none;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.bousai-detail-box.visible { display: flex; }
-
-.bousai-meta-grid {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 6px 12px;
-  padding: 12px;
-  border-radius: var(--radius-md);
-  background: var(--glass-bg-subtle);
-  border: 1px solid var(--surface-divider);
-  font-size: 12px;
-}
-
-.bousai-meta-key {
-  font-weight: 700;
-  color: var(--text-muted);
-}
-
-.bousai-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 /* ============================================================================
