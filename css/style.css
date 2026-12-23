@@ -3348,3 +3348,91 @@ body.mode-walk .walk-jump-btn {
   }
 }
 
+
+/* Sky Warp ("上空") Chip & Hot-Air Balloon Dive Prompt Pill (Zero backdrop-filter) */
+.walk-chip-sky {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.walk-sky-hint {
+  display: none;
+  position: fixed;
+  left: 50%;
+  bottom: calc(max(24px, env(safe-area-inset-bottom)) + 34px);
+  transform: translateX(-50%);
+  z-index: 44;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 213, 79, 0.55);
+  background: rgba(15, 23, 42, 0.84);
+  color: #fff8dc;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34);
+}
+
+.walk-sky-hint svg {
+  width: 16px;
+  height: 16px;
+  stroke: #ffd54f;
+  fill: none;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+
+body.walk-active .walk-sky-hint.is-visible {
+  display: inline-flex;
+}
+
+/* Idle Stroll Easter Egg Toast Pill (Zero backdrop-filter, inline SVG paw) */
+.walk-stroll-toast {
+  display: none;
+  position: fixed;
+  left: 50%;
+  bottom: calc(max(24px, env(safe-area-inset-bottom)) + 34px);
+  transform: translateX(-50%);
+  z-index: 44;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 23, 42, 0.84);
+  color: #f8fafc;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  max-width: calc(100vw - 28px);
+  pointer-events: none;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
+}
+
+.walk-stroll-toast svg {
+  width: 16px;
+  height: 16px;
+  fill: #f4b178;
+  flex-shrink: 0;
+}
+
+body.walk-active .walk-stroll-toast.is-visible {
+  display: inline-flex;
+}
+
+@media (max-width: 540px) {
+  .walk-stroll-toast {
+    font-size: 11.5px;
+    padding: 8px 14px;
+    white-space: normal;
+    text-align: center;
+  }
+}

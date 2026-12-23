@@ -600,9 +600,18 @@
           <button class="walk-chip" type="button" data-walk-loc="f2">本館 2F</button>
           <button class="walk-chip" type="button" data-walk-loc="f3">本館 3F</button>
         </div>
-        <div class="walk-pop-row">
+        <div class="walk-pop-row walk-pop-row-3">
           <button class="walk-chip" type="button" data-walk-loc="f4">本館 4F</button>
           <button class="walk-chip" type="button" data-walk-loc="special">特別教室棟</button>
+          <button class="walk-chip walk-chip-sky" type="button" data-walk-loc="sky">
+            <svg class="walk-chip-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3a6.5 6.5 0 0 0-6.5 6.5c0 3.3 2.5 5.9 4.1 7.5h4.8c1.6-1.6 4.1-4.2 4.1-7.5A6.5 6.5 0 0 0 12 3z"></path>
+              <line x1="10" y1="17" x2="10.4" y2="19.5"></line>
+              <line x1="14" y1="17" x2="13.6" y2="19.5"></line>
+              <rect x="9.5" y="19.5" width="5" height="2.4" rx="0.8"></rect>
+            </svg>
+            <span>上空</span>
+          </button>
         </div>
       </div>
 
@@ -665,6 +674,25 @@
     </svg>
     <span class="walk-jump-label">JUMP</span>
   </button>
+
+  <div id="walk-sky-hint" class="walk-sky-hint" aria-live="polite" aria-hidden="true">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <polyline points="6 9 12 15 18 9"></polyline>
+      <line x1="12" y1="4" x2="12" y2="15"></line>
+    </svg>
+    <span>ジャンプでダイブ！</span>
+  </div>
+
+  <div id="walk-stroll-toast" class="walk-stroll-toast" aria-live="polite" aria-hidden="true">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <ellipse cx="12" cy="15.2" rx="4.4" ry="3.4"></ellipse>
+      <circle cx="7.2" cy="10.4" r="1.7"></circle>
+      <circle cx="10.4" cy="8.2" r="1.7"></circle>
+      <circle cx="13.6" cy="8.2" r="1.7"></circle>
+      <circle cx="16.8" cy="10.4" r="1.7"></circle>
+    </svg>
+    <span id="walk-stroll-text">お散歩に出かけました（操作すると戻ってきます）</span>
+  </div>
 
   <button id="walk-portal-pill" class="walk-portal-pill" type="button" aria-live="polite">
     <span class="walk-portal-diamond" aria-hidden="true"></span>
