@@ -2966,7 +2966,7 @@ body.walk-active .walk-portal-pill.is-visible {
   position: fixed;
   top: 14px;
   left: 14px;
-  z-index: 41;
+  z-index: 43;
   display: none;
   flex-direction: column;
   align-items: flex-start;
@@ -3023,9 +3023,11 @@ body.mode-walk .walk-top-left {
 /* Star Hunt Counter Pill + Sound Toggle + Complete RETRY */
 .walk-star-bar {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  pointer-events: auto;
+  max-width: calc(100vw - 112px);
+  pointer-events: none;
 }
 
 .walk-star-pill {
@@ -3040,6 +3042,7 @@ body.mode-walk .walk-top-left {
   color: #f8fafc;
   font-family: 'Inter', 'Noto Sans JP', system-ui, sans-serif;
   box-shadow: 0 8px 20px rgba(4, 10, 24, 0.28);
+  pointer-events: auto;
   transition: border-color 0.22s ease, background 0.22s ease, transform 0.16s ease;
 }
 
@@ -3099,6 +3102,9 @@ body.mode-walk .walk-top-left {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   box-shadow: 0 6px 16px rgba(4, 10, 24, 0.26);
   transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
@@ -3151,6 +3157,9 @@ body.mode-walk .walk-top-left {
   font-weight: 800;
   letter-spacing: 0.08em;
   cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   box-shadow: 0 6px 18px rgba(4, 10, 24, 0.32);
   transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
 }
@@ -3464,6 +3473,7 @@ body.walk-active .walk-emote-arc.is-open {
   font-family: 'Inter', 'Noto Sans JP', system-ui, sans-serif;
   cursor: pointer;
   pointer-events: auto;
+  touch-action: manipulation;
   box-shadow: 0 6px 16px rgba(4, 10, 24, 0.28);
   transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
   -webkit-tap-highlight-color: transparent;

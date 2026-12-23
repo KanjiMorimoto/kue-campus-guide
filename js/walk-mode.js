@@ -963,6 +963,12 @@ class ProceduralCatAvatar {
     );
 
     this.stopYawnAndDoze();
+    if (this.celebrating) {
+      this.celebrating = false;
+      this.celebrateTimer = 0;
+      this._celebrateHoldApplied = false;
+      this.setHappyEyes(false);
+    }
     this.sitProgress = 0;
     this._sittingOnPerch = false;
     this.perchIdleTimer = 0;
@@ -1014,6 +1020,10 @@ class ProceduralCatAvatar {
 
   isEmoteAnimating() {
     return !!this.emoteType && !this.emoteHolding;
+  }
+
+  isCelebrationPlaying() {
+    return this.celebrating && !this._celebrateHoldApplied;
   }
 
   _resetEarsAndMouth() {
@@ -1085,6 +1095,8 @@ class ProceduralCatAvatar {
     this.bodyGroup.rotation.set(0, 0, 0);
     this.headGroup.position.set(0, 0.086, 0.186);
     this.headGroup.rotation.set(0, 0, 0);
+    this.tailBase.rotation.set(0, 0, 0);
+    this.tailMid.rotation.set(0, 0, 0);
     this._idlePoseApplied = false;
   }
 
@@ -3969,10 +3981,31 @@ export class CampusWalkController {
     this._pendingCelebration = false;
     this._celebrateTargetYaw = null;
     this._celebrateLockUntil = 0;
+    this._cancelIdleEgg();
+    if (this.avatar) {
+      this.avatar.sitProgress = 0;
+      this.avatar.groundSitActive = false;
+      this.avatar._sittingOnPerch = false;
+      this.avatar.perchIdleTimer = 0;
+      this.avatar._suppressPerchSit = false;
+      this.avatar.legs.fl.rotation.set(0, 0, 0);
+      this.avatar.legs.fr.rotation.set(0, 0, 0);
+      this.avatar.legs.bl.rotation.set(0, 0, 0);
+      this.avatar.legs.br.rotation.set(0, 0, 0);
+      this.avatar.bodyGroup.scale.set(1, 1, 1);
+      this.avatar.bodyGroup.position.y = this.avatar.baseBodyY;
+      this.avatar.bodyGroup.rotation.set(0, 0, 0);
+      this.avatar.headGroup.position.set(0, 0.086, 0.186);
+      this.avatar.headGroup.rotation.set(0, 0, 0);
+      this.avatar.tailBase.rotation.set(0, 0, 0);
+      this.avatar.tailMid.rotation.set(0, 0, 0);
+      this.avatar._idlePoseApplied = false;
+    }
     if (this.starHunt) {
       this.starHunt.resetAndSpawn();
       this._syncStarHud(false);
     }
+    this._syncEmoteTriggerState();
     if (this.active) this.wakeWalkRender();
   }
 
@@ -4079,7 +4112,7 @@ export class CampusWalkController {
     if (!this.active || !this.grounded || this.skydiving) return false;
     if (this.skyBalloon && this.skyBalloon.isActive()) return false;
     if (this.parachuteOpen) return false;
-    if (this.avatar.celebrating || this._pendingCelebration) return false;
+    if (this._pendingCelebration || (this.avatar && this.avatar.isCelebrationPlaying())) return false;
     return true;
   }
 
@@ -4123,9 +4156,12 @@ export class CampusWalkController {
   _triggerEmote(type) {
     if (!this._canOpenEmoteMenu()) return;
     this._setEmoteMenuOpen(false);
-    // Clear idle timers without snapping pose first so startEmote() smoothly stands up from sit/doze/loaf
+    // Clear idle timers & any post-celebration hold without snapping pose first so startEmote() smoothly stands up
     this._clearIdleEggTimers();
     this._idleEggState = 'none';
+    this._pendingCelebration = false;
+    this._celebrateTargetYaw = null;
+    this._celebrateLockUntil = 0;
     if (type === 'groom') {
       this.avatarYaw = this.camYaw + Math.PI * 0.72;
     }
@@ -4134,6 +4170,7 @@ export class CampusWalkController {
     else if (type === 'loaf') this.starSynth.playPurr();
     else if (type === 'stretch') this.starSynth.playStretchSigh();
     else if (type === 'scratch') this.starSynth.playEarScratch();
+    this._syncEmoteTriggerState();
     this.wakeWalkRender();
   }
 
@@ -4323,6 +4360,9 @@ export class CampusWalkController {
     }
 
     if (this.elSoundBtn) {
+      this.elSoundBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+      this.elSoundBtn.addEventListener('mousedown', (e) => e.stopPropagation());
+      this.elSoundBtn.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
       this.elSoundBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         this._toggleSound();
@@ -4331,6 +4371,9 @@ export class CampusWalkController {
     }
 
     if (this.elStarRetry) {
+      this.elStarRetry.addEventListener('pointerdown', (e) => e.stopPropagation());
+      this.elStarRetry.addEventListener('mousedown', (e) => e.stopPropagation());
+      this.elStarRetry.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
       this.elStarRetry.addEventListener('click', (e) => {
         e.stopPropagation();
         this.starSynth.unlock();
@@ -5424,8 +5467,10 @@ export class CampusWalkController {
     // Trigger Maneki-Neko pose once grounded, turning cat to 3/4 face camera so smiling (^ ^) eyes & waving paw shine
     if (this._pendingCelebration && this.grounded) {
       this._pendingCelebration = false;
+      this._cancelIdleEgg();
       this.avatar.startCelebration();
       this._celebrateTargetYaw = this.camYaw + Math.PI - 0.32;
+      this._syncEmoteTriggerState();
       this.wakeWalkRender();
     }
     if (this._celebrateTargetYaw !== null && this.avatar.celebrating) {
@@ -5455,6 +5500,7 @@ export class CampusWalkController {
       dashing: isDashing && dashSpeedRatio > 0.15,
       onFootstep: (dashStep) => this.starSynth.playPawStep(dashStep)
     });
+    this._syncEmoteTriggerState();
 
     // 7) Wide-View Cat TPS Chase Camera (frames full paw-print canopy while gliding; frames close on 7/7 celebration!)
     const activeZone = findZone(this.floor, this.pos.x, this.pos.z);
