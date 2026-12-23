@@ -3782,7 +3782,6 @@ export class CampusWalkController {
     this.elPopover = document.getElementById('walk-popover');
     this.elSignsLayer = document.getElementById('walk-signs-layer');
     this.elSkyHint = document.getElementById('walk-sky-hint');
-    this.elEmoteDock = document.getElementById('walk-emote-dock');
     this.elEmoteTrigger = document.getElementById('walk-emote-trigger');
     this.elEmoteArc = document.getElementById('walk-emote-arc');
     this._emoteMenuOpen = false;
@@ -4356,6 +4355,8 @@ export class CampusWalkController {
 
     if (this.elEmoteArc) {
       this.elEmoteArc.addEventListener('pointerdown', (e) => e.stopPropagation());
+      this.elEmoteArc.addEventListener('mousedown', (e) => e.stopPropagation());
+      this.elEmoteArc.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
       this.elEmoteArc.querySelectorAll('[data-walk-emote]').forEach((btn) => {
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -4624,10 +4625,9 @@ export class CampusWalkController {
       this.elHud.setAttribute('aria-hidden', 'false');
       this.elHud.classList.remove('is-dimmed');
     }
-    if (this.elEmoteDock) this.elEmoteDock.setAttribute('aria-hidden', 'false');
+    if (this.elTopLeft) this.elTopLeft.setAttribute('aria-hidden', 'false');
     this._lastEmoteBtnEnabled = null;
     this._syncEmoteTriggerState();
-    if (this.elTopLeft) this.elTopLeft.setAttribute('aria-hidden', 'false');
     if (this.elJumpBtn) this.elJumpBtn.setAttribute('aria-hidden', 'false');
     this._setPopoverOpen(false);
     this._touchHudActivity();
@@ -4714,7 +4714,6 @@ export class CampusWalkController {
     this.walkGroup.visible = false;
     document.body.classList.remove('walk-active', 'mode-walk');
     if (this.elHud) this.elHud.setAttribute('aria-hidden', 'true');
-    if (this.elEmoteDock) this.elEmoteDock.setAttribute('aria-hidden', 'true');
 
     // Completely revert Open-World Anime shaders, breeze, lighting, seasons & material vibrancy
     this.campus.setWalkFrameCallback(null);

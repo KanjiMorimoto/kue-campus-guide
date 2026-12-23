@@ -657,6 +657,16 @@
         </svg>
       </button>
 
+      <button id="walk-emote-trigger" class="walk-mini-btn walk-emote-trigger" type="button" aria-label="猫の仕草メニュー (E)" aria-haspopup="menu" aria-expanded="false" title="猫の仕草 (E)">
+        <svg class="walk-paw-svg" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 12.2c-2.85 0-5.15 2.05-5.15 4.45 0 1.75 1.38 2.95 3.05 2.95.88 0 1.48-.32 2.1-.32.62 0 1.22.32 2.1.32 1.67 0 3.05-1.2 3.05-2.95 0-2.4-2.3-4.45-5.15-4.45z"></path>
+          <ellipse cx="6.2" cy="10.4" rx="2.05" ry="2.55" transform="rotate(-18 6.2 10.4)"></ellipse>
+          <ellipse cx="9.85" cy="7.35" rx="2.05" ry="2.65" transform="rotate(-6 9.85 7.35)"></ellipse>
+          <ellipse cx="14.15" cy="7.35" rx="2.05" ry="2.65" transform="rotate(6 14.15 7.35)"></ellipse>
+          <ellipse cx="17.8" cy="10.4" rx="2.05" ry="2.55" transform="rotate(18 17.8 10.4)"></ellipse>
+        </svg>
+      </button>
+
       <button id="walk-star-retry" class="walk-retry-btn" type="button" aria-label="星を再配置してリトライ">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <polyline points="23 4 23 10 17 10"></polyline>
@@ -665,35 +675,6 @@
         <span>RETRY</span>
       </button>
     </div>
-  </div>
-
-  <button id="walk-jump-btn" class="walk-jump-btn" type="button" aria-label="ジャンプ" aria-hidden="true">
-    <svg viewBox="0 0 28 28" aria-hidden="true">
-      <polyline points="8 15 14 8 20 15"></polyline>
-      <path d="M9 21 Q14 17.5 19 21"></path>
-    </svg>
-    <span class="walk-jump-label">JUMP</span>
-  </button>
-
-  <div id="walk-sky-hint" class="walk-sky-hint" aria-live="polite" aria-hidden="true">
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <polyline points="6 9 12 15 18 9"></polyline>
-      <line x1="12" y1="4" x2="12" y2="15"></line>
-    </svg>
-    <span>ジャンプでダイブ！</span>
-  </div>
-
-  <!-- Top-Center Subtle Clear Glass Emote Button & 4-Emote Menu (?mode=walk only, zero emojis) -->
-  <div id="walk-emote-dock" class="walk-emote-dock" aria-hidden="true">
-    <button id="walk-emote-trigger" class="walk-emote-trigger" type="button" aria-label="猫の仕草メニュー (E)" aria-haspopup="menu" aria-expanded="false" title="猫の仕草 (E)">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M12 13.4c-2.2 0-3.8 1.4-3.8 3.1 0 1.3 1.1 2.2 2.4 2.2.6 0 1-.2 1.4-.2s.8.2 1.4.2c1.3 0 2.4-.9 2.4-2.2 0-1.7-1.6-3.1-3.8-3.1z"></path>
-        <circle cx="7.4" cy="10.8" r="1.45"></circle>
-        <circle cx="10.4" cy="8.4" r="1.45"></circle>
-        <circle cx="13.6" cy="8.4" r="1.45"></circle>
-        <circle cx="16.6" cy="10.8" r="1.45"></circle>
-      </svg>
-    </button>
 
     <div id="walk-emote-arc" class="walk-emote-arc" role="menu" aria-label="猫の仕草メニュー" aria-hidden="true">
       <button class="walk-emote-btn" type="button" role="menuitem" data-walk-emote="groom" title="毛づくろい (1)">
@@ -727,6 +708,22 @@
         <span>耳かき</span>
       </button>
     </div>
+  </div>
+
+  <button id="walk-jump-btn" class="walk-jump-btn" type="button" aria-label="ジャンプ" aria-hidden="true">
+    <svg viewBox="0 0 28 28" aria-hidden="true">
+      <polyline points="8 15 14 8 20 15"></polyline>
+      <path d="M9 21 Q14 17.5 19 21"></path>
+    </svg>
+    <span class="walk-jump-label">JUMP</span>
+  </button>
+
+  <div id="walk-sky-hint" class="walk-sky-hint" aria-live="polite" aria-hidden="true">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <polyline points="6 9 12 15 18 9"></polyline>
+      <line x1="12" y1="4" x2="12" y2="15"></line>
+    </svg>
+    <span>ジャンプでダイブ！</span>
   </div>
 
 
