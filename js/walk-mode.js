@@ -1566,11 +1566,14 @@ const PARKOUR_PLATFORMS = [
 })();
 
 // 建物外壁・屋上塔屋壁・腰高フェンスの立体ソリッドAABB（yMax - 0.35 以上では上を歩ける！）
-// 体育館入口：かまぼこ型アーチ屋根（頂部 Y≈3.3）・下駄箱上の軒（Y=3.12）・外置き下駄箱（Y=1.75）にもパルクールで乗れる
+// 体育館入口・連続アーチ通路屋根・格技室玄関庇・特別教室棟1F東庇（赤線ルート全域を屋根上で端から端までパルクール横断可能）
 PARKOUR_PLATFORMS.push(
-  { id: 'pf-gym-shoe-rack',  xMin: 27.20, xMax: 28.85, zMin: -77.85, zMax: -77.45, topY: 1.75, isHighPerch: true, openSky: true, loc: '体育館入口 下駄箱', sub: '1F' },
-  { id: 'pf-gym-porch-eave', xMin: 26.80, xMax: 29.00, zMin: -77.85, zMax: -75.20, topY: 3.12, isHighPerch: true, openSky: true, loc: '体育館入口 軒', sub: '屋根上' },
-  { id: 'pf-gym-arch-roof',  xMin: 27.00, xMax: 34.45, zMin: -74.75, zMax: -73.25, topY: 3.30, isHighPerch: true, openSky: true, loc: '体育館前 アーチ屋根', sub: '屋根上' }
+  { id: 'pf-gym-shoe-rack',    xMin: 27.20, xMax: 28.85, zMin: -77.85, zMax: -77.45, topY: 1.75, isHighPerch: true, openSky: true, loc: '体育館入口 下駄箱', sub: '1F' },
+  { id: 'pf-gym-porch-eave',   xMin: 26.80, xMax: 29.08, zMin: -77.95, zMax: -75.20, topY: 3.12, isHighPerch: true, openSky: true, loc: '体育館入口 屋根', sub: '屋根上' },
+  { id: 'pf-gym-arch-roof',    xMin: 26.80, xMax: 37.05, zMin: -75.25, zMax: -72.75, topY: 3.35, isArch: true, archAxis: 'x', archCenter: -74.0,  archHW: 1.25, archR: 2.153125, isHighPerch: true, openSky: true, loc: '体育館前 アーチ屋根', sub: '屋根上' },
+  { id: 'pf-north-walk-arch',  xMin: 34.55, xMax: 37.05, zMin: -75.25, zMax: -26.00, topY: 3.35, isArch: true, archAxis: 'z', archCenter: 35.8,   archHW: 1.25, archR: 2.153125, isHighPerch: true, openSky: true, loc: '体育館通路 アーチ屋根', sub: '屋根上' },
+  { id: 'pf-dojo-arch-canopy', xMin: 36.85, xMax: 38.15, zMin: -49.35, zMax: -44.15, topY: 4.06, isArch: true, archAxis: 'x', archCenter: -46.75, archHW: 2.60, archR: 5.311,    isHighPerch: true, openSky: true, loc: '格技室 玄関庇', sub: '屋根上' },
+  { id: 'pf-spec-east-eave',   xMin: 34.50, xMax: 37.05, zMin: -26.05, zMax: -13.10, topY: 3.08, isHighPerch: true, openSky: true, loc: '特別教室棟 1F東庇', sub: '屋根上' }
 );
 
 const BUILDING_SOLIDS = [
@@ -1665,6 +1668,11 @@ function getPlatformSurfaceY(pf, x, z, padExtra = 0) {
   }
   const pad = padExtra + (pf.isThinRail ? 0.18 : 0.06);
   if (x >= pf.xMin - pad && x <= pf.xMax + pad && z >= pf.zMin - pad && z <= pf.zMax + pad) {
+    if (pf.isArch) {
+      const coord = pf.archAxis === 'z' ? x : z;
+      const u = Math.min(pf.archHW, Math.abs(coord - pf.archCenter));
+      return pf.topY - pf.archR + Math.sqrt(Math.max(0, pf.archR * pf.archR - u * u));
+    }
     return pf.topY;
   }
   return null;

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>京都教育大学附属高等学校 3Dキャンパスガイド</title>
-  <meta name="description" content="京都教育大学附属高等学校のパンフレット連携型3Dキャンパスガイド。朝・放課後・夕方の時間帯切替やパンフレットPDF閲覧、教室検索・経路案内・AEDマップに対応。" />
+  <meta name="description" content="京都教育大学附属高等学校の3Dキャンパスマップ。朝・放課後・夕方の時間帯切替、キャンパスウォーク、教室検索・経路案内・実務測定・AEDマップに対応。" />
   <link rel="icon" type="image/png" href="./assets/favicon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -55,7 +55,7 @@
     </button>
   </div>
 
-  <!-- PR Mode Only: Refined Pill Launcher into Independent Campus Walk Mode (?mode=walk) -->
+  <!-- Normal Map: Refined Pill Launcher into Independent Campus Walk Mode (?mode=walk) -->
   <button id="btn-start-walk" class="walk-launch-btn glass" type="button" title="キャンパスウォークモードで校内を歩く">
     <svg class="walk-launch-svg" viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="12" cy="12" r="9"></circle>
@@ -405,53 +405,6 @@
     </div>
   </nav>
 
-  <!-- Spot / Bousai Detail & Embedded PDF.js Pamphlet Sheet -->
-  <aside id="spot-sheet" class="spot-sheet glass" aria-hidden="true" aria-label="スポット詳細とパンフレット">
-    <div class="sheet-handle" aria-hidden="true"></div>
-    <div class="spot-sheet-header">
-      <div>
-        <div class="spot-meta-row">
-          <span id="spot-cat-tag" class="spot-cat-tag">スポット</span>
-          <span id="spot-phase-tag" class="spot-phase-tag"></span>
-        </div>
-        <h2 id="spot-title" class="spot-title">スポット名</h2>
-      </div>
-      <button id="btn-close-spot" class="icon-close-btn" type="button" aria-label="パネルを閉じる">×</button>
-    </div>
-
-    <div class="spot-sheet-body">
-      <p id="spot-summary" class="spot-summary"></p>
-
-      <!-- Photo Preview (for Sunset / Observatory Spots) -->
-      <div id="spot-photo-wrap" class="spot-photo-wrap hidden">
-        <div id="spot-photo-slot"></div>
-        <div id="spot-photo-caption" class="spot-photo-caption"></div>
-      </div>
-
-      <!-- Embedded PDF.js Pamphlet Viewer (Normal Mode) -->
-      <section id="pdf-section" class="pdf-section" aria-label="パンフレットPDFプレビュー">
-        <div class="pdf-toolbar">
-          <div class="pdf-ctrl-group">
-            <button id="pdf-prev" class="pdf-btn" type="button" aria-label="前のページ">‹ 前</button>
-            <span id="pdf-page-label" class="pdf-page-label">P.1 / 16</span>
-            <button id="pdf-next" class="pdf-btn" type="button" aria-label="次のページ">次 ›</button>
-          </div>
-          <div class="pdf-ctrl-group">
-            <button id="pdf-zoom-out" class="pdf-btn" type="button" aria-label="縮小">−</button>
-            <span id="pdf-zoom-label" class="pdf-zoom-label">100%</span>
-            <button id="pdf-zoom-in" class="pdf-btn" type="button" aria-label="拡大">＋</button>
-            <button id="pdf-fit" class="pdf-btn" type="button" title="幅に合わせる">標準</button>
-          </div>
-        </div>
-        <div id="pdf-status" class="pdf-status"></div>
-        <div id="pdf-stage" class="pdf-stage">
-          <canvas id="pdf-canvas" class="pdf-canvas"></canvas>
-        </div>
-      </section>
-
-    </div>
-  </aside>
-
   <!-- Right-Side Frosted Glass Tools Drawer (Floor, Search, Route, Views, Measurement) -->
   <aside id="tools-drawer" class="tools-drawer glass" aria-hidden="true" aria-label="詳細ツールと検索">
     <div class="drawer-header">
@@ -564,9 +517,9 @@
     </div>
 
     <div class="drawer-footer">
-      <span id="drawer-mode-label">広報モード</span>
+      <span id="drawer-mode-label">通常マップ</span>
       <div class="mode-links">
-        <a class="mode-switch-link" data-mode-link="normal" href="./">広報</a>
+        <a class="mode-switch-link" data-mode-link="normal" href="./">通常マップ</a>
         <a class="mode-switch-link" data-mode-link="walk" href="?mode=walk">ウォーク</a>
         <a class="mode-switch-link" data-mode-link="staff" href="?mode=staff">実務・測定</a>
         <a class="mode-switch-link" data-mode-link="bousai" href="?mode=aed">AED</a>

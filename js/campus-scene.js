@@ -1602,38 +1602,62 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       pipe(GX + 0.3, PORCH_Y + RAIL_H, porchRailZ, RX1, PORCH_Y + RAIL_H, porchRailZ);
       [GX + 0.3, 27.95].forEach((x) => pipe(x, PORCH_Y, porchRailZ, x, PORCH_Y + RAIL_H, porchRailZ));
 
-      // 3) 支柱で支えた緩やかなかまぼこ型（アーチ）通路屋根（東端は既存の屋根付き通路 X=34.5〜 の平屋根へ突き合わせ）
-      const AX1 = 27.0, AX2 = 34.45, AZC = -74.0, A_HALF_W = 1.25, A_RISE = 0.4, A_CROWN = 3.35;
+      // 3) 支柱で支えた緩やかなかまぼこ型（アーチ）通路屋根（明るいグレー〜オフホワイト系、東端は 45°マイターで南北通路と完全連結）
+      const W_CX = 35.8, AZC = -74.0, A_HALF_W = 1.25, A_RISE = 0.4, A_CROWN = 3.35;
       const AR = (A_HALF_W * A_HALF_W + A_RISE * A_RISE) / (2 * A_RISE);
       const AHA = Math.asin(A_HALF_W / AR);
       const A_SPRING = A_CROWN - A_RISE;
-      const archRoof = new THREE.Mesh(
-        new THREE.CylinderGeometry(AR, AR, AX2 - AX1, 14, 1, true, Math.PI / 2 - AHA, AHA * 2),
-        archRoofMat
-      );
-      archRoof.rotation.z = Math.PI / 2;
-      archRoof.position.set((AX1 + AX2) / 2, A_CROWN - AR, AZC);
-      archRoof.castShadow = false;
-      archRoof.name = 'GymApproachArchRoof';
-      grp.add(archRoof);
-      const ribGeo = new THREE.TorusGeometry(AR, 0.035, 4, 12, AHA * 2);
+      const archY = (u) => A_CROWN - AR + Math.sqrt(Math.max(0, AR * AR - u * u));
+      archRoofMat.color.setHex(0xd4d8dc);
+      steelMat.color.setHex(0x9098a0);
+
+      // E-W スロープ屋根（X=26.8 体育館外壁 〜 45°マイター X=35.8-v）
+      {
+        const segs = 12;
+        const pos = [];
+        const idx = [];
+        for (let i = 0; i <= segs; i++) {
+          const v = -A_HALF_W + (2 * A_HALF_W * i) / segs;
+          const y = archY(v);
+          pos.push(GX, y, AZC + v, W_CX - v, y, AZC + v);
+        }
+        for (let i = 0; i < segs; i++) {
+          const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+          idx.push(a, b, d, a, d, c);
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setIndex(idx);
+        geo.computeVertexNormals();
+        const archRoof = new THREE.Mesh(geo, archRoofMat);
+        archRoof.castShadow = false;
+        archRoof.receiveShadow = true;
+        archRoof.name = 'GymApproachArchRoof';
+        grp.add(archRoof);
+      }
+      const ribGeo = new THREE.TorusGeometry(AR, 0.032, 4, 12, AHA * 2);
       ribGeo.rotateZ(Math.PI / 2 - AHA);
       ribGeo.rotateY(Math.PI / 2);
-      for (let x = AX1 + 0.4; x <= AX2 - 0.2; x += 1.6) {
+      for (let x = GX + 0.5; x <= W_CX - A_HALF_W - 0.3; x += 1.65) {
         const rib = new THREE.Mesh(ribGeo, steelMat);
-        rib.position.set(x, A_CROWN - AR - 0.03, AZC);
+        rib.position.set(x, A_CROWN - AR - 0.025, AZC);
         rib.castShadow = false;
         grp.add(rib);
       }
-      [AZC - A_HALF_W, AZC + A_HALF_W].forEach((ez) => {
-        box(AX1, AX2, A_SPRING - 0.14, A_SPRING + 0.02, ez - 0.06, ez + 0.06, steelMat);
+      // 縁桁（南縁は内角 X=34.55 まで、北縁は外角 X=37.05 まで）
+      box(GX, W_CX - A_HALF_W, A_SPRING - 0.12, A_SPRING + 0.02, AZC + A_HALF_W - 0.05, AZC + A_HALF_W + 0.05, steelMat);
+      box(GX, W_CX + A_HALF_W, A_SPRING - 0.12, A_SPRING + 0.02, AZC - A_HALF_W - 0.05, AZC - A_HALF_W + 0.05, steelMat);
+      // 細い支柱（通路外縁のみ）
+      [28.95, 31.5, 34.55].forEach((x) => {
+        box(x - 0.045, x + 0.045, 0, A_SPRING - 0.1, AZC + A_HALF_W - 0.045, AZC + A_HALF_W + 0.045, steelMat);
       });
-      [28.9, 31.5, 34.1].forEach((x) => {
-        box(x - 0.05, x + 0.05, 0, A_SPRING - 0.1, AZC - A_HALF_W - 0.05, AZC - A_HALF_W + 0.05, steelMat);
-        box(x - 0.05, x + 0.05, 0, A_SPRING - 0.1, AZC + A_HALF_W - 0.05, AZC + A_HALF_W + 0.05, steelMat);
+      [28.95, 31.5, 34.1].forEach((x) => {
+        box(x - 0.045, x + 0.045, 0, A_SPRING - 0.1, AZC - A_HALF_W - 0.045, AZC - A_HALF_W + 0.045, steelMat);
       });
-      // ポーチ北側（下駄箱上）の小さな軒
-      box(GX, PX2, 2.98, 3.12, PZ1, AZC - A_HALF_W + 0.05, concMat);
+      // ポーチ折れ曲がり部（入口ドア・下駄箱上）の連続屋根：スロープアーチ北縁〜付属棟壁まで隙間ゼロ
+      box(GX, PX2 + 0.08, 3.00, 3.12, PZ1 - 0.05, AZC - A_HALF_W + 0.06, archRoofMat);
+      box(PX2 - 0.02, PX2 + 0.08, 2.86, 3.12, PZ1 - 0.05, AZC - A_HALF_W + 0.05, steelMat);
+      box(PX2 - 0.045, PX2 + 0.045, PORCH_Y, 2.88, PZ1 + 0.05, PZ1 + 0.14, steelMat);
 
       // 4) 入口まわりのベージュ外壁・引き戸サッシ
       box(GX, GX + 0.06, PORCH_Y, 2.98, PZ1, -73.45, beigeMat);
@@ -1742,12 +1766,10 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
     buildGymEntrance();
 
 
-    // Training Room (トレーニングルーム), Martial Arts Hall (格技室) & North Covered Walkway
+    // Training Room (トレーニングルーム), Martial Arts Hall (格技室) & Continuous Arched Walkway
     function buildSubAthleticBuildings() {
       const wallMat = new THREE.MeshStandardMaterial({ color: COLORS.specialWall, roughness: 0.78 });
       const trainingRoofMat = new THREE.MeshStandardMaterial({ color: COLORS.trainingRoof, roughness: 0.72 });
-      const walkRoofMat = new THREE.MeshStandardMaterial({ color: COLORS.roofGray, roughness: 0.8 });
-      const postMat = new THREE.MeshStandardMaterial({ color: COLORS.roofEdge, roughness: 0.7 });
 
       // Training Room (16.5m x 9.5m, X:38.0..54.5, Z:-67.5..-58.0) with dark slate roof
       addBox(athletic1FGroup, 16.5, 4.0, 9.5, 46.25, 2.0, -62.75, wallMat);
@@ -1766,12 +1788,114 @@ export function createCampusMap({ container, labelsLayer, pinsLayer, compassDial
       hipRoof.receiveShadow = true;
       athleticRoofGroup.add(hipRoof);
 
-      // Covered exterior walkway linking 特別教室棟 east end to 体育館 along volleyball courts (X=35.8, Z:-73..-26)
-      addBox(athleticRoofGroup, 2.6, 0.24, 47.0, 35.8, 3.2, -49.5, walkRoofMat);
-      for (let z = -72; z <= -27; z += 7.5) {
-        addBox(athletic1FGroup, 0.26, 3.1, 0.26, 34.8, 1.55, z, postMat);
-        addBox(athletic1FGroup, 0.26, 3.1, 0.26, 36.8, 1.55, z, postMat);
+      // -----------------------------------------------------------------------
+      // 特別教室棟 1F 東側面庇 〜 南北かまぼこ型アーチ通路屋根 〜 格技室玄関アーチ庇
+      // （軽量基本ジオメトリ + MeshLambertMaterial、castShadow=false、体育館スロープ屋根と一体連続）
+      // -----------------------------------------------------------------------
+      const walkGrp = new THREE.Group();
+      walkGrp.name = 'NorthArchedWalkway';
+      const archRoofMat = new THREE.MeshLambertMaterial({ color: 0xd4d8dc, side: THREE.DoubleSide });
+      const steelMat = new THREE.MeshLambertMaterial({ color: 0x9098a0 });
+      const wBox = (x1, x2, y1, y2, z1, z2, mat) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(x2 - x1, y2 - y1, z2 - z1), mat);
+        m.position.set((x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2);
+        m.castShadow = false;
+        m.receiveShadow = true;
+        walkGrp.add(m);
+        return m;
+      };
+
+      const W_CX = 35.8, W_CZ = -74.0, Z_SOUTH = -26.0;
+      const A_HALF_W = 1.25, A_RISE = 0.4, A_CROWN = 3.35, A_SPRING = A_CROWN - A_RISE;
+      const AR = (A_HALF_W * A_HALF_W + A_RISE * A_RISE) / (2 * A_RISE);
+      const AHA = Math.asin(A_HALF_W / AR);
+      const archY = (u) => A_CROWN - AR + Math.sqrt(Math.max(0, AR * AR - u * u));
+
+      // 1) 南北かまぼこ型アーチ屋根（Z=-26.0 〜 L字45°マイター Z=-74.0-u）
+      {
+        const segs = 12;
+        const pos = [];
+        const idx = [];
+        for (let i = 0; i <= segs; i++) {
+          const u = -A_HALF_W + (2 * A_HALF_W * i) / segs;
+          const y = archY(u);
+          pos.push(W_CX + u, y, Z_SOUTH, W_CX + u, y, W_CZ - u);
+        }
+        for (let i = 0; i < segs; i++) {
+          const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+          idx.push(a, c, d, a, d, b);
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setIndex(idx);
+        geo.computeVertexNormals();
+        const nsArch = new THREE.Mesh(geo, archRoofMat);
+        nsArch.castShadow = false;
+        nsArch.receiveShadow = true;
+        nsArch.name = 'NorthWalkwayArchRoof';
+        walkGrp.add(nsArch);
       }
+      // 等間隔のアーチリブ（Z=-26.2 〜 -71.8）
+      const nsRibGeo = new THREE.TorusGeometry(AR, 0.032, 4, 12, AHA * 2);
+      nsRibGeo.rotateZ(Math.PI / 2 - AHA);
+      for (let z = Z_SOUTH - 0.3; z >= W_CZ + A_HALF_W + 0.4; z -= 2.4) {
+        const rib = new THREE.Mesh(nsRibGeo, steelMat);
+        rib.position.set(W_CX, A_CROWN - AR - 0.025, z);
+        rib.castShadow = false;
+        walkGrp.add(rib);
+      }
+      // 東西の縁桁（西は内角 Z=-72.75 まで、東は外角 Z=-75.25 まで）
+      wBox(W_CX - A_HALF_W - 0.05, W_CX - A_HALF_W + 0.05, A_SPRING - 0.12, A_SPRING + 0.02, W_CZ + A_HALF_W, Z_SOUTH, steelMat);
+      wBox(W_CX + A_HALF_W - 0.05, W_CX + A_HALF_W + 0.05, A_SPRING - 0.12, A_SPRING + 0.02, W_CZ - A_HALF_W, Z_SOUTH, steelMat);
+      // 細い支柱（通路両外縁のみ・格技室入口前は開放）
+      [-26.5, -33.5, -40.5, -47.5, -54.5, -61.5, -68.5].forEach((z) => {
+        wBox(W_CX - A_HALF_W - 0.045, W_CX - A_HALF_W + 0.045, 0, A_SPRING - 0.1, z - 0.045, z + 0.045, steelMat);
+      });
+      [-26.5, -33.5, -40.5, -53.5, -60.5, -67.5, W_CZ - A_HALF_W].forEach((z) => {
+        wBox(W_CX + A_HALF_W - 0.045, W_CX + A_HALF_W + 0.045, 0, A_SPRING - 0.1, z - 0.045, z + 0.045, steelMat);
+      });
+
+      // 2) 特別教室棟 1F 東側面 外壁沿いの連続庇屋根（X=34.50..37.05, Z=-26.05..-13.10）
+      //    南端は 特別教室棟2F外廊下端(-13.1)、北端は南北アーチ通路(-26.0)へ隙間なく連結
+      wBox(34.50, W_CX + A_HALF_W, A_SPRING, A_SPRING + 0.13, Z_SOUTH - 0.05, -13.10, archRoofMat);
+      wBox(W_CX + A_HALF_W - 0.06, W_CX + A_HALF_W + 0.05, A_SPRING - 0.12, A_SPRING + 0.13, Z_SOUTH - 0.05, -13.10, steelMat);
+      wBox(34.50, 34.62, A_SPRING - 0.12, A_SPRING + 0.02, Z_SOUTH - 0.05, -13.10, steelMat);
+      [-14.2, -18.1, -22.0].forEach((z) => {
+        wBox(W_CX + A_HALF_W - 0.045, W_CX + A_HALF_W + 0.045, 0, A_SPRING - 0.1, z - 0.045, z + 0.045, steelMat);
+      });
+
+      // 3) 格技室 玄関前の一回り大きめのかまぼこ型アーチキャノピー庇（X=36.85..38.15, Z=-49.35..-44.15）
+      {
+        const DZ = -46.75, DHW = 2.6, DRISE = 0.68, DCROWN = 4.06, DSPRING = DCROWN - DRISE;
+        const DR = (DHW * DHW + DRISE * DRISE) / (2 * DRISE);
+        const DHA = Math.asin(DHW / DR);
+        const dRoof = new THREE.Mesh(
+          new THREE.CylinderGeometry(DR, DR, 1.35, 14, 1, true, Math.PI / 2 - DHA, DHA * 2),
+          archRoofMat
+        );
+        dRoof.rotation.z = Math.PI / 2;
+        dRoof.position.set(37.5, DCROWN - DR, DZ);
+        dRoof.castShadow = false;
+        dRoof.receiveShadow = true;
+        dRoof.name = 'DojoEntranceArchCanopy';
+        walkGrp.add(dRoof);
+        const dRibGeo = new THREE.TorusGeometry(DR, 0.04, 4, 14, DHA * 2);
+        dRibGeo.rotateZ(Math.PI / 2 - DHA);
+        dRibGeo.rotateY(Math.PI / 2);
+        [36.86, 37.5, 38.05].forEach((rx) => {
+          const r = new THREE.Mesh(dRibGeo, steelMat);
+          r.position.set(rx, DCROWN - DR - 0.02, DZ);
+          r.castShadow = false;
+          walkGrp.add(r);
+        });
+        [DZ - DHW, DZ + DHW].forEach((ez) => {
+          wBox(36.82, 38.15, DSPRING - 0.12, DSPRING + 0.03, ez - 0.06, ez + 0.06, steelMat);
+          wBox(36.90, 37.02, 0, DSPRING - 0.1, ez - 0.06, ez + 0.06, steelMat);
+        });
+      }
+
+      walkGrp.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.userData.origCastShadow = false; } });
+      athletic1FGroup.add(walkGrp);
     }
     buildSubAthleticBuildings();
 

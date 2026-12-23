@@ -1,13 +1,10 @@
 /**
- * Kyoto Univ. of Education Senior High School — 3D Campus Guide App Controller
- * - URL ?mode=bousai mode branching (Pamphlet PR Mode vs Disaster Preparedness Mode)
- * - Relative-path JSON data loading (./data/spots.json) + AED MAP data module (./js/aed-data.js)
- * - 3-phase time-of-day slider & smooth sky/lighting/pin transitions
- * - Spot & Bousai detail frosted-glass slide-in / mobile bottom sheet + PDF.js viewer
+ * Kyoto Univ. of Education Senior High School — 3D Campus Map App Controller
+ * - Modes: 3D Campus Map (./) | Campus Walk (?mode=walk) | Staff (?mode=staff) | AED MAP (?mode=aed)
+ * - 3-phase time-of-day slider & SunCalc solar lighting
  * - Right-side Tools Drawer (Floor cutaway, Room search, 3D Route Navigation, Views, Measurement)
  */
 import { createCampusMap } from './campus-scene.js';
-import { PamphletPdfViewer } from './pdf-viewer.js';
 import {
   getTodayJstParts,
   SEASON_PRESETS,
@@ -37,24 +34,9 @@ const isBousaiMode = modeParam === 'aed' || modeParam === 'bousai' || modeParam 
 const isWalkMode = modeParam === 'walk';
 const isStaffMode = modeParam === 'staff' || (!isBousaiMode && !isWalkMode && !!planParam);
 
-// Crisp minimal inline SVG icons for 3D-projected map pins
+// Crisp minimal inline SVG icon for AED MAP 3D-projected pins
 const PIN_ICONS = {
-  school: '<svg viewBox="0 0 24 24"><path d="M22 10v6M2 10l10-5 10 5-10 5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path></svg>',
-  book: '<svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>',
-  lab: '<svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6.5L4.5 19a2 2 0 0 0 1.7 3h11.6a2 2 0 0 0 1.7-3L14 9.5V3"></path><path d="M8.5 14h7"></path></svg>',
-  campus: '<svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>',
-  sports: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 3a14.5 14.5 0 0 0 0 18M3 12h18"></path></svg>',
-  camera: '<svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>',
-  observatory: '<svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.8h6.1l-4.9 3.6 1.9 5.8L12 14.6l-5 3.6 1.9-5.8L4 8.8h6.1z"></path></svg>',
-  aed: '<svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z"></path><path d="M13 8l-3 5h4l-2 4"></path></svg>',
-  storage: '<svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>',
-  shelter: '<svg viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg>'
-};
-
-const PHASE_ACCENTS = {
-  morning: '#1d4ed8',
-  afterschool: '#d97706',
-  evening: '#ea580c'
+  aed: '<svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z"></path><path d="M13 8l-3 5h4l-2 4"></path></svg>'
 };
 
 // Deferred UI sync hook invoked whenever 3D scene solar date/time changes
@@ -73,36 +55,11 @@ const campus = createCampusMap({
   }
 });
 
-// Initialize Embedded PDF.js Pamphlet Viewer
-const pdfViewer = new PamphletPdfViewer({
-  canvas: document.getElementById('pdf-canvas'),
-  stage: document.getElementById('pdf-stage'),
-  statusEl: document.getElementById('pdf-status'),
-  pageLabelEl: document.getElementById('pdf-page-label'),
-  zoomLabelEl: document.getElementById('pdf-zoom-label'),
-  btnPrev: document.getElementById('pdf-prev'),
-  btnNext: document.getElementById('pdf-next'),
-  btnZoomOut: document.getElementById('pdf-zoom-out'),
-  btnZoomIn: document.getElementById('pdf-zoom-in'),
-  btnFit: document.getElementById('pdf-fit')
-});
-
 // ============================================================================
 // UI State & Element References
 // ============================================================================
-let spotsData = null;
 let activePhase = 'morning';
 let walkController = null;
-
-const spotSheet = document.getElementById('spot-sheet');
-const spotCatTag = document.getElementById('spot-cat-tag');
-const spotPhaseTag = document.getElementById('spot-phase-tag');
-const spotTitle = document.getElementById('spot-title');
-const spotSummary = document.getElementById('spot-summary');
-const spotPhotoWrap = document.getElementById('spot-photo-wrap');
-const spotPhotoSlot = document.getElementById('spot-photo-slot');
-const spotPhotoCaption = document.getElementById('spot-photo-caption');
-const pdfSection = document.getElementById('pdf-section');
 
 const toolsDrawer = document.getElementById('tools-drawer');
 const btnOpenTools = document.getElementById('btn-open-tools');
@@ -112,9 +69,6 @@ function setToolsDrawerOpen(open) {
   toolsDrawer.classList.toggle('is-open', open);
   toolsDrawer.setAttribute('aria-hidden', String(!open));
   btnOpenTools.setAttribute('aria-expanded', String(open));
-  if (open && window.innerWidth <= 768) {
-    closeSpotSheet();
-  }
 }
 
 btnOpenTools.addEventListener('click', () => {
@@ -134,73 +88,6 @@ function switchDrawerTab(tabName) {
 document.querySelectorAll('.drawer-tab').forEach((btn) => {
   btn.addEventListener('click', () => switchDrawerTab(btn.dataset.dtab));
 });
-
-// Close Spot Overlay Sheet
-function closeSpotSheet() {
-  spotSheet.classList.remove('is-open');
-  spotSheet.setAttribute('aria-hidden', 'true');
-  campus.setActivePinId(null);
-}
-document.getElementById('btn-close-spot').addEventListener('click', closeSpotSheet);
-
-// Render Optional Spot Photo with Graceful Atmospheric Fallback (never shows broken img)
-function renderSpotPhoto(spot) {
-  if (!spot.photo) {
-    spotPhotoWrap.classList.add('hidden');
-    spotPhotoSlot.innerHTML = '';
-    return;
-  }
-  spotPhotoWrap.classList.remove('hidden');
-  spotPhotoCaption.textContent = spot.photoCaption || spot.title;
-
-  const showFallback = () => {
-    const theme = spot.photoFallbackTheme || 'sunset-ground';
-    spotPhotoSlot.innerHTML = `
-      <div class="spot-photo-fallback theme-${theme}">
-        <span class="photo-fallback-badge">${spot.icon === 'observatory' ? 'OBSERVATORY VIEW' : 'SUNSET PHOTO SPOT'}</span>
-        <div class="photo-fallback-cap">${spot.photoCaption || spot.title}</div>
-        <div class="photo-fallback-hint">写真配置先: ${spot.photo}</div>
-      </div>
-    `;
-  };
-
-  const img = new Image();
-  img.className = 'spot-photo-img';
-  img.alt = spot.photoCaption || spot.title;
-  img.onload = () => {
-    spotPhotoSlot.innerHTML = '';
-    spotPhotoSlot.appendChild(img);
-  };
-  img.onerror = showFallback;
-  // Show graceful fallback immediately until real image loads (prevents layout jump or broken frame)
-  showFallback();
-  img.src = spot.photo;
-}
-
-// Open Spot Detail Panel + Zoom Camera + Render PDF.js Pamphlet Page
-function openSpotDetail(spot) {
-  if (!spot) return;
-  if (window.innerWidth <= 768) setToolsDrawerOpen(false);
-  campus.setFloor('all');
-  campus.setActivePinId(spot.id);
-  if (spot.camTarget && spot.camPos) {
-    campus.animateCameraTo(spot.camTarget, spot.camPos, 780);
-  }
-
-  const phaseMeta = spotsData?.phases?.[spot.phase];
-  spotCatTag.textContent = spot.category || 'キャンパススポット';
-  spotPhaseTag.textContent = phaseMeta ? `${phaseMeta.label}（${phaseMeta.sublabel}）` : '';
-  spotTitle.textContent = spot.title;
-  spotSummary.textContent = spot.summary || '';
-
-  renderSpotPhoto(spot);
-  pdfSection.classList.remove('hidden');
-
-  spotSheet.classList.add('is-open');
-  spotSheet.setAttribute('aria-hidden', 'false');
-
-  pdfViewer.openPage(spot.pdfPage || 1, spot);
-}
 
 // ============================================================================
 // SunCalc True Solar Date & Time Controller (Normal & Staff Modes)
@@ -288,22 +175,6 @@ function phaseFromSolarState(minutes, sunTimes) {
   return 'evening';
 }
 
-function renderPhasePins(phaseKey) {
-  if (!spotsData || isBousaiMode || isStaffMode) return;
-  const phaseSpots = (spotsData.spots || []).filter((s) => s.phase === phaseKey);
-  const accent = PHASE_ACCENTS[phaseKey] || '#1d4ed8';
-  const pins = phaseSpots.map((s) => ({
-    id: s.id,
-    title: s.title,
-    shortTitle: s.title.replace(/（.*?）/g, ''),
-    pos: s.pos,
-    accentColor: s.icon === 'observatory' ? '#f59e0b' : accent,
-    variant: phaseKey,
-    iconHtml: PIN_ICONS[s.icon] || PIN_ICONS.campus,
-    raw: s
-  }));
-  campus.setOverlayPins(pins, (pin) => openSpotDetail(pin.raw));
-}
 
 function syncSolarDateUI(dateParts, sunTimes) {
   const todayParts = getTodayJstParts();
@@ -368,9 +239,8 @@ function syncTimeUI(solarState) {
 
   if (!isStaffMode) {
     const nextPhase = phaseFromSolarState(roundedMin, sunTimes);
-    const meta = spotsData?.phases?.[nextPhase];
     if (timePhaseNameEl) {
-      timePhaseNameEl.textContent = meta ? meta.sublabel : PHASE_FALLBACK_SUBLABELS[nextPhase];
+      timePhaseNameEl.textContent = PHASE_FALLBACK_SUBLABELS[nextPhase];
     }
 
     timeTabButtons.forEach((btn) => {
@@ -381,7 +251,6 @@ function syncTimeUI(solarState) {
 
     if (nextPhase !== activePhase) {
       activePhase = nextPhase;
-      renderPhasePins(activePhase);
     }
 
     if (walkController) {
@@ -1117,7 +986,6 @@ function renderRoomList() {
       <span class="room-meta">${metaText}</span>
     `;
     btn.addEventListener('click', () => {
-      closeSpotSheet();
       campus.selectRoom(r.id, true);
       if (window.innerWidth <= 768) setToolsDrawerOpen(false);
     });
@@ -1205,7 +1073,6 @@ function syncOriginPresets() {
 }
 
 function runRouteSearch() {
-  closeSpotSheet();
   const route = campus.startRoute(routeStartSel.value, routeEndSel.value, routeUseEvChk.checked);
   if (!route) return;
   btnRouteXray.classList.add('active');
@@ -1289,8 +1156,8 @@ campus.registerUIHooks({
 renderRoomList();
 
 // ============================================================================
-// Bootstrap: Load Separated JSON Data & Activate Selected URL Mode
-//   4 Modes: PR (./) | Campus Walk (?mode=walk) | Staff (?mode=staff) | AED MAP (?mode=aed, legacy ?mode=bousai)
+// Bootstrap: Activate Selected URL Mode
+//   Modes: 3D Map (./) | Campus Walk (?mode=walk) | Staff (?mode=staff) | AED MAP (?mode=aed, legacy ?mode=bousai)
 // ============================================================================
 async function bootstrap() {
   const brandSubEl = document.getElementById('brand-sub');
@@ -1305,8 +1172,8 @@ async function bootstrap() {
       document.title = '京都教育大学附属高等学校 キャンパスウォーク';
       drawerModeLabel.textContent = 'キャンパスウォーク';
     } else if (key === 'normal') {
-      document.title = '京都教育大学附属高等学校 3Dキャンパスガイド';
-      drawerModeLabel.textContent = '広報モード';
+      document.title = '京都教育大学附属高等学校 3Dキャンパスマップ';
+      drawerModeLabel.textContent = '通常マップ';
     }
   };
   syncModeBadges(currentModeKey);
@@ -1364,7 +1231,7 @@ async function bootstrap() {
     // Overhead framing of both AEDs (本館1F 事務室 ⇄ 体育館入口) so new staff instantly grasp their relationship
     campus.animateCameraTo([0, 0, -24], [-54, 160, 73], 900);
   } else {
-    // PR Mode (./) & Independent Campus Walk Mode (?mode=walk)
+    // Normal 3D Campus Map (./) & Independent Campus Walk Mode (?mode=walk)
     campus.setBousaiGhostMode(false);
     campus.setDateParts(getTodayJstParts(), false);
     campus.setTimeMinutes(660, true);
@@ -1376,7 +1243,6 @@ async function bootstrap() {
       if (!walkController) return;
       savedWalkExitDate = campus.getDateParts();
       savedWalkExitMin = campus.getTimeMinutes();
-      closeSpotSheet();
       setToolsDrawerOpen(false);
       setSolarPopoverOpen(false);
       campus.selectRoom(null, false);
@@ -1428,7 +1294,7 @@ async function bootstrap() {
     });
     walkController.syncTimeDisplay(campus.getTimeMinutes(), activePhase);
 
-    // If opened directly via ?mode=walk, enter Campus Walk immediately before loading spots.json
+    // If opened directly via ?mode=walk, enter Campus Walk immediately
     if (isWalkMode) {
       enterCampusWalk(false);
     }
@@ -1439,7 +1305,7 @@ async function bootstrap() {
       enterCampusWalk(true);
     });
 
-    // Smooth in-page transition for Walk <-> PR menu links, clean exit on Staff/AED MAP navigation
+    // Smooth in-page transition for Walk <-> Normal Map menu links, clean exit on Staff/AED MAP navigation
     document.querySelectorAll('.mode-switch-link').forEach((link) => {
       link.addEventListener('click', (e) => {
         const target = link.dataset.modeLink;
@@ -1455,25 +1321,10 @@ async function bootstrap() {
       });
     });
 
-    try {
-      const res = await fetch('./data/spots.json');
-      if (res.ok) {
-        spotsData = await res.json();
-        pdfViewer.configure({
-          pdfPath: spotsData.pdfPath || './assets/pamphlet.pdf',
-          totalPages: spotsData.totalPages || 16,
-          allSpots: spotsData.spots || []
-        });
-        if (!(walkController && walkController.isActive())) {
-          activePhase = 'morning';
-          renderPhasePins('morning');
-          campus.setTimeMinutes(660, true);
-        } else {
-          renderPhasePins(activePhase);
-        }
-      }
-    } catch (err) {
-      console.error('Failed to load ./data/spots.json', err);
+    campus.setOverlayPins([], null);
+    if (!(walkController && walkController.isActive())) {
+      activePhase = 'morning';
+      campus.setTimeMinutes(660, true);
     }
   }
 }
