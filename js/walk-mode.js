@@ -756,6 +756,9 @@ class ProceduralCatAvatar {
     this.emoteType = null;
     this.emoteTimer = 0;
     this.emoteHolding = false;
+    // Pattern C high-perch Ammonite curled-up deep sleep ('none' | 'curling' | 'curled' | 'waking')
+    this.curlState = 'none';
+    this.curlTimer = 0;
 
     // 5) 4 Articulated Legs with Crisp White Socks (bottom of paws at exact local -0.142 -> world Y = 0.000)
     const upperLegGeo = new THREE.CylinderGeometry(0.024, 0.020, 0.092, 8);
@@ -1002,12 +1005,49 @@ class ProceduralCatAvatar {
     this.setClosedEyes(true);
   }
 
+  startCurlSleep() {
+    this.stopEmote();
+    this.yawnActive = false;
+    this.dozing = false;
+    this.groundSitActive = false;
+    this.curlState = 'curling';
+    this.curlTimer = 0;
+    this._idlePoseApplied = false;
+    this.setFlatEyes(true);
+  }
+
+  startCurlWake() {
+    if (this.curlState === 'none') return;
+    this.curlState = 'waking';
+    this.curlTimer = 0;
+    this._idlePoseApplied = false;
+  }
+
+  stopCurlImmediate() {
+    if (this.curlState === 'none') return;
+    this.curlState = 'none';
+    this.curlTimer = 0;
+    this._resetEarsAndMouth();
+    if (!this.celebrating) this.setFlatEyes(false);
+    this.bodyGroup.scale.set(1, 1, 1);
+    this.bodyGroup.position.y = this.baseBodyY;
+    this.bodyGroup.rotation.set(0, 0, 0);
+    this.headGroup.position.set(0, 0.086, 0.186);
+    this.headGroup.rotation.set(0, 0, 0);
+    this.legs.fl.rotation.set(0, 0, 0);
+    this.legs.fr.rotation.set(0, 0, 0);
+    this.legs.bl.rotation.set(0, 0, 0);
+    this.legs.br.rotation.set(0, 0, 0);
+    this._idlePoseApplied = false;
+  }
+
   stopYawnAndDoze() {
-    const wasActive = this.yawnActive || this.dozing || this.groundSitActive;
+    const wasActive = this.yawnActive || this.dozing || this.groundSitActive || this.curlState !== 'none';
     this.yawnActive = false;
     this.yawnTimer = 0;
     this.dozing = false;
     this.groundSitActive = false;
+    this.stopCurlImmediate();
     this._resetEarsAndMouth();
     if (!this.celebrating) this.setClosedEyes(false);
     if (wasActive) this._idlePoseApplied = false;
@@ -1047,7 +1087,7 @@ class ProceduralCatAvatar {
     if (this.celebrating) {
       return this.celebrateTimer < this.celebrateWaveDuration + 0.35 || !this._celebrateHoldApplied;
     }
-    if (this.yawnActive || this.isEmoteAnimating()) return true;
+    if (this.yawnActive || this.isEmoteAnimating() || this.curlState === 'curling' || this.curlState === 'waking') return true;
     return this._sittingOnPerch && (this.perchIdleTimer < 0.80 || this.sitProgress < 0.999);
   }
 
@@ -1133,6 +1173,61 @@ class ProceduralCatAvatar {
         this._celebrateHoldApplied = true;
       }
       return;
+    }
+
+    // 0C) Pattern C High-Perch Ammonite Curled-Up Deep Sleep ('curling' -> static 'curled' -> sleepy 'waking')
+    if (this.curlState !== 'none') {
+      const applyCurlPose = (k, breath = 0) => {
+        this.bodyGroup.position.y = this.baseBodyY - 0.082 * k + breath * 0.006;
+        this.bodyGroup.scale.set(1 + 0.05 * k + breath * 0.02, 1 - 0.06 * k + breath * 0.03, 1 - 0.08 * k);
+        this.bodyGroup.rotation.set(0.06 * k, 0.34 * k, 0.56 * k);
+        this.headGroup.position.set(-0.045 * k, 0.086 - 0.042 * k, 0.186 - 0.058 * k);
+        this.headGroup.rotation.set(0.32 * k, 0.68 * k, -0.34 * k);
+        this.legs.fl.rotation.set(-1.35 * k, 0, -0.22 * k);
+        this.legs.fr.rotation.set(-1.25 * k, 0,  0.26 * k);
+        this.legs.bl.rotation.set( 1.28 * k, 0, -0.22 * k);
+        this.legs.br.rotation.set( 1.18 * k, 0,  0.22 * k);
+        this.tailBase.rotation.set(-0.32 * k, 1.12 * k, 0.28 * k);
+        this.tailMid.rotation.set(-0.18 * k, 0.98 * k, 0.16 * k);
+      };
+
+      if (this.curlState === 'curling') {
+        this.curlTimer += safeDelta;
+        const k = smoothstep(0, 1.35, this.curlTimer);
+        // One gentle deep sleeping breath (1.35s..2.05s) before freezing into 0% GPU Smart Idle
+        const breath = this.curlTimer > 1.35
+          ? Math.sin(((this.curlTimer - 1.35) / 0.70) * Math.PI)
+          : 0;
+        this.setFlatEyes(true);
+        applyCurlPose(k, breath);
+        if (this.curlTimer >= 2.05) {
+          this.curlState = 'curled';
+          this._idlePoseApplied = true;
+          applyCurlPose(1, 0);
+        }
+        return;
+      }
+
+      if (this.curlState === 'curled') {
+        if (!this._idlePoseApplied) {
+          this.setFlatEyes(true);
+          applyCurlPose(1, 0);
+          this._idlePoseApplied = true;
+        }
+        return;
+      }
+
+      if (this.curlState === 'waking') {
+        this.curlTimer += safeDelta;
+        const wakeDur = 0.70;
+        const k = 1 - smoothstep(0, wakeDur, this.curlTimer);
+        this.setFlatEyes(this.curlTimer < 0.28);
+        applyCurlPose(k, 0);
+        if (this.curlTimer >= wakeDur) {
+          this.stopCurlImmediate();
+        }
+        return;
+      }
     }
 
     // 0E) Capricious Aloof Cat Emotes (groom / loaf / stretch / scratch — zero smiling eyes!)
@@ -3710,6 +3805,8 @@ export class CampusWalkController {
     this._strollVecX = 1;
     this._strollVecZ = 0;
     this._strollSavedYaw = 0;
+    this._strollRoute = null; // planned terrain-aware route ({ pattern:'A'|'B', dx, dz, totalDist, edgeDist, landDist, yStart, yLand, leaveDur, retDur })
+    this._strollJumpHopPlayed = false;
     this._returnRunning = false;
     this.starSynth = new CatStarSynth();
 
@@ -4041,22 +4138,166 @@ export class CampusWalkController {
     this.wakeWalkRender();
   }
 
+  /**
+   * Pre-scans 8 directions around current logical pos at 0.5m increments (up to 9.0m) using existing
+   * collider & ground-height queries (zero Raycaster).
+   * Returns:
+   *  - Pattern A: flat continuous surface (|dy|<=0.42m) all the way off-screen
+   *  - Pattern B: manageable drop ledge (0.42m < drop <= 4.5m) with safe landing floor to off-screen
+   *  - null (Pattern C): cliff > 4.5m or blocked in all directions -> high-perch curled-up deep sleep!
+   */
+  _planIdleStrollRoute() {
+    const ox = this.pos.x;
+    const oy = this.pos.y;
+    const oz = this.pos.z;
+    // Camera-relative directions: sideways right/left, diagonal front-right/left, diagonal back-right/left, toward-camera-angled
+    const sideSign = Math.random() < 0.5 ? 1 : -1;
+    const relAngles = [
+      sideSign * Math.PI * 0.50,
+     -sideSign * Math.PI * 0.50,
+      sideSign * Math.PI * 0.34,
+     -sideSign * Math.PI * 0.34,
+      sideSign * Math.PI * 0.68,
+     -sideSign * Math.PI * 0.68,
+      sideSign * Math.PI * 0.20,
+     -sideSign * Math.PI * 0.20
+    ];
+    const tmpProj = this._emoteProjVec;
+    const isOffScreen = (wx, wy, wz) => {
+      tmpProj.set(wx, wy + 0.22, wz);
+      tmpProj.project(this.camera);
+      return tmpProj.z > 1.0 || Math.abs(tmpProj.x) > 1.16 || Math.abs(tmpProj.y) > 1.16;
+    };
+
+    let bestA = null;
+    let bestB = null;
+    const step = 0.5;
+    const maxDist = 9.0;
+
+    for (let ai = 0; ai < relAngles.length; ai++) {
+      // Camera looks toward (-sin(camYaw), -cos(camYaw)); camera right is (cos(camYaw), -sin(camYaw))
+      // Angle 0 = toward camera (+sin(camYaw), +cos(camYaw)); +/-PI/2 = camera right/left
+      const ang = this.camYaw + relAngles[ai];
+      const dx = Math.sin(ang);
+      const dz = Math.cos(ang);
+
+      let curX = ox, curZ = oz, curY = oy;
+      let flatOnly = true;
+      let jumpEdge = -1;
+      let jumpLand = -1;
+      let yBeforeJump = oy;
+      let yAfterJump = oy;
+      let offDist = -1;
+      let aborted = false;
+
+      for (let d = step; d <= maxDist + 0.01; d += step) {
+        const nx = ox + dx * d;
+        const nz = oz + dz * d;
+        const outer = clampCampusOuter(nx, nz);
+        if (Math.hypot(outer.x - nx, outer.z - nz) > 0.15) { aborted = true; break; }
+        const res = resolveHorizontalSolids(curX, curZ, nx, nz, curY, true);
+        if (Math.hypot(res.x - nx, res.z - nz) > 0.18) { aborted = true; break; }
+
+        const sup = findSupportBelow(nx, nz, curY, curY, true, this._scannedSurfaces);
+        const drop = curY - sup.topY;
+
+        if (Math.abs(drop) <= 0.42) {
+          curY = sup.topY;
+        } else if (drop > 0.42 && drop <= 4.50 && flatOnly && d <= 5.5) {
+          // Candidate Pattern B: manageable drop ledge! Check landing spot 1.0m further along
+          const landD = d + 1.0;
+          const lx = ox + dx * landD;
+          const lz = oz + dz * landD;
+          const lOuter = clampCampusOuter(lx, lz);
+          const lRes = resolveHorizontalSolids(nx, nz, lx, lz, sup.topY, false);
+          if (Math.hypot(lOuter.x - lx, lOuter.z - lz) > 0.15 || Math.hypot(lRes.x - lx, lRes.z - lz) > 0.22) {
+            aborted = true;
+            break;
+          }
+          const landSup = findSupportBelow(lx, lz, curY, curY, false, this._scannedSurfaces);
+          const trueDrop = curY - landSup.topY;
+          if (trueDrop < 0.42 || trueDrop > 4.50) {
+            aborted = true;
+            break;
+          }
+          flatOnly = false;
+          jumpEdge = Math.max(0.25, d - 0.35);
+          jumpLand = landD;
+          yBeforeJump = curY;
+          yAfterJump = landSup.topY;
+          curY = landSup.topY;
+          curX = lx;
+          curZ = lz;
+          d = landD;
+          if (d >= 3.2 && isOffScreen(lx, curY, lz)) {
+            offDist = d + 0.6;
+            break;
+          }
+          continue;
+        } else {
+          // Drop > 4.5m cliff or steep wall up (>0.42m) or second drop
+          aborted = true;
+          break;
+        }
+
+        curX = nx;
+        curZ = nz;
+        if (d >= 3.5 && isOffScreen(nx, curY, nz)) {
+          offDist = d + 0.6;
+          break;
+        }
+      }
+
+      if (!aborted && offDist > 0) {
+        const cand = {
+          pattern: flatOnly ? 'A' : 'B',
+          dx,
+          dz,
+          totalDist: Math.min(maxDist, offDist),
+          edgeDist: jumpEdge,
+          landDist: jumpLand,
+          yStart: yBeforeJump,
+          yLand: yAfterJump,
+          leaveDur: Math.max(4.1, Math.min(5.0, offDist * 0.92)),
+          retDur: Math.max(3.6, Math.min(4.4, offDist * 0.82))
+        };
+        if (flatOnly) {
+          if (!bestA) bestA = cand;
+        } else {
+          if (!bestB) bestB = cand;
+        }
+      }
+    }
+    return bestA || bestB || null;
+  }
+
   _startIdleStrollLeave() {
     if (!this.active || !this.grounded || this.skydiving) return;
     if (this.skyBalloon && this.skyBalloon.isActive()) return;
     if (this.avatar.celebrating || this._pendingCelebration) return;
-    if (this._idleEggState === 'leaving' || this._idleEggState === 'away' || this._idleEggState === 'returning') return;
+    if (this._idleEggState === 'leaving' || this._idleEggState === 'away' || this._idleEggState === 'returning' || this._idleEggState === 'curling' || this._idleEggState === 'curled' || this._idleEggState === 'waking') return;
 
     if (this._emoteMenuOpen) this._setEmoteMenuOpen(false);
     if (this.avatar.emoteType) this.avatar.stopEmote();
     this.avatar.stopYawnAndDoze();
+
+    const route = this._planIdleStrollRoute();
+    if (!route) {
+      // Pattern C: Narrow high perch surrounded by >4.5m cliffs -> Ammonite curled-up deep sleep!
+      this._idleEggState = 'curling';
+      this._strollRoute = null;
+      this.avatar.startCurlSleep();
+      this.wakeWalkRender();
+      return;
+    }
+
+    this._strollRoute = route;
     this._idleEggState = 'leaving';
     this._strollProgress = 0;
+    this._strollJumpHopPlayed = false;
     this._strollSavedYaw = this.avatarYaw;
-    // Leisurely walk sideways off-screen along camera right or left vector (logical this.pos is untouched!)
-    const side = Math.random() < 0.5 ? 1 : -1;
-    this._strollVecX = Math.cos(this.camYaw) * side;
-    this._strollVecZ = -Math.sin(this.camYaw) * side;
+    this._strollVecX = route.dx;
+    this._strollVecZ = route.dz;
     this.avatar.root.visible = true;
     this.wakeWalkRender();
   }
@@ -4067,6 +4308,7 @@ export class CampusWalkController {
     this._idleEggState = 'returning';
     this._returnRunning = false;
     this._strollProgress = 1.0;
+    this._strollJumpHopPlayed = false;
     this.keys.clear();
     this.jumpBufferTimer = 0;
     this.starSynth.playDistantMeow();
@@ -4076,9 +4318,20 @@ export class CampusWalkController {
       if (!this.active || this._idleEggState !== 'returning') return;
       this._returnRunning = true;
       this._strollProgress = 1.0;
+      this._strollJumpHopPlayed = false;
       this.avatar.root.visible = true;
       this.wakeWalkRender();
     }, 2700);
+    this.wakeWalkRender();
+  }
+
+  _startCurlWakeUp() {
+    if (this._idleEggState !== 'curling' && this._idleEggState !== 'curled') return;
+    this._clearIdleEggTimers();
+    this._idleEggState = 'waking';
+    this.keys.clear();
+    this.jumpBufferTimer = 0;
+    this.avatar.startCurlWake();
     this.wakeWalkRender();
   }
 
@@ -4090,11 +4343,13 @@ export class CampusWalkController {
     this._idleEggState = 'none';
     this._returnRunning = false;
     this._strollProgress = 0;
+    this._strollRoute = null;
     this.avatar.stopYawnAndDoze();
     if (snapCatBack && prev !== 'none') {
       this.avatar.root.visible = true;
       this.avatar.root.position.copy(this.pos);
       this.avatar.root.rotation.y = this.avatarYaw + Math.PI;
+      this.avatar.setShadowOffset(0);
     }
   }
 
@@ -4103,7 +4358,7 @@ export class CampusWalkController {
     if (this.skyBalloon && this.skyBalloon.isActive()) return false;
     if (this.parachuteOpen) return false;
     if (this.avatar.celebrating || this._pendingCelebration) return false;
-    if (this._idleEggState === 'leaving' || this._idleEggState === 'away' || this._idleEggState === 'returning') return false;
+    if (this._idleEggState === 'leaving' || this._idleEggState === 'away' || this._idleEggState === 'returning' || this._idleEggState === 'curling' || this._idleEggState === 'curled' || this._idleEggState === 'waking') return false;
     return true;
   }
 
@@ -4188,7 +4443,11 @@ export class CampusWalkController {
       this._startIdleStrollReturn();
       return true;
     }
-    if (this._idleEggState === 'returning') {
+    if (this._idleEggState === 'returning' || this._idleEggState === 'waking') {
+      return true;
+    }
+    if (this._idleEggState === 'curling' || this._idleEggState === 'curled') {
+      this._startCurlWakeUp();
       return true;
     }
     if (!keepEmote) {
@@ -4253,8 +4512,8 @@ export class CampusWalkController {
     if (!this.grounded || Math.abs(this.vy) > 0.01 || this.landSquash > 0.005 || this.jumpBufferTimer > 0) {
       return false;
     }
-    if (this._idleEggState === 'sitting' || this._idleEggState === 'yawning' || this._idleEggState === 'leaving' || this._idleEggState === 'returning') return false;
-    if (this._idleEggState === 'away') return true;
+    if (this._idleEggState === 'sitting' || this._idleEggState === 'yawning' || this._idleEggState === 'leaving' || this._idleEggState === 'returning' || this._idleEggState === 'curling' || this._idleEggState === 'waking') return false;
+    if (this._idleEggState === 'away' || this._idleEggState === 'curled') return true;
     if (this.skydiving || (this.skyBalloon && this.skyBalloon.isActive())) return false;
     if (this.parachuteOpen || (this.avatar && this.avatar.isParachuteAnimating())) return false;
     if (this.starHunt && this.starHunt.hasActivePop()) return false;
@@ -5098,23 +5357,56 @@ export class CampusWalkController {
     if (this._idleEggState === 'away') {
       return;
     }
+    if (this._idleEggState === 'curling') {
+      this.avatar.updatePose(safeDelta, 0, { grounded: true });
+      if (this.avatar.curlState === 'curled') {
+        this._idleEggState = 'curled';
+      }
+      return;
+    }
+    if (this._idleEggState === 'curled') {
+      return;
+    }
+    if (this._idleEggState === 'waking') {
+      this.avatar.updatePose(safeDelta, 0, { grounded: true });
+      if (this.avatar.curlState === 'none') {
+        this._idleEggState = 'none';
+        this.wakeWalkRender();
+      }
+      return;
+    }
     if (this._idleEggState === 'leaving') {
-      // Unhurried, leisurely feline stroll off-screen (~4.5s)
-      const leaveDur = 4.50;
+      const rt = this._strollRoute;
+      const leaveDur = rt ? rt.leaveDur : 4.50;
       this._strollProgress = Math.min(1, this._strollProgress + safeDelta / leaveDur);
-      const dist = this._strollProgress * 4.3;
-      this.avatar.root.position.set(
-        this.pos.x + this._strollVecX * dist,
-        this.pos.y,
-        this.pos.z + this._strollVecZ * dist
-      );
+      const totalD = rt ? rt.totalDist : 4.3;
+      const dist = this._strollProgress * totalD;
+      const rx = this.pos.x + this._strollVecX * dist;
+      const rz = this.pos.z + this._strollVecZ * dist;
       const walkYaw = Math.atan2(-this._strollVecX, -this._strollVecZ);
       this.avatar.root.rotation.y = walkYaw + Math.PI;
-      const gainFade = Math.max(0.12, 0.78 * (1 - this._strollProgress * 0.85));
-      this.avatar.updatePose(safeDelta, 0.36, {
-        grounded: true,
-        onFootstep: () => this.starSynth.playPawStep(false, gainFade)
-      });
+
+      const inJump = !!(rt && rt.pattern === 'B' && dist >= rt.edgeDist && dist <= rt.landDist);
+      if (inJump) {
+        const jt = Math.max(0, Math.min(1, (dist - rt.edgeDist) / Math.max(0.2, rt.landDist - rt.edgeDist)));
+        const arcH = 0.52;
+        const ry = rt.yStart * (1 - jt) + rt.yLand * jt + 4 * arcH * jt * (1 - jt);
+        const simVy = (rt.yLand - rt.yStart) + 4 * arcH * (1 - 2 * jt);
+        const groundBelow = findSupportBelow(rx, rz, ry, ry, false, this._scannedSurfaces).topY;
+        this.avatar.root.position.set(rx, ry, rz);
+        this.avatar.setShadowOffset(groundBelow - ry);
+        this.avatar.updatePose(safeDelta, 0, { grounded: false, vy: simVy });
+      } else {
+        const refY = (rt && rt.pattern === 'B' && dist > rt.landDist) ? rt.yLand : this.pos.y;
+        const groundY = findSupportBelow(rx, rz, refY, refY, true, this._scannedSurfaces).topY;
+        this.avatar.root.position.set(rx, groundY, rz);
+        this.avatar.setShadowOffset(0);
+        const gainFade = Math.max(0.12, 0.78 * (1 - this._strollProgress * 0.85));
+        this.avatar.updatePose(safeDelta, 0.36, {
+          grounded: true,
+          onFootstep: () => this.starSynth.playPawStep(false, gainFade)
+        });
+      }
       if (this._strollProgress >= 1) {
         this.avatar.root.visible = false;
         this._idleEggState = 'away';
@@ -5125,30 +5417,48 @@ export class CampusWalkController {
       if (!this._returnRunning) {
         return;
       }
-      // Unhurried, leisurely stroll back into place (~4.0s)
-      const retDur = 4.00;
+      const rt = this._strollRoute;
+      const retDur = rt ? rt.retDur : 4.00;
       this._strollProgress = Math.max(0, this._strollProgress - safeDelta / retDur);
-      const dist = this._strollProgress * 4.3;
-      this.avatar.root.position.set(
-        this.pos.x + this._strollVecX * dist,
-        this.pos.y,
-        this.pos.z + this._strollVecZ * dist
-      );
+      const totalD = rt ? rt.totalDist : 4.3;
+      const dist = this._strollProgress * totalD;
+      const rx = this.pos.x + this._strollVecX * dist;
+      const rz = this.pos.z + this._strollVecZ * dist;
       const backYaw = Math.atan2(this._strollVecX, this._strollVecZ);
       this.avatar.root.rotation.y = backYaw + Math.PI;
-      const gainGrow = Math.min(0.85, 0.20 + (1 - this._strollProgress) * 0.65);
-      this.avatar.updatePose(safeDelta, 0.40, {
-        grounded: true,
-        dashing: false,
-        onFootstep: () => this.starSynth.playPawStep(false, gainGrow)
-      });
+
+      const inJumpUp = !!(rt && rt.pattern === 'B' && dist >= rt.edgeDist && dist <= rt.landDist);
+      if (inJumpUp) {
+        // Reverse parabolic hop UP from lower floor onto upper ledge!
+        const jt = Math.max(0, Math.min(1, (rt.landDist - dist) / Math.max(0.2, rt.landDist - rt.edgeDist)));
+        const arcH = 0.65;
+        const ry = rt.yLand * (1 - jt) + rt.yStart * jt + 4 * arcH * jt * (1 - jt);
+        const simVy = (rt.yStart - rt.yLand) + 4 * arcH * (1 - 2 * jt);
+        const groundBelow = findSupportBelow(rx, rz, ry, ry, false, this._scannedSurfaces).topY;
+        this.avatar.root.position.set(rx, ry, rz);
+        this.avatar.setShadowOffset(groundBelow - ry);
+        this.avatar.updatePose(safeDelta, 0, { grounded: false, vy: simVy });
+      } else {
+        const refY = (rt && rt.pattern === 'B' && dist > rt.landDist) ? rt.yLand : this.pos.y;
+        const groundY = findSupportBelow(rx, rz, refY, refY, true, this._scannedSurfaces).topY;
+        this.avatar.root.position.set(rx, groundY, rz);
+        this.avatar.setShadowOffset(0);
+        const gainGrow = Math.min(0.85, 0.20 + (1 - this._strollProgress) * 0.65);
+        this.avatar.updatePose(safeDelta, 0.40, {
+          grounded: true,
+          dashing: false,
+          onFootstep: () => this.starSynth.playPawStep(false, gainGrow)
+        });
+      }
       if (this._strollProgress <= 0) {
         this.avatar.root.position.copy(this.pos);
+        this.avatar.setShadowOffset(0);
         this.avatarYaw = this._strollSavedYaw;
         this.avatar.root.rotation.y = this.avatarYaw + Math.PI;
         this.avatar.updatePose(0.016, 0, { grounded: true });
         this._idleEggState = 'none';
         this._returnRunning = false;
+        this._strollRoute = null;
         this.starSynth.playJumpMeow();
         this.wakeWalkRender();
       }
