@@ -1,0 +1,29 @@
+{
+  "name": "京都教育大学附属高等学校 3Dキャンパスマップ",
+  "short_name": "3Dキャンパス",
+  "description": "京都教育大学附属高等学校の3Dキャンパスマップ・キャンパスウォーク・AEDマップ",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#243b6b",
+  "theme_color": "#243b6b",
+  "icons": [
+    {
+      "src": "./assets/icon-192.png?v=2",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icon-512.png?v=2",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./favicon.svg?v=2",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
