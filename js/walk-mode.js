@@ -715,6 +715,15 @@ class ProceduralCatAvatar {
       addPart(this.closedEyesGroup, smileArchGeo, eyeMat, side * 0.042, 0.015, 0.084, 0, side * 0.22, Math.PI + side * 0.06, 1.02, 0.85, 0.8);
     });
 
+    // Calm horizontal flat closed/half-closed eyes (ー ー) for aloof cat emotes — NEVER smiling!
+    this.flatClosedEyesGroup = new THREE.Group();
+    this.flatClosedEyesGroup.visible = false;
+    this.headGroup.add(this.flatClosedEyesGroup);
+    const flatEyeGeo = new THREE.BoxGeometry(0.030, 0.0052, 0.006);
+    [-1, 1].forEach((side) => {
+      addPart(this.flatClosedEyesGroup, flatEyeGeo, eyeMat, side * 0.042, 0.012, 0.086, 0, side * 0.20, 0);
+    });
+
     // Cute open pink mouth mesh under white muzzle (scaled smoothly during 17s yawn)
     this.yawnMouthGroup = new THREE.Group();
     this.yawnMouthGroup.position.set(0, -0.026, 0.086);
@@ -743,6 +752,10 @@ class ProceduralCatAvatar {
     this.yawnDuration = 2.75;
     this.dozing = false;
     this.groundSitActive = false;
+    // Aloof cat emotes ('groom' | 'loaf' | 'stretch' | 'scratch' | null)
+    this.emoteType = null;
+    this.emoteTimer = 0;
+    this.emoteHolding = false;
 
     // 5) 4 Articulated Legs with Crisp White Socks (bottom of paws at exact local -0.142 -> world Y = 0.000)
     const upperLegGeo = new THREE.CylinderGeometry(0.024, 0.020, 0.092, 8);
@@ -907,6 +920,7 @@ class ProceduralCatAvatar {
     if (this.normalEyesGroup) this.normalEyesGroup.visible = !h;
     if (this.happyEyesGroup) this.happyEyesGroup.visible = h;
     if (this.closedEyesGroup) this.closedEyesGroup.visible = false;
+    if (this.flatClosedEyesGroup) this.flatClosedEyesGroup.visible = false;
   }
 
   setClosedEyes(closed) {
@@ -914,6 +928,48 @@ class ProceduralCatAvatar {
     if (this.normalEyesGroup) this.normalEyesGroup.visible = !c;
     if (this.happyEyesGroup) this.happyEyesGroup.visible = false;
     if (this.closedEyesGroup) this.closedEyesGroup.visible = c;
+    if (this.flatClosedEyesGroup) this.flatClosedEyesGroup.visible = false;
+  }
+
+  setFlatEyes(flat) {
+    const f = !!flat;
+    if (this.normalEyesGroup) this.normalEyesGroup.visible = !f;
+    if (this.happyEyesGroup) this.happyEyesGroup.visible = false;
+    if (this.closedEyesGroup) this.closedEyesGroup.visible = false;
+    if (this.flatClosedEyesGroup) this.flatClosedEyesGroup.visible = f;
+  }
+
+  startEmote(type) {
+    this.stopYawnAndDoze();
+    this.emoteType = type;
+    this.emoteTimer = 0;
+    this.emoteHolding = false;
+    this._idlePoseApplied = false;
+    this.stride = 0;
+    this.dashBlend = 0;
+  }
+
+  stopEmote() {
+    if (!this.emoteType) return;
+    this.emoteType = null;
+    this.emoteTimer = 0;
+    this.emoteHolding = false;
+    this._resetEarsAndMouth();
+    if (!this.celebrating) this.setFlatEyes(false);
+    this.legs.fl.rotation.set(0, 0, 0);
+    this.legs.fr.rotation.set(0, 0, 0);
+    this.legs.bl.rotation.set(0, 0, 0);
+    this.legs.br.rotation.set(0, 0, 0);
+    this.bodyGroup.scale.set(1, 1, 1);
+    this.bodyGroup.position.y = this.baseBodyY;
+    this.bodyGroup.rotation.set(0, 0, 0);
+    this.headGroup.position.set(0, 0.086, 0.186);
+    this.headGroup.rotation.set(0, 0, 0);
+    this._idlePoseApplied = false;
+  }
+
+  isEmoteAnimating() {
+    return !!this.emoteType && !this.emoteHolding;
   }
 
   _resetEarsAndMouth() {
@@ -991,7 +1047,7 @@ class ProceduralCatAvatar {
     if (this.celebrating) {
       return this.celebrateTimer < this.celebrateWaveDuration + 0.35 || !this._celebrateHoldApplied;
     }
-    if (this.yawnActive) return true;
+    if (this.yawnActive || this.isEmoteAnimating()) return true;
     return this._sittingOnPerch && (this.perchIdleTimer < 0.80 || this.sitProgress < 0.999);
   }
 
@@ -1077,6 +1133,144 @@ class ProceduralCatAvatar {
         this._celebrateHoldApplied = true;
       }
       return;
+    }
+
+    // 0E) Capricious Aloof Cat Emotes (groom / loaf / stretch / scratch — zero smiling eyes!)
+    if (this.emoteType) {
+      this.bodyGroup.scale.set(1, 1, 1);
+      const et = this.emoteType;
+
+      if (et === 'loaf') {
+        if (!this.emoteHolding) {
+          this.emoteTimer += safeDelta;
+          const k = smoothstep(0, 0.80, this.emoteTimer);
+          this.setFlatEyes(k > 0.35);
+          // Tuck all 4 paws tightly beneath chest/belly into a cozy rectangular bread loaf
+          this.bodyGroup.position.y = this.baseBodyY - 0.068 * k;
+          this.bodyGroup.rotation.set(-0.04 * k, 0, 0);
+          this.headGroup.position.set(0, 0.086 - 0.016 * k, 0.186 - 0.012 * k);
+          this.headGroup.rotation.set(0.08 * k, 0, 0);
+          this.legs.fl.rotation.set(-1.38 * k, 0, -0.18 * k);
+          this.legs.fr.rotation.set(-1.38 * k, 0,  0.18 * k);
+          this.legs.bl.rotation.set( 1.24 * k, 0, -0.14 * k);
+          this.legs.br.rotation.set( 1.24 * k, 0,  0.14 * k);
+          this.tailBase.rotation.set(-0.36 * k, 0.72 * k, 0.12 * k);
+          this.tailMid.rotation.set(-0.14 * k, 0.54 * k, 0);
+          if (this.emoteTimer >= 0.80) {
+            this.emoteHolding = true; // halts rAF -> 0% GPU Smart Idle for screenshot!
+            this._idlePoseApplied = true;
+          }
+        }
+        return;
+      }
+
+      this.emoteTimer += safeDelta;
+      const t = this.emoteTimer;
+
+      if (et === 'groom') {
+        // 3.2s unhurried face/ear grooming (oblique sit, flat closed eyes ー ー, 3 lick->brush cycles)
+        const dur = 3.20;
+        const sitIn = smoothstep(0, 0.35, t);
+        const endOut = 1 - smoothstep(dur - 0.38, dur, t);
+        const act = sitIn * endOut;
+        this.setFlatEyes(act > 0.30);
+        // 3 cycles over 0.35..2.82s
+        const cycT = Math.max(0, t - 0.35);
+        const phase = (cycT / 0.82) * Math.PI * 2;
+        const stroke = Math.sin(phase); // -1 = lick paw, +1 = brush cheek/ear
+        const lift = 0.5 + 0.5 * stroke;
+
+        this.bodyGroup.position.y = this.baseBodyY - 0.046 * sitIn;
+        this.bodyGroup.rotation.set(-0.28 * sitIn, 0.12 * act, 0);
+        this.headGroup.position.set(-0.012 * act, 0.084, 0.180);
+        this.headGroup.rotation.set(
+          (0.24 - lift * 0.20) * act,
+          (0.18 + stroke * 0.14) * act,
+          (-0.24 - stroke * 0.10) * act
+        );
+        // Raise right front paw (fr) to lick & rub cheek/ear; left paw stays grounded
+        this.legs.fr.rotation.set((-1.55 - lift * 0.62) * act, 0.20 * act, (0.36 + stroke * 0.14) * act);
+        this.legs.fl.rotation.set(0.32 * sitIn, 0, 0);
+        this.legs.bl.rotation.set(-0.88 * sitIn, 0, 0);
+        this.legs.br.rotation.set(-0.88 * sitIn, 0, 0);
+        this.tailBase.rotation.set(-0.30 * sitIn, 0.42 * sitIn + Math.sin(t * 2.2) * 0.08 * act, 0.08 * sitIn);
+        this.tailMid.rotation.set(-0.14 * sitIn, 0.34 * sitIn, 0);
+
+        if (t >= dur) {
+          this.emoteType = null;
+          this.emoteTimer = 0;
+          this.setFlatEyes(false);
+          this.groundSitActive = true;
+          this.sitProgress = 1.0;
+          this._idlePoseApplied = false;
+        }
+        return;
+      }
+
+      if (et === 'stretch') {
+        // 3.0s yoga cat forward stretch: front paws reach far ahead, chest low, hips & straight tail high!
+        const dur = 3.00;
+        const st = t < 0.75
+          ? smoothstep(0, 0.75, t)
+          : (t < 1.95 ? 1.0 : 1.0 - smoothstep(1.95, dur, t));
+        this.setFlatEyes(st > 0.35);
+
+        this.bodyGroup.position.y = this.baseBodyY - 0.036 * st;
+        this.bodyGroup.rotation.set(0.46 * st, 0, 0);
+        this.headGroup.position.set(0, 0.086 - 0.024 * st, 0.186 + 0.024 * st);
+        this.headGroup.rotation.set(-0.34 * st, 0, 0);
+        // Front legs extended forward along ground; hind legs braced upright
+        this.legs.fl.rotation.set(-1.18 * st, 0,  0.08 * st);
+        this.legs.fr.rotation.set(-1.18 * st, 0, -0.08 * st);
+        this.legs.bl.rotation.set(-0.38 * st, 0, 0);
+        this.legs.br.rotation.set(-0.38 * st, 0, 0);
+        // Tail stretched high & straight with subtle shiver at peak
+        const shiver = (t > 0.75 && t < 1.95) ? Math.sin(t * 22.0) * 0.04 : 0;
+        this.tailBase.rotation.set(-0.56 * st, shiver, 0);
+        this.tailMid.rotation.set(-0.22 * st, shiver * 1.2, 0);
+
+        if (t >= dur) {
+          this.stopEmote();
+        }
+        return;
+      }
+
+      if (et === 'scratch') {
+        // 2.8s hind-leg ear scratch ("タタタタタッ!") -> quick head shake ("ブルブルッ") -> deadpan normal eyes
+        const dur = 2.80;
+        const sitIn = smoothstep(0, 0.30, t);
+        const scratchWin = (t >= 0.30 && t <= 1.75) ? (smoothstep(0.30, 0.48, t) * (1 - smoothstep(1.55, 1.75, t))) : 0;
+        const shakeWin = (t >= 1.92 && t <= 2.42) ? (smoothstep(1.92, 2.00, t) * (1 - smoothstep(2.30, 2.42, t))) : 0;
+        this.setFlatEyes(scratchWin > 0.35 || shakeWin > 0.25);
+
+        this.bodyGroup.position.y = this.baseBodyY - 0.046 * sitIn;
+        this.bodyGroup.rotation.set(-0.24 * sitIn, 0, 0.14 * scratchWin);
+        this.headGroup.position.set(0.016 * scratchWin, 0.084, 0.182);
+        const rapidShake = Math.sin((t - 1.92) * 44.0) * 0.38 * shakeWin;
+        this.headGroup.rotation.set(
+          0.16 * scratchWin,
+          rapidShake * 0.65 - 0.18 * scratchWin,
+          0.42 * scratchWin + rapidShake
+        );
+        // Left hind leg (bl) lifts up to ear & rapidly scratches at ~14Hz
+        const kick = Math.sin(t * 44.0) * 0.28 * scratchWin;
+        this.legs.bl.rotation.set((-2.05 + kick) * scratchWin + (-0.82) * sitIn * (1 - scratchWin), 0, 0.26 * scratchWin);
+        this.legs.br.rotation.set(-0.86 * sitIn, 0, 0);
+        this.legs.fl.rotation.set(0.28 * sitIn, 0, 0);
+        this.legs.fr.rotation.set(0.28 * sitIn, 0, 0);
+        this.tailBase.rotation.set(-0.30 * sitIn, 0.32 * sitIn, 0);
+        this.tailMid.rotation.set(-0.14 * sitIn, 0.26 * sitIn, 0);
+
+        if (t >= dur) {
+          this.emoteType = null;
+          this.emoteTimer = 0;
+          this.setFlatEyes(false);
+          this.groundSitActive = true;
+          this.sitProgress = 1.0;
+          this._idlePoseApplied = false;
+        }
+        return;
+      }
     }
 
     // 0A) 17s Idle Easter Egg: Big Stretch & Yawn -> Cozy Dozing Sit (halts cleanly for Smart Idle!)
@@ -2747,6 +2941,149 @@ class CatStarSynth {
     } catch (_) {}
   }
 
+  // Emote 1: Soft rhythmic fur-grooming brush ("くしっ、くしっ…")
+  playGroomBrush() {
+    if (!this.enabled || document.hidden) return;
+    try {
+      this.unlock();
+      if (!this.ctx || this.ctx.state === 'suspended') return;
+      const ctx = this.ctx;
+      const noiseBuf = this._getNoiseBuffer();
+      if (!noiseBuf) return;
+      [0.45, 1.27, 2.09].forEach((offset) => {
+        const t0 = ctx.currentTime + offset;
+        const src = ctx.createBufferSource();
+        src.buffer = noiseBuf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.setValueAtTime(2.6, t0);
+        bp.frequency.setValueAtTime(2400, t0);
+        bp.frequency.exponentialRampToValueAtTime(1600, t0 + 0.14);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(0.022, t0 + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.15);
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(ctx.destination);
+        src.start(t0);
+        src.stop(t0 + 0.16);
+      });
+    } catch (_) {}
+  }
+
+  // Emote 2: Cozy low cat purr ("ゴロゴロ…", ~26Hz AM on warm 56Hz tone, ~2.0s)
+  playPurr() {
+    if (!this.enabled || document.hidden) return;
+    try {
+      this.unlock();
+      if (!this.ctx || this.ctx.state === 'suspended') return;
+      const ctx = this.ctx;
+      const t0 = ctx.currentTime + 0.55;
+      const dur = 2.05;
+      const carrier = ctx.createOscillator();
+      carrier.type = 'triangle';
+      carrier.frequency.setValueAtTime(56, t0);
+      const lfo = ctx.createOscillator();
+      lfo.type = 'sine';
+      lfo.frequency.setValueAtTime(25.5, t0);
+      const lfoDepth = ctx.createGain();
+      lfoDepth.gain.setValueAtTime(0.018, t0);
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(210, t0);
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(0.034, t0 + 0.25);
+      env.gain.linearRampToValueAtTime(0.030, t0 + dur - 0.35);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      lfo.connect(lfoDepth);
+      lfoDepth.connect(env.gain);
+      carrier.connect(lp);
+      lp.connect(env);
+      env.connect(ctx.destination);
+      carrier.start(t0);
+      lfo.start(t0);
+      carrier.stop(t0 + dur + 0.04);
+      lfo.stop(t0 + dur + 0.04);
+    } catch (_) {}
+  }
+
+  // Emote 3: Tiny soft airy sigh ("ふぅー…") at peak yoga cat stretch
+  playStretchSigh() {
+    if (!this.enabled || document.hidden) return;
+    try {
+      this.unlock();
+      if (!this.ctx || this.ctx.state === 'suspended') return;
+      const ctx = this.ctx;
+      const t0 = ctx.currentTime + 0.72;
+      const dur = 0.85;
+      const bufSize = Math.floor(ctx.sampleRate * dur);
+      const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) ch[i] = (Math.random() * 2 - 1) * 0.4;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(680, t0);
+      lp.frequency.exponentialRampToValueAtTime(340, t0 + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.028, t0 + 0.22);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      src.connect(lp);
+      lp.connect(g);
+      g.connect(ctx.destination);
+      src.start(t0);
+      src.stop(t0 + dur + 0.03);
+    } catch (_) {}
+  }
+
+  // Emote 4: Light rapid ear-scratch rustle ("カサカサッ") + soft head-shake flutter ("ブルッ")
+  playEarScratch() {
+    if (!this.enabled || document.hidden) return;
+    try {
+      this.unlock();
+      if (!this.ctx || this.ctx.state === 'suspended') return;
+      const ctx = this.ctx;
+      const noiseBuf = this._getNoiseBuffer();
+      if (!noiseBuf) return;
+      for (let i = 0; i < 8; i++) {
+        const t0 = ctx.currentTime + 0.42 + i * 0.145;
+        const src = ctx.createBufferSource();
+        src.buffer = noiseBuf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.setValueAtTime(2.8, t0);
+        bp.frequency.setValueAtTime(2700 + (i % 2) * 320, t0);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(0.020, t0 + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.065);
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(ctx.destination);
+        src.start(t0);
+        src.stop(t0 + 0.075);
+      }
+      // Subtle low flutter for head shake ("ブルッ") at ~1.95s
+      const ts = ctx.currentTime + 1.95;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(115, ts);
+      osc.frequency.exponentialRampToValueAtTime(75, ts + 0.26);
+      const sg = ctx.createGain();
+      sg.gain.setValueAtTime(0.0001, ts);
+      sg.gain.linearRampToValueAtTime(0.026, ts + 0.05);
+      sg.gain.exponentialRampToValueAtTime(0.0001, ts + 0.28);
+      osc.connect(sg);
+      sg.connect(ctx.destination);
+      osc.start(ts);
+      osc.stop(ts + 0.30);
+    } catch (_) {}
+  }
+
   // Soft distant reply "にゃーん♪" from off-screen when player calls cat back from its stroll
   playDistantMeow() {
     if (!this.enabled || document.hidden) return;
@@ -3482,6 +3819,10 @@ export class CampusWalkController {
     this.elPopover = document.getElementById('walk-popover');
     this.elSignsLayer = document.getElementById('walk-signs-layer');
     this.elSkyHint = document.getElementById('walk-sky-hint');
+    this.elEmoteArc = document.getElementById('walk-emote-arc');
+    this._emoteMenuOpen = false;
+    this._emoteProjVec = new THREE.Vector3();
+    this._catTapStart = null;
     this.elPortalBtn = document.getElementById('walk-portal-pill');
     this.elPortalIcon = document.getElementById('walk-portal-icon');
     this.elPortalLabel = document.getElementById('walk-portal-label');
@@ -3692,6 +4033,8 @@ export class CampusWalkController {
     if (this.skyBalloon && this.skyBalloon.isActive()) return;
     if (this.avatar.celebrating || this._pendingCelebration) return;
     if (this._idleEggState !== 'none' && this._idleEggState !== 'sitting' && this._idleEggState !== 'sat') return;
+    if (this._emoteMenuOpen) this._setEmoteMenuOpen(false);
+    if (this.avatar.emoteType) this.avatar.stopEmote();
     this._idleEggState = 'yawning';
     this.avatar.startYawn();
     this.starSynth.playYawn();
@@ -3704,6 +4047,8 @@ export class CampusWalkController {
     if (this.avatar.celebrating || this._pendingCelebration) return;
     if (this._idleEggState === 'leaving' || this._idleEggState === 'away' || this._idleEggState === 'returning') return;
 
+    if (this._emoteMenuOpen) this._setEmoteMenuOpen(false);
+    if (this.avatar.emoteType) this.avatar.stopEmote();
     this.avatar.stopYawnAndDoze();
     this._idleEggState = 'leaving';
     this._strollProgress = 0;
@@ -3738,6 +4083,8 @@ export class CampusWalkController {
   }
 
   _cancelIdleEgg({ snapCatBack = true } = {}) {
+    if (this._emoteMenuOpen) this._setEmoteMenuOpen(false);
+    if (this.avatar && this.avatar.emoteType) this.avatar.stopEmote();
     this._clearIdleEggTimers();
     const prev = this._idleEggState;
     this._idleEggState = 'none';
@@ -3751,17 +4098,102 @@ export class CampusWalkController {
     }
   }
 
+  _canOpenEmoteMenu() {
+    if (!this.active || !this.grounded || this.skydiving) return false;
+    if (this.skyBalloon && this.skyBalloon.isActive()) return false;
+    if (this.parachuteOpen) return false;
+    if (this.avatar.celebrating || this._pendingCelebration) return false;
+    if (this._idleEggState === 'leaving' || this._idleEggState === 'away' || this._idleEggState === 'returning') return false;
+    return true;
+  }
+
+  _getCatScreenPos() {
+    this._emoteProjVec.set(this.pos.x, this.pos.y + 0.19, this.pos.z);
+    this._emoteProjVec.project(this.camera);
+    if (this._emoteProjVec.z > 1) return null;
+    const x = (this._emoteProjVec.x * 0.5 + 0.5) * this._viewW;
+    const y = (-this._emoteProjVec.y * 0.5 + 0.5) * this._viewH;
+    return { x, y };
+  }
+
+  _positionEmoteArc() {
+    if (!this._emoteMenuOpen || !this.elEmoteArc) return;
+    const pt = this._getCatScreenPos();
+    if (!pt) {
+      this._setEmoteMenuOpen(false);
+      return;
+    }
+    const cx = Math.max(96, Math.min(this._viewW - 96, pt.x));
+    const cy = Math.max(108, Math.min(this._viewH - 64, pt.y - 26));
+    this.elEmoteArc.style.transform = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0)`;
+  }
+
+  _setEmoteMenuOpen(open) {
+    const next = !!open && this._canOpenEmoteMenu();
+    if (next === this._emoteMenuOpen) {
+      if (next) this._positionEmoteArc();
+      return;
+    }
+    this._emoteMenuOpen = next;
+    if (this.elEmoteArc) {
+      this.elEmoteArc.classList.toggle('is-open', next);
+      this.elEmoteArc.setAttribute('aria-hidden', String(!next));
+      if (next) this._positionEmoteArc();
+    }
+    if (next) this._clearIdleEggTimers();
+    if (this.active) this.wakeWalkRender();
+  }
+
+  _triggerEmote(type) {
+    if (!this._canOpenEmoteMenu()) return;
+    this._setEmoteMenuOpen(false);
+    this._cancelIdleEgg({ snapCatBack: false });
+    // Oblique yaw tweak for grooming so cat does not stare directly at camera
+    if (type === 'groom') {
+      this.avatarYaw = this.camYaw + Math.PI * 0.72;
+    }
+    this.avatar.startEmote(type);
+    if (type === 'groom') this.starSynth.playGroomBrush();
+    else if (type === 'loaf') this.starSynth.playPurr();
+    else if (type === 'stretch') this.starSynth.playStretchSigh();
+    else if (type === 'scratch') this.starSynth.playEarScratch();
+    this.wakeWalkRender();
+  }
+
+  _tryCatTap(clientX, clientY, startMeta) {
+    if (!startMeta || !this._canOpenEmoteMenu()) return false;
+    const dtMs = performance.now() - startMeta.t;
+    const distPx = Math.hypot(clientX - startMeta.x, clientY - startMeta.y);
+    if (dtMs > 280 || distPx > 8) return false;
+    const pt = this._getCatScreenPos();
+    if (pt && Math.hypot(clientX - pt.x, clientY - pt.y) <= 56) {
+      if (this._idleEggState === 'yawning' || this._idleEggState === 'dozing') {
+        this._cancelIdleEgg({ snapCatBack: false });
+      }
+      this._setEmoteMenuOpen(!this._emoteMenuOpen);
+      return true;
+    }
+    if (this._emoteMenuOpen) {
+      this._setEmoteMenuOpen(false);
+    }
+    return false;
+  }
+
   /**
    * Called on any user input (keys, jump, drag, touch).
    * Returns true if the input should be consumed/locked (cat is away or returning).
    */
-  _handleIdleEggInput() {
+  _handleIdleEggInput({ keepEmote = false } = {}) {
     if (this._idleEggState === 'away') {
       this._startIdleStrollReturn();
       return true;
     }
     if (this._idleEggState === 'returning') {
       return true;
+    }
+    if (!keepEmote) {
+      if (this._emoteMenuOpen) this._setEmoteMenuOpen(false);
+      if (this.avatar.emoteType) this.avatar.stopEmote();
     }
     if (this._idleEggState !== 'none') {
       this._cancelIdleEgg({ snapCatBack: true });
@@ -4006,6 +4438,17 @@ export class CampusWalkController {
       });
     }
 
+    if (this.elEmoteArc) {
+      this.elEmoteArc.addEventListener('pointerdown', (e) => e.stopPropagation());
+      this.elEmoteArc.querySelectorAll('[data-walk-emote]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.starSynth.unlock();
+          this._triggerEmote(btn.dataset.walkEmote);
+        });
+      });
+    }
+
     if (this.elJumpBtn) {
       const pressJump = (e) => {
         e.preventDefault();
@@ -4031,6 +4474,10 @@ export class CampusWalkController {
       const code = e.code;
       if (code === 'Escape') {
         e.preventDefault();
+        if (this._emoteMenuOpen) {
+          this._setEmoteMenuOpen(false);
+          return;
+        }
         this.exit();
         return;
       }
@@ -4043,6 +4490,22 @@ export class CampusWalkController {
         e.preventDefault();
         this.usePortal(this._nearestPortal);
         return;
+      }
+      const keyLower = typeof e.key === 'string' ? e.key.toLowerCase() : '';
+      if ((code === 'KeyE' || keyLower === 'e') && !e.repeat && !this._popoverOpen) {
+        e.preventDefault();
+        if (this._handleIdleEggInput({ keepEmote: true })) return;
+        if (this._canOpenEmoteMenu()) this._setEmoteMenuOpen(!this._emoteMenuOpen);
+        return;
+      }
+      if (this._emoteMenuOpen && !e.repeat) {
+        const keyMap = { Digit1: 'groom', Digit2: 'loaf', Digit3: 'stretch', Digit4: 'scratch', '1': 'groom', '2': 'loaf', '3': 'stretch', '4': 'scratch' };
+        const chosen = keyMap[code] || keyMap[keyLower];
+        if (chosen) {
+          e.preventDefault();
+          this._triggerEmote(chosen);
+          return;
+        }
       }
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight'].includes(code)) {
         if (this._handleIdleEggInput()) return;
@@ -4072,8 +4535,9 @@ export class CampusWalkController {
     canvas.addEventListener('mousedown', (e) => {
       if (!this.active || e.button !== 0) return;
       this.starSynth.unlock();
-      if (this._handleIdleEggInput()) return;
+      if (this._handleIdleEggInput({ keepEmote: true })) return;
       if (this._popoverOpen) this._setPopoverOpen(false);
+      this._catTapStart = { x: e.clientX, y: e.clientY, t: performance.now() };
       this.mouseDragging = true;
       this.mouseLastX = e.clientX;
       this.mouseLastY = e.clientY;
@@ -4090,14 +4554,22 @@ export class CampusWalkController {
       const dy = e.clientY - this.mouseLastY;
       this.mouseLastX = e.clientX;
       this.mouseLastY = e.clientY;
+      if (this._emoteMenuOpen && this._catTapStart && Math.hypot(e.clientX - this._catTapStart.x, e.clientY - this._catTapStart.y) > 8) {
+        this._setEmoteMenuOpen(false);
+      }
       this._applyLookDelta(dx, dy, 0.0062);
       this.wakeWalkRender();
     });
 
-    window.addEventListener('mouseup', () => {
+    window.addEventListener('mouseup', (e) => {
       if (this.mouseDragging) {
         this.mouseDragging = false;
-        if (this.active) this.wakeWalkRender();
+        const tapMeta = this._catTapStart;
+        this._catTapStart = null;
+        if (this.active) {
+          this._tryCatTap(e.clientX, e.clientY, tapMeta);
+          this.wakeWalkRender();
+        }
       }
     });
 
@@ -4105,8 +4577,14 @@ export class CampusWalkController {
     canvas.addEventListener('touchstart', (e) => {
       if (!this.active) return;
       this.starSynth.unlock();
-      if (this._handleIdleEggInput()) return;
+      if (this._handleIdleEggInput({ keepEmote: true })) return;
       if (this._popoverOpen) this._setPopoverOpen(false);
+      if (e.touches.length === 1 && e.changedTouches.length === 1) {
+        const t0 = e.changedTouches[0];
+        this._catTapStart = { x: t0.clientX, y: t0.clientY, t: performance.now(), id: t0.identifier };
+      } else {
+        this._catTapStart = null;
+      }
       const halfW = this._viewW * 0.5;
       for (let i = 0; i < e.changedTouches.length; i++) {
         const t = e.changedTouches[i];
@@ -4156,6 +4634,11 @@ export class CampusWalkController {
     const endTouch = (e) => {
       for (let i = 0; i < e.changedTouches.length; i++) {
         const t = e.changedTouches[i];
+        if (this._catTapStart && t.identifier === this._catTapStart.id) {
+          const tapMeta = this._catTapStart;
+          this._catTapStart = null;
+          if (this.active) this._tryCatTap(t.clientX, t.clientY, tapMeta);
+        }
         if (t.identifier === this.touchMoveId) {
           this.touchMoveId = null;
           this.touchMoveVec.x = 0;
@@ -4737,6 +5220,10 @@ export class CampusWalkController {
     // Normalize input direction vector BEFORE clamping magnitude to 1.0 (fixes √2 diagonal speed bug!)
     const rawMag = Math.hypot(inFwd, inRight);
     const inputMag = Math.min(1, rawMag);
+    if (inputMag > 0.06) {
+      if (this._emoteMenuOpen) this._setEmoteMenuOpen(false);
+      if (this.avatar.emoteType) this.avatar.stopEmote();
+    }
     const shiftHeld = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
     // PC: Shift + move => Dash | Touch stick: tilt >= 78% of max radius => automatic Dash (no extra button!)
     const isDashing = rawMag > 0.06 && (shiftHeld || (usingTouchStick && inputMag >= 0.78));
@@ -5069,6 +5556,7 @@ export class CampusWalkController {
     this.camera.position.copy(safePos);
     this.camera.lookAt(this._targetPos);
 
+    if (this._emoteMenuOpen) this._positionEmoteArc();
     this._updatePortals(now);
     this._updateProximitySigns(safeDelta);
   }
