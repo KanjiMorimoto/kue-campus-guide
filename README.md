@@ -14,7 +14,7 @@ GitHub Pages でそのまま公開・運用できる、完全静的サイト構�
 ## URLモードの使い分け
 
 - **通常マップ**: `https://<user>.github.io/<repo>/`
-- **測定モード**: `https://<user>.github.io/<repo>/?mode=staff`（昼間固定・距離測定／視点／階層／京教ロード／ラベルを画面下部に常時表示）
+- **測定モード**: `https://<user>.github.io/<repo>/?mode=measure`（旧 `?mode=staff` も可）（昼間固定・距離測定／視点／階層／京教ロード／ラベルを画面下部に常時表示）
 - **AEDマップ**: `https://<user>.github.io/<repo>/?mode=aed`（旧 `?mode=bousai` も可）
 
 ## 学校公式HPへの `<iframe>` 埋め込み例

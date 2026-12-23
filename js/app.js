@@ -32,7 +32,8 @@ const planParam = urlParams.get('plan');
 // AED MAP mode: ?mode=aed (new) + legacy ?mode=bousai / ?mode=disaster (backward compatible)
 const isBousaiMode = modeParam === 'aed' || modeParam === 'bousai' || modeParam === 'disaster';
 const isWalkMode = modeParam === 'walk';
-const isStaffMode = modeParam === 'staff' || (!isBousaiMode && !isWalkMode && !!planParam);
+// Measure mode: ?mode=measure (standard) + legacy ?mode=staff (backward compatible)
+const isStaffMode = modeParam === 'measure' || modeParam === 'staff' || (!isBousaiMode && !isWalkMode && !!planParam);
 
 // Crisp minimal inline SVG icon for AED MAP 3D-projected pins
 const PIN_ICONS = {
@@ -594,9 +595,9 @@ btnSharePlan?.addEventListener('click', async () => {
     ...eventPlanner.exportCompactData()
   };
   const encoded = encodePlanToBase64Url(payload);
-  const shareUrl = `${window.location.origin}${window.location.pathname}?mode=staff&plan=${encoded}`;
+  const shareUrl = `${window.location.origin}${window.location.pathname}?mode=measure&plan=${encoded}`;
   try {
-    window.history.replaceState(null, '', `?mode=staff&plan=${encoded}`);
+    window.history.replaceState(null, '', `?mode=measure&plan=${encoded}`);
   } catch {
     // ignore history restriction in sandboxed iframe
   }
@@ -1181,7 +1182,7 @@ async function bootstrap() {
   if (isStaffMode) {
     document.body.classList.add('mode-staff');
     document.title = '京都教育大学附属高等学校 3D校内マップ（測定モード）';
-    brandSubEl.textContent = 'Staff Mode';
+    brandSubEl.textContent = 'MEASURE';
     drawerModeLabel.textContent = '測定モード';
     campus.setOverlayPins([], null);
     campus.setBousaiVisible(false);
