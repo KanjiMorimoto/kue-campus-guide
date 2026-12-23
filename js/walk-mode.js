@@ -940,22 +940,64 @@ class ProceduralCatAvatar {
   }
 
   startEmote(type) {
+    // Snapshot current pose BEFORE resetting sit/yawn/loaf flags so we can smoothly stand up first
+    const curY = this.bodyGroup.position.y;
+    const snap = {
+      bodyY: curY,
+      bodySx: this.bodyGroup.scale.x, bodySy: this.bodyGroup.scale.y, bodySz: this.bodyGroup.scale.z,
+      bodyRx: this.bodyGroup.rotation.x, bodyRy: this.bodyGroup.rotation.y, bodyRz: this.bodyGroup.rotation.z,
+      headX: this.headGroup.position.x, headY: this.headGroup.position.y, headZ: this.headGroup.position.z,
+      headRx: this.headGroup.rotation.x, headRy: this.headGroup.rotation.y, headRz: this.headGroup.rotation.z,
+      flX: this.legs.fl.rotation.x, flY: this.legs.fl.rotation.y, flZ: this.legs.fl.rotation.z,
+      frX: this.legs.fr.rotation.x, frY: this.legs.fr.rotation.y, frZ: this.legs.fr.rotation.z,
+      blX: this.legs.bl.rotation.x, blY: this.legs.bl.rotation.y, blZ: this.legs.bl.rotation.z,
+      brX: this.legs.br.rotation.x, brY: this.legs.br.rotation.y, brZ: this.legs.br.rotation.z,
+      tbX: this.tailBase.rotation.x, tbY: this.tailBase.rotation.y, tbZ: this.tailBase.rotation.z,
+      tmX: this.tailMid.rotation.x, tmY: this.tailMid.rotation.y, tmZ: this.tailMid.rotation.z,
+    };
+    const maxPoseDelta = Math.max(
+      Math.abs(snap.bodyY - this.baseBodyY),
+      Math.abs(snap.bodyRx), Math.abs(snap.bodyRy), Math.abs(snap.bodyRz),
+      Math.abs(snap.flX), Math.abs(snap.frX), Math.abs(snap.blX), Math.abs(snap.brX),
+      Math.abs(snap.headRx), Math.abs(snap.headRy), Math.abs(snap.headRz)
+    );
+
     this.stopYawnAndDoze();
+    this.sitProgress = 0;
+    this._sittingOnPerch = false;
+    this.perchIdleTimer = 0;
+    this._suppressPerchSit = false;
+    if (!this.celebrating) this.setFlatEyes(false);
+
     this.emoteType = type;
     this.emoteTimer = 0;
     this.emoteHolding = false;
+    this.emoteStandDur = maxPoseDelta > 0.03 ? 0.22 : 0;
+    this.emoteStandTimer = 0;
+    this.emoteStartSnap = this.emoteStandDur > 0 ? snap : null;
     this._idlePoseApplied = false;
     this.stride = 0;
     this.dashBlend = 0;
   }
 
-  stopEmote() {
+  stopEmote({ suppressPerchSit = false } = {}) {
     if (!this.emoteType) return;
     this.emoteType = null;
     this.emoteTimer = 0;
     this.emoteHolding = false;
+    this.emoteStandDur = 0;
+    this.emoteStandTimer = 0;
+    this.emoteStartSnap = null;
+    this.groundSitActive = false;
+    this.sitProgress = 0;
+    this._sittingOnPerch = false;
+    this.perchIdleTimer = 0;
+    this._suppressPerchSit = !!suppressPerchSit;
     this._resetEarsAndMouth();
-    if (!this.celebrating) this.setFlatEyes(false);
+    if (!this.celebrating) {
+      this.setClosedEyes(false);
+      this.setFlatEyes(false);
+    }
     this.legs.fl.rotation.set(0, 0, 0);
     this.legs.fr.rotation.set(0, 0, 0);
     this.legs.bl.rotation.set(0, 0, 0);
@@ -965,6 +1007,8 @@ class ProceduralCatAvatar {
     this.bodyGroup.rotation.set(0, 0, 0);
     this.headGroup.position.set(0, 0.086, 0.186);
     this.headGroup.rotation.set(0, 0, 0);
+    this.tailBase.rotation.set(0, 0, 0);
+    this.tailMid.rotation.set(0, 0, 0);
     this._idlePoseApplied = false;
   }
 
@@ -986,6 +1030,7 @@ class ProceduralCatAvatar {
   }
 
   startGroundSit() {
+    this._suppressPerchSit = false;
     this.groundSitActive = true;
     this._sittingOnPerch = true;
     this.perchIdleTimer = 0.80; // begin smooth 0.36s sit transition right away
@@ -1137,6 +1182,32 @@ class ProceduralCatAvatar {
 
     // 0E) Capricious Aloof Cat Emotes (groom / loaf / stretch / scratch — zero smiling eyes!)
     if (this.emoteType) {
+      // Smooth 0.22s pre-transition to neutral 4-legged standing stance (normal round black eyes)
+      if (this.emoteStandDur > 0 && this.emoteStandTimer < this.emoteStandDur && this.emoteStartSnap) {
+        this.emoteStandTimer += safeDelta;
+        const p = smoothstep(0, this.emoteStandDur, this.emoteStandTimer);
+        const inv = 1 - p;
+        const s0 = this.emoteStartSnap;
+        this.setClosedEyes(false);
+        this.setFlatEyes(false);
+        this.bodyGroup.position.y = s0.bodyY * inv + this.baseBodyY * p;
+        this.bodyGroup.scale.set(s0.bodySx * inv + p, s0.bodySy * inv + p, s0.bodySz * inv + p);
+        this.bodyGroup.rotation.set(s0.bodyRx * inv, s0.bodyRy * inv, s0.bodyRz * inv);
+        this.headGroup.position.set(s0.headX * inv, s0.headY * inv + 0.086 * p, s0.headZ * inv + 0.186 * p);
+        this.headGroup.rotation.set(s0.headRx * inv, s0.headRy * inv, s0.headRz * inv);
+        this.legs.fl.rotation.set(s0.flX * inv, s0.flY * inv, s0.flZ * inv);
+        this.legs.fr.rotation.set(s0.frX * inv, s0.frY * inv, s0.frZ * inv);
+        this.legs.bl.rotation.set(s0.blX * inv, s0.blY * inv, s0.blZ * inv);
+        this.legs.br.rotation.set(s0.brX * inv, s0.brY * inv, s0.brZ * inv);
+        this.tailBase.rotation.set(s0.tbX * inv, s0.tbY * inv, s0.tbZ * inv);
+        this.tailMid.rotation.set(s0.tmX * inv, s0.tmY * inv, s0.tmZ * inv);
+        if (this.emoteStandTimer >= this.emoteStandDur) {
+          this.emoteStandDur = 0;
+          this.emoteStartSnap = null;
+        }
+        return;
+      }
+
       this.bodyGroup.scale.set(1, 1, 1);
       const et = this.emoteType;
 
@@ -1157,7 +1228,7 @@ class ProceduralCatAvatar {
           this.tailBase.rotation.set(-0.36 * k, 0.72 * k, 0.12 * k);
           this.tailMid.rotation.set(-0.14 * k, 0.54 * k, 0);
           if (this.emoteTimer >= 0.80) {
-            this.emoteHolding = true; // halts rAF -> 0% GPU Smart Idle for screenshot!
+            this.emoteHolding = true; // halts rAF -> 0% GPU Smart Idle while holding loaf indefinitely!
             this._idlePoseApplied = true;
           }
         }
@@ -1168,21 +1239,22 @@ class ProceduralCatAvatar {
       const t = this.emoteTimer;
 
       if (et === 'groom') {
-        // 3.2s unhurried face/ear grooming (oblique sit, flat closed eyes ー ー, 3 lick->brush cycles)
-        const dur = 3.20;
+        // 3.45s stand -> sit down -> 3 lick/brush cycles (flat closed eyes ー ー) -> stand back up smoothly
+        const dur = 3.45;
         const sitIn = smoothstep(0, 0.35, t);
-        const endOut = 1 - smoothstep(dur - 0.38, dur, t);
-        const act = sitIn * endOut;
+        const standOut = 1 - smoothstep(dur - 0.35, dur, t);
+        const sitAmt = sitIn * standOut;
+        const act = smoothstep(0.28, 0.45, t) * (1 - smoothstep(dur - 0.55, dur - 0.25, t));
         this.setFlatEyes(act > 0.30);
-        // 3 cycles over 0.35..2.82s
+        // 3 cycles over 0.35..2.85s
         const cycT = Math.max(0, t - 0.35);
         const phase = (cycT / 0.82) * Math.PI * 2;
         const stroke = Math.sin(phase); // -1 = lick paw, +1 = brush cheek/ear
         const lift = 0.5 + 0.5 * stroke;
 
-        this.bodyGroup.position.y = this.baseBodyY - 0.046 * sitIn;
-        this.bodyGroup.rotation.set(-0.28 * sitIn, 0.12 * act, 0);
-        this.headGroup.position.set(-0.012 * act, 0.084, 0.180);
+        this.bodyGroup.position.y = this.baseBodyY - 0.046 * sitAmt;
+        this.bodyGroup.rotation.set(-0.28 * sitAmt, 0.12 * act, 0);
+        this.headGroup.position.set(-0.012 * act, 0.086 - 0.002 * sitAmt, 0.186 - 0.006 * sitAmt);
         this.headGroup.rotation.set(
           (0.24 - lift * 0.20) * act,
           (0.18 + stroke * 0.14) * act,
@@ -1190,25 +1262,20 @@ class ProceduralCatAvatar {
         );
         // Raise right front paw (fr) to lick & rub cheek/ear; left paw stays grounded
         this.legs.fr.rotation.set((-1.55 - lift * 0.62) * act, 0.20 * act, (0.36 + stroke * 0.14) * act);
-        this.legs.fl.rotation.set(0.32 * sitIn, 0, 0);
-        this.legs.bl.rotation.set(-0.88 * sitIn, 0, 0);
-        this.legs.br.rotation.set(-0.88 * sitIn, 0, 0);
-        this.tailBase.rotation.set(-0.30 * sitIn, 0.42 * sitIn + Math.sin(t * 2.2) * 0.08 * act, 0.08 * sitIn);
-        this.tailMid.rotation.set(-0.14 * sitIn, 0.34 * sitIn, 0);
+        this.legs.fl.rotation.set(0.32 * sitAmt, 0, 0);
+        this.legs.bl.rotation.set(-0.88 * sitAmt, 0, 0);
+        this.legs.br.rotation.set(-0.88 * sitAmt, 0, 0);
+        this.tailBase.rotation.set(-0.30 * sitAmt, 0.42 * sitAmt + Math.sin(t * 2.2) * 0.08 * act, 0.08 * sitAmt);
+        this.tailMid.rotation.set(-0.14 * sitAmt, 0.34 * sitAmt, 0);
 
         if (t >= dur) {
-          this.emoteType = null;
-          this.emoteTimer = 0;
-          this.setFlatEyes(false);
-          this.groundSitActive = true;
-          this.sitProgress = 1.0;
-          this._idlePoseApplied = false;
+          this.stopEmote({ suppressPerchSit: true });
         }
         return;
       }
 
       if (et === 'stretch') {
-        // 3.0s yoga cat forward stretch: front paws reach far ahead, chest low, hips & straight tail high!
+        // 3.0s yoga cat forward stretch: front paws reach far ahead, chest low, hips & straight tail high -> stand back up
         const dur = 3.00;
         const st = t < 0.75
           ? smoothstep(0, 0.75, t)
@@ -1230,22 +1297,24 @@ class ProceduralCatAvatar {
         this.tailMid.rotation.set(-0.22 * st, shiver * 1.2, 0);
 
         if (t >= dur) {
-          this.stopEmote();
+          this.stopEmote({ suppressPerchSit: true });
         }
         return;
       }
 
       if (et === 'scratch') {
-        // 2.8s hind-leg ear scratch ("タタタタタッ!") -> quick head shake ("ブルブルッ") -> deadpan normal eyes
-        const dur = 2.80;
+        // 3.15s stand -> sit -> hind-leg ear scratch -> quick head shake -> deadpan -> stand back up smoothly
+        const dur = 3.15;
         const sitIn = smoothstep(0, 0.30, t);
+        const standOut = 1 - smoothstep(dur - 0.32, dur, t);
+        const sitAmt = sitIn * standOut;
         const scratchWin = (t >= 0.30 && t <= 1.75) ? (smoothstep(0.30, 0.48, t) * (1 - smoothstep(1.55, 1.75, t))) : 0;
         const shakeWin = (t >= 1.92 && t <= 2.42) ? (smoothstep(1.92, 2.00, t) * (1 - smoothstep(2.30, 2.42, t))) : 0;
         this.setFlatEyes(scratchWin > 0.35 || shakeWin > 0.25);
 
-        this.bodyGroup.position.y = this.baseBodyY - 0.046 * sitIn;
-        this.bodyGroup.rotation.set(-0.24 * sitIn, 0, 0.14 * scratchWin);
-        this.headGroup.position.set(0.016 * scratchWin, 0.084, 0.182);
+        this.bodyGroup.position.y = this.baseBodyY - 0.046 * sitAmt;
+        this.bodyGroup.rotation.set(-0.24 * sitAmt, 0, 0.14 * scratchWin);
+        this.headGroup.position.set(0.016 * scratchWin, 0.086 - 0.002 * sitAmt, 0.186 - 0.004 * sitAmt);
         const rapidShake = Math.sin((t - 1.92) * 44.0) * 0.38 * shakeWin;
         this.headGroup.rotation.set(
           0.16 * scratchWin,
@@ -1254,20 +1323,15 @@ class ProceduralCatAvatar {
         );
         // Left hind leg (bl) lifts up to ear & rapidly scratches at ~14Hz
         const kick = Math.sin(t * 44.0) * 0.28 * scratchWin;
-        this.legs.bl.rotation.set((-2.05 + kick) * scratchWin + (-0.82) * sitIn * (1 - scratchWin), 0, 0.26 * scratchWin);
-        this.legs.br.rotation.set(-0.86 * sitIn, 0, 0);
-        this.legs.fl.rotation.set(0.28 * sitIn, 0, 0);
-        this.legs.fr.rotation.set(0.28 * sitIn, 0, 0);
-        this.tailBase.rotation.set(-0.30 * sitIn, 0.32 * sitIn, 0);
-        this.tailMid.rotation.set(-0.14 * sitIn, 0.26 * sitIn, 0);
+        this.legs.bl.rotation.set((-2.05 + kick) * scratchWin + (-0.82) * sitAmt * (1 - scratchWin), 0, 0.26 * scratchWin);
+        this.legs.br.rotation.set(-0.86 * sitAmt, 0, 0);
+        this.legs.fl.rotation.set(0.28 * sitAmt, 0, 0);
+        this.legs.fr.rotation.set(0.28 * sitAmt, 0, 0);
+        this.tailBase.rotation.set(-0.30 * sitAmt, 0.32 * sitAmt, 0);
+        this.tailMid.rotation.set(-0.14 * sitAmt, 0.26 * sitAmt, 0);
 
         if (t >= dur) {
-          this.emoteType = null;
-          this.emoteTimer = 0;
-          this.setFlatEyes(false);
-          this.groundSitActive = true;
-          this.sitProgress = 1.0;
-          this._idlePoseApplied = false;
+          this.stopEmote({ suppressPerchSit: true });
         }
         return;
       }
@@ -1456,7 +1520,7 @@ class ProceduralCatAvatar {
     this.legs.br.rotation.z = 0;
 
     // 2) Zero per-frame idle work when fully settled (standing OR completed high-perch loaf sit)
-    const shouldSit = (onHighPerch || this.groundSitActive) && targetStride === 0 && landSquash < 0.005;
+    const shouldSit = ((onHighPerch && !this._suppressPerchSit) || this.groundSitActive) && targetStride === 0 && landSquash < 0.005;
     if (
       this.stride === 0 &&
       targetStride === 0 &&
@@ -1485,6 +1549,7 @@ class ProceduralCatAvatar {
       this.perchIdleTimer = 0;
       this.sitProgress = 0;
       this._sittingOnPerch = false;
+      this._suppressPerchSit = false;
 
       // Sync cute "てちてち" paw footsteps precisely to alternating paw ground strikes
       const halfCycle = Math.floor(this.walkPhase / Math.PI);
@@ -3959,6 +4024,7 @@ export class CampusWalkController {
     if (!this.active || !this.grounded || this.skydiving) return;
     if (this.skyBalloon && this.skyBalloon.isActive()) return;
     if (this.avatar.celebrating || this._pendingCelebration) return;
+    if (this.avatar && this.avatar.emoteType) return; // Never override loaf-hold or active emote
     if (this._idleEggState !== 'none') return;
     if (this._sitTimer !== null || this._yawnTimer !== null) return;
 
@@ -3977,6 +4043,7 @@ export class CampusWalkController {
     if (!this.active || !this.grounded || this.skydiving) return;
     if (this.skyBalloon && this.skyBalloon.isActive()) return;
     if (this.avatar.celebrating || this._pendingCelebration) return;
+    if (this.avatar && this.avatar.emoteType) return;
     if (this._idleEggState !== 'none') return;
     if (this.avatar.sitProgress >= 0.999) {
       this._idleEggState = 'sat';
@@ -3991,9 +4058,9 @@ export class CampusWalkController {
     if (!this.active || !this.grounded || this.skydiving) return;
     if (this.skyBalloon && this.skyBalloon.isActive()) return;
     if (this.avatar.celebrating || this._pendingCelebration) return;
+    if (this.avatar && this.avatar.emoteType) return;
     if (this._idleEggState !== 'none' && this._idleEggState !== 'sitting' && this._idleEggState !== 'sat') return;
     if (this._emoteMenuOpen) this._setEmoteMenuOpen(false);
-    if (this.avatar.emoteType) this.avatar.stopEmote();
     this._idleEggState = 'yawning';
     this.avatar.startYawn();
     this.starSynth.playYawn();
@@ -4056,7 +4123,9 @@ export class CampusWalkController {
   _triggerEmote(type) {
     if (!this._canOpenEmoteMenu()) return;
     this._setEmoteMenuOpen(false);
-    this._cancelIdleEgg();
+    // Clear idle timers without snapping pose first so startEmote() smoothly stands up from sit/doze/loaf
+    this._clearIdleEggTimers();
+    this._idleEggState = 'none';
     if (type === 'groom') {
       this.avatarYaw = this.camYaw + Math.PI * 0.72;
     }
@@ -4159,7 +4228,9 @@ export class CampusWalkController {
     if (this._pendingCelebration || this._celebrateTargetYaw !== null) return false;
     if (this.avatar && (this.avatar.stride > 0.001 || this.avatar.dashBlend > 0.005 || this.avatar.isBusySitting())) return false;
     if (this._camSettling || this._signAnimating || this._ySettling) return false;
-    if (this._idleEggState === 'none') this._scheduleIdleEggTimers();
+    if (this._idleEggState === 'none' && !(this.avatar && this.avatar.emoteType)) {
+      this._scheduleIdleEggTimers();
+    }
     return true;
   }
 
