@@ -1180,9 +1180,9 @@ async function bootstrap() {
 
   if (isStaffMode) {
     document.body.classList.add('mode-staff');
-    document.title = '京都教育大学附属高等学校 3D校内マップ（実務・測定モード）';
+    document.title = '京都教育大学附属高等学校 3D校内マップ（測定モード）';
     brandSubEl.textContent = 'Staff Mode';
-    drawerModeLabel.textContent = '実務・測定モード';
+    drawerModeLabel.textContent = '測定モード';
     campus.setOverlayPins([], null);
     campus.setBousaiVisible(false);
     campus.setBousaiGhostMode(false);

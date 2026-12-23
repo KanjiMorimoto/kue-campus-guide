@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>京都教育大学附属高等学校 3Dキャンパスガイド</title>
-  <meta name="description" content="京都教育大学附属高等学校の3Dキャンパスマップ。朝・放課後・夕方の時間帯切替、キャンパスウォーク、教室検索・経路案内・実務測定・AEDマップに対応。" />
+  <meta name="description" content="京都教育大学附属高等学校の3Dキャンパスマップ。朝・放課後・夕方の時間帯切替、キャンパスウォーク、教室検索・経路案内・測定・AEDマップに対応。" />
   <meta name="theme-color" content="#243b6b" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=2" />
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=2" />
@@ -36,7 +36,7 @@
     <div class="brand-text">
       <div class="brand-title-row">
         <h1 class="brand-title">京都教育大学附属高等学校</h1>
-        <span id="staff-mode-badge" class="staff-badge">実務・測定モード</span>
+        <span id="staff-mode-badge" class="staff-badge">測定モード</span>
       </div>
       <p id="brand-sub" class="brand-sub">3D Campus Guide</p>
     </div>
@@ -86,7 +86,7 @@
   </section>
 
   <!-- Staff Mode Only (?mode=staff): Unified Collapsible Operations Panel (Setup / Weather+WBGT / Measure) -->
-  <section id="staff-panel" class="staff-panel glass" aria-label="スタッフ実務パネル（設営・気象・距離測定）">
+  <section id="staff-panel" class="staff-panel glass" aria-label="測定パネル（設営・気象・距離測定）">
     <button id="staff-panel-toggle" class="staff-panel-toggle" type="button" aria-expanded="false" aria-controls="staff-panel-body">
       <span class="staff-panel-toggle-left">
         <span class="staff-panel-icon" aria-hidden="true">⛺</span>
@@ -97,7 +97,7 @@
     </button>
 
     <div id="staff-panel-body" class="staff-panel-body" aria-hidden="true">
-      <div class="staff-tabs" role="tablist" aria-label="実務機能切替">
+      <div class="staff-tabs" role="tablist" aria-label="測定機能切替">
         <button class="staff-tab active" type="button" role="tab" data-stab="setup" aria-selected="true">⛺ 設営・コート</button>
         <button class="staff-tab" type="button" role="tab" data-stab="weather" aria-selected="false">📊 気象・WBGT</button>
         <button class="staff-tab" type="button" role="tab" data-stab="measure" aria-selected="false">📏 距離測定</button>
@@ -324,7 +324,7 @@
             <button class="solar-qtime-btn" type="button" data-staff-time="golden">日没前</button>
           </div>
         </div>
-        <input id="staff-time-slider" class="time-range" type="range" min="300" max="1230" value="720" step="1" aria-label="実務モード時刻スライダー" />
+        <input id="staff-time-slider" class="time-range" type="range" min="300" max="1230" value="720" step="1" aria-label="測定モード時刻スライダー" />
       </div>
     </div>
 
@@ -379,7 +379,7 @@
     </div>
 
     <!-- Staff Mode (?mode=staff): Always-Visible One-Click Operational Toolbar -->
-    <div id="staff-bar" class="staff-bar glass" aria-label="実務・測定ツールバー">
+    <div id="staff-bar" class="staff-bar glass" aria-label="測定ツールバー">
       <div class="staff-group" role="group" aria-label="距離測定">
         <button id="staff-btn-measure" class="staff-btn staff-btn-measure" type="button">距離測定: OFF</button>
         <button id="staff-btn-measure-reset" class="staff-btn" type="button" title="測定点をリセット">リセット</button>
@@ -526,7 +526,7 @@
       <div class="mode-links">
         <a class="mode-switch-link" data-mode-link="normal" href="./">通常マップ</a>
         <a class="mode-switch-link" data-mode-link="walk" href="?mode=walk">ウォーク</a>
-        <a class="mode-switch-link" data-mode-link="staff" href="?mode=staff">実務・測定</a>
+        <a class="mode-switch-link" data-mode-link="staff" href="?mode=staff">測定</a>
         <a class="mode-switch-link" data-mode-link="bousai" href="?mode=aed">AED</a>
       </div>
     </div>
