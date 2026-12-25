@@ -733,6 +733,17 @@ class ProceduralCatAvatar {
     addPart(this.yawnMouthGroup, new THREE.SphereGeometry(0.026, 10, 8), mkFurMat(0xe56b7f, 0.22), 0, 0, 0, 0, 0, 0, 0.88, 1.15, 0.46);
     addPart(this.yawnMouthGroup, new THREE.SphereGeometry(0.018, 8, 6), mkFurMat(0x8e2c3e, 0.14), 0, -0.002, 0.005, 0, 0, 0, 0.82, 1.02, 0.40);
 
+    // Small rounded pink tongue mesh under white muzzle (pops out rhythmically during body-licking groom)
+    this.tongueMesh = addPart(
+      this.headGroup,
+      new THREE.SphereGeometry(0.015, 8, 6),
+      mkFurMat(0xf2879b, 0.22),
+      0, -0.036, 0.095,
+      0.34, 0, 0,
+      0.86, 0.36, 1.48
+    );
+    this.tongueMesh.visible = false;
+
     // Alert pointed triangular ears (ginger outer + soft pink inner)
     const earOuterGeo = new THREE.ConeGeometry(0.040, 0.086, 4);
     const earInnerGeo = new THREE.ConeGeometry(0.025, 0.056, 4);
@@ -782,6 +793,29 @@ class ProceduralCatAvatar {
       bl: buildLeg( 0.060, -0.124, true),
       br: buildLeg(-0.060, -0.124, true)
     };
+
+    // Authentic inward-folded forelimb cushions tucked neatly under chest for "香箱座り" (cat-loaf)
+    this.loafFrontFoldGroup = new THREE.Group();
+    this.loafFrontFoldGroup.visible = false;
+    this.bodyGroup.add(this.loafFrontFoldGroup);
+    const loafFoldGeo = new THREE.CapsuleGeometry(0.023, 0.044, 5, 10);
+    const loafWhiteEdgeGeo = new THREE.SphereGeometry(0.020, 8, 6);
+    [-1, 1].forEach((side) => {
+      // Plump ginger forearm tucked horizontally inward toward chest centerline
+      addPart(
+        this.loafFrontFoldGroup, loafFoldGeo, gingerMat,
+        side * 0.041, -0.072, 0.132,
+        0, -side * 0.24, Math.PI / 2,
+        0.96, 1.04, 1.08
+      );
+      // Soft creamy-white fur accent along the curved wrist/lower edge
+      addPart(
+        this.loafFrontFoldGroup, loafWhiteEdgeGeo, whiteMat,
+        side * 0.056, -0.077, 0.140,
+        0, 0, 0,
+        1.02, 0.72, 0.88
+      );
+    });
 
     // 6) Gracefully Curved Upright Tail with Crisp White Tip (signature silhouette from rear chase view!)
     this.tailBase = new THREE.Group();
@@ -969,6 +1003,7 @@ class ProceduralCatAvatar {
       this._celebrateHoldApplied = false;
       this.setHappyEyes(false);
     }
+    this._resetLoafAndTongue();
     this.sitProgress = 0;
     this._sittingOnPerch = false;
     this.perchIdleTimer = 0;
@@ -986,6 +1021,27 @@ class ProceduralCatAvatar {
     this.dashBlend = 0;
   }
 
+  _resetLoafAndTongue() {
+    if (this.loafFrontFoldGroup) {
+      this.loafFrontFoldGroup.visible = false;
+      this.loafFrontFoldGroup.scale.set(1, 1, 1);
+    }
+    if (this.tongueMesh) {
+      this.tongueMesh.visible = false;
+      this.tongueMesh.scale.set(0.86, 0.36, 1.48);
+    }
+    if (this.legs) {
+      this.legs.fl.visible = true;
+      this.legs.fr.visible = true;
+      this.legs.bl.visible = true;
+      this.legs.br.visible = true;
+      this.legs.fl.scale.set(1, 1, 1);
+      this.legs.fr.scale.set(1, 1, 1);
+      this.legs.bl.scale.set(1, 1, 1);
+      this.legs.br.scale.set(1, 1, 1);
+    }
+  }
+
   stopEmote({ suppressPerchSit = false } = {}) {
     if (!this.emoteType) return;
     this.emoteType = null;
@@ -1000,6 +1056,7 @@ class ProceduralCatAvatar {
     this.perchIdleTimer = 0;
     this._suppressPerchSit = !!suppressPerchSit;
     this._resetEarsAndMouth();
+    this._resetLoafAndTongue();
     if (!this.celebrating) {
       this.setClosedEyes(false);
       this.setFlatEyes(false);
@@ -1030,6 +1087,9 @@ class ProceduralCatAvatar {
     if (this.yawnMouthGroup) {
       this.yawnMouthGroup.visible = false;
       this.yawnMouthGroup.scale.set(0.01, 0.01, 0.01);
+    }
+    if (this.tongueMesh) {
+      this.tongueMesh.visible = false;
     }
     if (this.earPivots) {
       for (let i = 0; i < this.earPivots.length; i++) {
@@ -1226,21 +1286,47 @@ class ProceduralCatAvatar {
       if (et === 'loaf') {
         if (!this.emoteHolding) {
           this.emoteTimer += safeDelta;
-          const k = smoothstep(0, 0.80, this.emoteTimer);
-          this.setFlatEyes(k > 0.35);
-          // Tuck all 4 paws tightly beneath chest/belly into a cozy rectangular bread loaf
-          this.bodyGroup.position.y = this.baseBodyY - 0.068 * k;
-          this.bodyGroup.rotation.set(-0.04 * k, 0, 0);
-          this.headGroup.position.set(0, 0.086 - 0.016 * k, 0.186 - 0.012 * k);
-          this.headGroup.rotation.set(0.08 * k, 0, 0);
-          this.legs.fl.rotation.set(-1.38 * k, 0, -0.18 * k);
-          this.legs.fr.rotation.set(-1.38 * k, 0,  0.18 * k);
-          this.legs.bl.rotation.set( 1.24 * k, 0, -0.14 * k);
-          this.legs.br.rotation.set( 1.24 * k, 0,  0.14 * k);
-          this.tailBase.rotation.set(-0.36 * k, 0.72 * k, 0.12 * k);
-          this.tailMid.rotation.set(-0.14 * k, 0.54 * k, 0);
-          if (this.emoteTimer >= 0.80) {
-            this.emoteHolding = true; // halts rAF -> 0% GPU Smart Idle while holding loaf indefinitely!
+          const t = this.emoteTimer;
+          const k = smoothstep(0, 0.82, t);
+          // Composed normal round eyes with a single unhurried slow blink while settling (never smiling!)
+          const isBlinking = t >= 0.72 && t <= 0.96;
+          this.setFlatEyes(isBlinking);
+
+          // Low plump rectangular cat-loaf body flush near ground
+          this.bodyGroup.position.y = this.baseBodyY + (0.100 - this.baseBodyY) * k;
+          this.bodyGroup.scale.set(1 + 0.08 * k, 1 - 0.06 * k, 1 - 0.04 * k);
+          this.bodyGroup.rotation.set(0.02 * k, 0, 0);
+          this.headGroup.position.set(0, 0.086 - 0.022 * k, 0.186 - 0.024 * k);
+          this.headGroup.rotation.set(0.04 * k, 0, 0);
+
+          // Retract upright front legs smoothly into chest & reveal symmetrical inward-folded forelimb cushions
+          const frontScale = Math.max(0.01, 1 - k * 1.15);
+          this.legs.fl.visible = k < 0.85;
+          this.legs.fr.visible = k < 0.85;
+          this.legs.fl.scale.setScalar(frontScale);
+          this.legs.fr.scale.setScalar(frontScale);
+          this.legs.fl.rotation.set(0.65 * k, 0, -0.35 * k);
+          this.legs.fr.rotation.set(0.65 * k, 0,  0.35 * k);
+          if (this.loafFrontFoldGroup) {
+            const foldK = smoothstep(0.18, 0.82, t);
+            this.loafFrontFoldGroup.visible = foldK > 0.01;
+            const fs = 0.25 + 0.75 * foldK;
+            this.loafFrontFoldGroup.scale.set(fs, fs, fs);
+          }
+
+          // Tuck hind legs snugly alongside flanks so white hind paws never protrude
+          this.legs.bl.scale.set(1, 1 - 0.44 * k, 1);
+          this.legs.br.scale.set(1, 1 - 0.44 * k, 1);
+          this.legs.bl.rotation.set(-1.38 * k, 0, -0.14 * k);
+          this.legs.br.rotation.set(-1.38 * k, 0,  0.14 * k);
+
+          // Lay tail flush along the floor curved gently around the rear hip (never sticking up!)
+          this.tailBase.rotation.set(-1.82 * k, 0.52 * k, 0.14 * k);
+          this.tailMid.rotation.set(0.18 * k, 0.48 * k, 0);
+
+          if (t >= 1.12) {
+            this.setFlatEyes(false); // Settle with calm, composed normal round eyes
+            this.emoteHolding = true; // Halts rAF -> 0% GPU Smart Idle while holding loaf indefinitely!
             this._idlePoseApplied = true;
           }
         }
@@ -1251,34 +1337,61 @@ class ProceduralCatAvatar {
       const t = this.emoteTimer;
 
       if (et === 'groom') {
-        // 3.45s stand -> sit down -> 3 lick/brush cycles (flat closed eyes ー ー) -> stand back up smoothly
-        const dur = 3.45;
-        const sitIn = smoothstep(0, 0.35, t);
-        const standOut = 1 - smoothstep(dur - 0.35, dur, t);
+        // 3.85s stand -> seated lean -> 4 direct tongue-licking strokes on shoulder/flank & chest -> stand back up
+        const dur = 3.85;
+        const sitIn = smoothstep(0, 0.38, t);
+        const standOut = 1 - smoothstep(dur - 0.40, dur, t);
         const sitAmt = sitIn * standOut;
-        const act = smoothstep(0.28, 0.45, t) * (1 - smoothstep(dur - 0.55, dur - 0.25, t));
-        this.setFlatEyes(act > 0.30);
-        // 3 cycles over 0.35..2.85s
-        const cycT = Math.max(0, t - 0.35);
-        const phase = (cycT / 0.82) * Math.PI * 2;
-        const stroke = Math.sin(phase); // -1 = lick paw, +1 = brush cheek/ear
-        const lift = 0.5 + 0.5 * stroke;
+        const act = smoothstep(0.28, 0.50, t) * (1 - smoothstep(dur - 0.58, dur - 0.28, t));
+        // Shift target from right shoulder/flank (strokes 1-2) to chest/upper shoulder (strokes 3-4)
+        const chestShift = smoothstep(1.80, 2.20, t);
+        this.setFlatEyes(act > 0.25);
 
-        this.bodyGroup.position.y = this.baseBodyY - 0.046 * sitAmt;
-        this.bodyGroup.rotation.set(-0.28 * sitAmt, 0.12 * act, 0);
-        this.headGroup.position.set(-0.012 * act, 0.086 - 0.002 * sitAmt, 0.186 - 0.006 * sitAmt);
-        this.headGroup.rotation.set(
-          (0.24 - lift * 0.20) * act,
-          (0.18 + stroke * 0.14) * act,
-          (-0.24 - stroke * 0.10) * act
+        // 4 rhythmic upward tongue strokes across 0.42..3.38s (0.74s each)
+        const cycT = Math.max(0, t - 0.42);
+        const strokeFrac = (cycT % 0.74) / 0.74; // 0..1 per lick
+        // 0.00..0.32: dip nose down to fur; 0.32..0.78: upward lick sweep along fur; 0.78..1.00: settle
+        const lickSweep = strokeFrac < 0.32
+          ? -smoothstep(0, 0.32, strokeFrac)
+          : (strokeFrac < 0.78
+            ? (-1 + 2 * smoothstep(0.32, 0.78, strokeFrac))
+            : (1 - smoothstep(0.78, 1.0, strokeFrac)));
+        const tongueEnv = (t >= 0.42 && t <= 3.38)
+          ? (smoothstep(0.18, 0.36, strokeFrac) * (1 - smoothstep(0.68, 0.86, strokeFrac))) * act
+          : 0;
+
+        // Slight seated lean with all 4 paws planted (never raising paw to ear/face)
+        this.bodyGroup.position.y = this.baseBodyY - 0.044 * sitAmt;
+        this.bodyGroup.rotation.set(-0.22 * sitAmt, (-0.18 + 0.12 * chestShift) * act, (-0.06 + 0.04 * chestShift) * act);
+
+        // Twist neck & head strongly toward own shoulder/flank, then shift toward chest; sweep head upward per lick
+        const targetYaw = (-1.04 + 0.62 * chestShift) * act;
+        const targetPitch = (0.48 + 0.14 * chestShift - 0.24 * lickSweep) * act;
+        const targetRoll = (-0.28 + 0.18 * chestShift) * act;
+        this.headGroup.position.set(
+          (-0.032 + 0.022 * chestShift) * act,
+          0.086 - (0.022 + 0.008 * chestShift - 0.012 * lickSweep) * act,
+          0.186 - (0.026 - 0.014 * chestShift) * act
         );
-        // Raise right front paw (fr) to lick & rub cheek/ear; left paw stays grounded
-        this.legs.fr.rotation.set((-1.55 - lift * 0.62) * act, 0.20 * act, (0.36 + stroke * 0.14) * act);
-        this.legs.fl.rotation.set(0.32 * sitAmt, 0, 0);
-        this.legs.bl.rotation.set(-0.88 * sitAmt, 0, 0);
-        this.legs.br.rotation.set(-0.88 * sitAmt, 0, 0);
-        this.tailBase.rotation.set(-0.30 * sitAmt, 0.42 * sitAmt + Math.sin(t * 2.2) * 0.08 * act, 0.08 * sitAmt);
-        this.tailMid.rotation.set(-0.14 * sitAmt, 0.34 * sitAmt, 0);
+        this.headGroup.rotation.set(targetPitch, targetYaw, targetRoll);
+
+        // Pink tongue pops out rhythmically under white muzzle during upward strokes
+        if (this.tongueMesh) {
+          this.tongueMesh.visible = tongueEnv > 0.05;
+          if (this.tongueMesh.visible) {
+            const ts = 0.25 + 0.90 * tongueEnv;
+            this.tongueMesh.position.set(0, -0.035 - 0.005 * tongueEnv, 0.092 + 0.012 * tongueEnv);
+            this.tongueMesh.scale.set(0.86 * ts, 0.36 * ts, 1.48 * ts);
+          }
+        }
+
+        // Planted seated paws (front paws steady on ground, hind legs folded)
+        this.legs.fl.rotation.set(0.26 * sitAmt, 0, 0);
+        this.legs.fr.rotation.set(0.26 * sitAmt, 0, 0);
+        this.legs.bl.rotation.set(-0.84 * sitAmt, 0, 0);
+        this.legs.br.rotation.set(-0.84 * sitAmt, 0, 0);
+        this.tailBase.rotation.set(-0.30 * sitAmt, 0.38 * sitAmt + Math.sin(t * 2.0) * 0.07 * act, 0.08 * sitAmt);
+        this.tailMid.rotation.set(-0.14 * sitAmt, 0.30 * sitAmt, 0);
 
         if (t >= dur) {
           this.stopEmote({ suppressPerchSit: true });
@@ -3018,7 +3131,7 @@ class CatStarSynth {
     } catch (_) {}
   }
 
-  // Emote 1: Soft rhythmic fur-grooming brush ("くしっ、くしっ…")
+  // Emote 1: Soft rhythmic tongue-licking fur groom ("ぺろっ、ぺろっ…", 4 upward strokes)
   playGroomBrush() {
     if (!this.enabled || document.hidden) return;
     try {
@@ -3027,24 +3140,44 @@ class CatStarSynth {
       const ctx = this.ctx;
       const noiseBuf = this._getNoiseBuffer();
       if (!noiseBuf) return;
-      [0.45, 1.27, 2.09].forEach((offset) => {
+      [0.64, 1.38, 2.12, 2.86].forEach((offset, idx) => {
         const t0 = ctx.currentTime + offset;
+        // Soft filtered tongue-on-fur sweep ("しゃりっ…")
         const src = ctx.createBufferSource();
         src.buffer = noiseBuf;
         const bp = ctx.createBiquadFilter();
         bp.type = 'bandpass';
-        bp.Q.setValueAtTime(2.6, t0);
-        bp.frequency.setValueAtTime(2400, t0);
-        bp.frequency.exponentialRampToValueAtTime(1600, t0 + 0.14);
+        bp.Q.setValueAtTime(2.4, t0);
+        const baseF = idx >= 2 ? 1750 : 1550;
+        bp.frequency.setValueAtTime(baseF, t0);
+        bp.frequency.exponentialRampToValueAtTime(baseF + 780, t0 + 0.14);
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(3200, t0);
         const g = ctx.createGain();
         g.gain.setValueAtTime(0.0001, t0);
-        g.gain.linearRampToValueAtTime(0.022, t0 + 0.03);
-        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.15);
+        g.gain.linearRampToValueAtTime(0.017, t0 + 0.035);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.16);
         src.connect(bp);
-        bp.connect(g);
+        bp.connect(lp);
+        lp.connect(g);
         g.connect(ctx.destination);
         src.start(t0);
-        src.stop(t0 + 0.16);
+        src.stop(t0 + 0.18);
+
+        // Subtle moist tongue onset chirp ("ぺろっ")
+        const osc = ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(480 + idx * 18, t0);
+        osc.frequency.exponentialRampToValueAtTime(740 + idx * 18, t0 + 0.045);
+        const og = ctx.createGain();
+        og.gain.setValueAtTime(0.0001, t0);
+        og.gain.linearRampToValueAtTime(0.007, t0 + 0.012);
+        og.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.055);
+        osc.connect(og);
+        og.connect(ctx.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.06);
       });
     } catch (_) {}
   }
